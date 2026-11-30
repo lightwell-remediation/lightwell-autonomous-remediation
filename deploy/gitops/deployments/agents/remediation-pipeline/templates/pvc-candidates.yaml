@@ -1,0 +1,23 @@
+# The dual-agent handoff (ADR-0014): what a judged run's candidates leave
+# behind for the parent — the parent's checkout and baseline under
+# <parent-run>/base/, and each candidate's documents and diff under
+# <parent-run>/<candidate>/. Lives as long as one judged run; every judged
+# run's cleanup removes its own directory and any left by a run that has
+# finished or no longer exists, so nothing here is worth keeping and it is
+# not protected from pruning the way the cache is.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.candidates.claimName }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  accessModes:
+    - {{ .Values.candidates.accessMode }}
+  {{- with .Values.candidates.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.candidates.size }}

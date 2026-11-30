@@ -1,0 +1,50 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-publish-base
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Hand the checkout and the green baseline to the candidates of a dual-agent
+    run: /handoff/<parent-run>/base/ holds repo/ (with its history, without
+    build output) and out/baseline-tests*.txt. Each candidate seeds its own
+    workspace from it, so both work on the commit the baseline measured and
+    neither runs the suite on the unmodified tree itself (ADR-0014).
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+      description: This dual-agent run's name, which owns its handoff directory.
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: publish
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        base="/handoff/$(params.parent-run)/base"
+        rm -rf "$base"
+        mkdir -p "$base/out"
+
+        # Build output is what the baseline left in target/; a candidate
+        # rebuilds it, and copying it would multiply the handoff for nothing.
+        tar -C "$ws" --exclude='target' -cf - repo | tar -C "$base" -xf - || {
+          echo "publish-base: cannot copy the checkout to $base" >&2; exit 1; }
+        cp "$OUT"/baseline-tests*.txt "$base/out/" || {
+          echo "publish-base: no baseline to hand off" >&2; exit 1; }
+
+        echo "publish-base: $(git -C "$base/repo" rev-parse HEAD) and $(wc -l <"$base/out/baseline-tests.txt") baseline test(s) in $base"

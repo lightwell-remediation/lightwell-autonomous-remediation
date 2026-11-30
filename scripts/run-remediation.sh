@@ -26,6 +26,7 @@
 #   run-remediation.sh <osv-file|url|lightwell-id|osv-id> [--vulnerability <id>]
 #                      [--repo <owner/repo>] [--branch <name>] [--model <id>]
 #                      [--image <ref>] [--no-follow]
+#                      [--judged [--model-a <id>] [--model-b <id>] [--judge-model <id>]]
 #
 # --repo names the application to remediate. Default: APP_REPO from the
 # lightwell-github Secret. Runs against different repositories may run at the
@@ -53,6 +54,15 @@
 # is ArgoCD's to set (agents.runtimeImage.version), so a change to try goes
 # here rather than into the chart.
 #
+# --judged runs the dual-agent arrangement instead of the single sequence
+# (Pipeline remediate-judged, ADR-0014): one checkout and baseline, two
+# candidates in parallel — each its own PipelineRun, <run>-a and <run>-b — and
+# a judge that selects one, asks for a combination (not implemented yet: the
+# run stops there) or rejects both. At most one pull request, opened after the
+# judgement. --model-a, --model-b and --judge-model pick each one's model;
+# empty means the deployment default. Without --judged, remediate runs
+# exactly as before and these three are refused.
+#
 # --vulnerability names the vulnerability the run is for when the record
 # bundles several fixed by one release, as Lightwell advisories do.
 #
@@ -76,6 +86,7 @@ readonly NAMESPACE="${NAMESPACE:-lightwell-agents}"
 readonly CACHE_CLAIM="${CACHE_CLAIM:-lightwell-maven-cache}"
 readonly SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-lightwell-agent}"
 readonly CLAIM_ACCOUNT="${CLAIM_ACCOUNT:-lightwell-run-claim}"
+readonly ORCHESTRATOR_ACCOUNT="${ORCHESTRATOR_ACCOUNT:-lightwell-orchestrator}"
 readonly TRACE_ACCOUNT="${TRACE_ACCOUNT:-lightwell-tracer}"
 
 # The trace task runs under the tracer's identity only where the chart created
@@ -100,21 +111,36 @@ VULNERABILITY=""
 REPO=""
 BRANCH="${APP_BRANCH:-}"
 FOLLOW=1
+JUDGED=0
+MODEL_A=""
+MODEL_B=""
+JUDGE_MODEL=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --judged)    JUDGED=1; shift ;;
+    --model-a)   MODEL_A="${2:?--model-a needs a value}"; shift 2 ;;
+    --model-b)   MODEL_B="${2:?--model-b needs a value}"; shift 2 ;;
+    --judge-model) JUDGE_MODEL="${2:?--judge-model needs a value}"; shift 2 ;;
     --model)     MODEL="${2:?--model needs a value}"; shift 2 ;;
     --image)     IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --branch)    BRANCH="${2:?--branch needs a value}"; shift 2 ;;
     --repo)      REPO="${2:?--repo needs a value}"; shift 2 ;;
     --vulnerability) VULNERABILITY="${2:?--vulnerability needs a value}"; shift 2 ;;
     --no-follow) FOLLOW=0; shift ;;
-    -h|--help)   sed -n '2,70p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,80p' "$0"; exit 0 ;;
     -*)          die "unknown argument: $1" ;;
     *)           OSV="$1"; shift ;;
   esac
 done
 
 [ -n "$OSV" ] || die "a vulnerability record is required"
+if [ "$JUDGED" -eq 1 ]; then
+  [ -z "$MODEL" ] || die "--model is the single sequence's; with --judged use --model-a, --model-b and --judge-model"
+  oc get serviceaccount "$ORCHESTRATOR_ACCOUNT" -n "${NAMESPACE}" >/dev/null 2>&1 \
+    || die "no $ORCHESTRATOR_ACCOUNT service account — the chart that defines remediate-judged is not deployed"
+else
+  [ -z "$MODEL_A$MODEL_B$JUDGE_MODEL" ] || die "--model-a, --model-b and --judge-model need --judged"
+fi
 command -v oc >/dev/null || die "oc is not installed"
 oc whoami >/dev/null 2>&1 || die "not logged in to a cluster"
 
@@ -235,8 +261,12 @@ tail_part() { # <text> <max>: the last <max> characters, starting at a word
   [ "${text: -$((max + 1)):1}" = "-" ] || [ "${cut#*-}" = "$cut" ] || cut="${cut#*-}"
   printf '%s' "${cut#-}"
 }
+# A judged run is two characters shorter, so its candidates, <run>-a and
+# <run>-b, get the same 35 (ADR-0014).
+name_budget=28
+[ "$JUDGED" -eq 1 ] && name_budget=26
 vuln_part="$(dns_part "${VULNERABILITY:-${record%.json}}" | cut -c1-16 | sed 's/-*$//')"
-repo_part="$(tail_part "$(dns_part "${application#*/}")" $((28 - ${#vuln_part})))"
+repo_part="$(tail_part "$(dns_part "${application#*/}")" $((name_budget - ${#vuln_part})))"
 run_prefix="${repo_part:+$repo_part-}$vuln_part-"
 
 osv_workspace=""
@@ -251,6 +281,37 @@ fi
 
 mkdir -p "$STATUS_DIR"
 
+# What differs between the two Pipelines. The rest of the PipelineRun is the
+# same, so a judged run is launched, named and followed exactly like a single
+# one.
+pipeline=remediate
+timeout=1h30m0s
+orchestrator_spec=""
+model_params="    - name: model
+      value: \"$MODEL\""
+if [ "$JUDGED" -eq 1 ]; then
+  pipeline=remediate-judged
+  # A candidate's 1h30m, the judge, the inventory and delivery.
+  timeout=2h30m0s
+  orchestrator_spec="
+    - pipelineTaskName: candidate-a
+      serviceAccountName: $ORCHESTRATOR_ACCOUNT
+    - pipelineTaskName: candidate-b
+      serviceAccountName: $ORCHESTRATOR_ACCOUNT
+    - pipelineTaskName: cleanup
+      serviceAccountName: $ORCHESTRATOR_ACCOUNT"
+  model_params="    - name: model-a
+      value: \"$MODEL_A\"
+    - name: model-b
+      value: \"$MODEL_B\"
+    - name: judge-model
+      value: \"$JUDGE_MODEL\""
+  # Each candidate mounts the same record ConfigMap.
+  [ "$source_kind" = file ] && model_params="$model_params
+    - name: osv-configmap
+      value: $cm"
+fi
+
 run="$(oc create -n "$NAMESPACE" -o name -f - <<YAML | cut -d/ -f2
 apiVersion: tekton.dev/v1
 kind: PipelineRun
@@ -264,14 +325,14 @@ metadata:
     lightwell.dev/record: $record
 spec:
   pipelineRef:
-    name: remediate
+    name: $pipeline
   taskRunTemplate:
     serviceAccountName: $SERVICE_ACCOUNT
   taskRunSpecs:
     - pipelineTaskName: claim-application
-      serviceAccountName: $CLAIM_ACCOUNT$trace_spec
+      serviceAccountName: $CLAIM_ACCOUNT$orchestrator_spec$trace_spec
   timeouts:
-    pipeline: 1h30m0s
+    pipeline: $timeout
   params:
     - name: application
       value: $label
@@ -285,8 +346,7 @@ spec:
       value: "$VULNERABILITY"
     - name: app-branch
       value: "$BRANCH"
-    - name: model
-      value: "$MODEL"
+$model_params
 $( [ -z "$IMAGE" ] || printf '    - name: image\n      value: "%s"\n' "$IMAGE" )
     - name: replay
       value: "false"
@@ -311,7 +371,12 @@ log "  token from  $github_secret"
 log "  record      $record ($source_kind)"
 [ -z "$VULNERABILITY" ] || log "  vulnerability $VULNERABILITY"
 log "  branch      ${BRANCH:-the repository default}"
-log "  model       ${MODEL:-from the MaaS Secret}"
+if [ "$JUDGED" -eq 1 ]; then
+  log "  pipeline    remediate-judged — candidates $run-a and $run-b"
+  log "  models      a ${MODEL_A:-default}, b ${MODEL_B:-default}, judge ${JUDGE_MODEL:-default}"
+else
+  log "  model       ${MODEL:-from the MaaS Secret}"
+fi
 [ -z "$IMAGE" ] || log "  image       $IMAGE"
 
 [ "$FOLLOW" -eq 1 ] || { printf '%s\n' "$run"; exit 0; }
@@ -320,7 +385,9 @@ log "  model       ${MODEL:-from the MaaS Secret}"
 # cold cache adds more than fifteen. Polling rather than tailing: the logs
 # are worth reading afterwards, not streamed.
 waited=0
-while [ "$waited" -lt 5400 ]; do
+max_wait=5400
+[ "$JUDGED" -eq 1 ] && max_wait=9000
+while [ "$waited" -lt "$max_wait" ]; do
   [ -n "$(oc get pipelinerun "$run" -n "$NAMESPACE" \
     -o jsonpath='{.status.completionTime}' 2>/dev/null)" ] && break
   sleep 15

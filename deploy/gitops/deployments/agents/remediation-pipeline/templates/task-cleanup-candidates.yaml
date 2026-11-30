@@ -1,0 +1,67 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-cleanup-candidates
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    End of a dual-agent run, in its finally: cancel any candidate still
+    running, remove this run's handoff, and remove any handoff left by a run
+    that has finished or no longer exists (dual-agent.spec.md — Every
+    Candidate Is Handed Off, Whatever Its Outcome).
+
+    The sweep is what makes this safe to put in finally at all. A run
+    cancelled with status Cancelled, or whose timeout elapsed, never runs its
+    finally tasks; its handoff is collected by the next judged run instead of
+    accumulating (ADR-0014). Never fails the run: cleanup is housekeeping.
+  params:
+    - name: parent-run
+      type: string
+    - name: image
+      type: string
+      default: {{ .Values.image.cli | quote }}
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: cleanup
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        run="$(params.parent-run)"
+
+        # Normally a no-op: candidates have finished by the time finally runs.
+        oc get pipelineruns.tekton.dev -l "lightwell.dev/candidate-of=$run" \
+          -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.completionTime}{"\n"}{end}' 2>/dev/null \
+          | awk 'NF == 1 { print $1 }' | while read -r child; do
+              echo "cleanup: cancelling $child, still running"
+              oc patch pipelineruns.tekton.dev "$child" --type merge \
+                -p '{"spec":{"status":"Cancelled"}}' >/dev/null 2>&1 || true
+            done
+
+        rm -rf "/handoff/$run" && echo "cleanup: removed /handoff/$run"
+
+        for dir in /handoff/*/; do
+          [ -d "$dir" ] || continue
+          name="$(basename "$dir")"
+          out="$(oc get pipelineruns.tekton.dev "$name" -o jsonpath='{.status.completionTime}' 2>&1)"
+          status=$?
+          if [ $status -ne 0 ]; then
+            # Only a run that is gone is swept; any other error (RBAC, API
+            # unavailable) leaves the directory for a later cleanup.
+            case "$out" in
+              *NotFound*|*"not found"*) rm -rf "$dir" && echo "cleanup: swept $name (run gone)" ;;
+              *) echo "cleanup: kept $name — cannot tell whether it is running: $out" ;;
+            esac
+          elif [ -n "$out" ]; then
+            rm -rf "$dir" && echo "cleanup: swept $name (run finished)"
+          fi
+        done
+        exit 0

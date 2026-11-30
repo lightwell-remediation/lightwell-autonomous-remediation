@@ -1,0 +1,400 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-judged
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    A dual-agent remediation: claim → checkout → baseline → green? → two
+    candidates in parallel, each its own PipelineRun of remediate-candidate →
+    collect → judge → selected? → adopt → sbom → deliver. One claim, one
+    baseline, at most one pull request, opened here after the judge's verdict
+    passed its gate. combine is specified but not implemented yet: the run
+    stops at that verdict.
+
+    Defined next to remediate, which is unchanged and remains the
+    single-sequence way to run.
+
+    Behaviour contract: specs/agents/dual-agent.spec.md, specs/agents/judge.spec.md
+    Decisions:          docs/adr/0014-dual-candidate-orchestration.md,
+                        docs/adr/0015-llm-as-a-judge-runtime-role.md
+
+    Runs are created imperatively (scripts/run-remediation.sh --judged), never
+    committed to git.
+  params:
+    - name: osv
+      type: string
+      default: ""
+    - name: osv-configmap
+      type: string
+      description: >-
+        The ConfigMap the osv workspace is bound to, when the record is a file.
+        Passed on so each candidate mounts the same record. Empty for a URL.
+      default: ""
+    - name: vulnerability
+      type: string
+      default: ""
+    - name: application
+      type: string
+      description: >-
+        The claim key, as for remediate: must match the lightwell.dev/application
+        label on this PipelineRun. Candidates carry no such label.
+    - name: repository
+      type: string
+      default: ""
+    - name: app-branch
+      type: string
+      default: ""
+    - name: model-a
+      type: string
+      description: Candidate a's model. Empty means the deployment default.
+      default: ""
+    - name: model-b
+      type: string
+      description: Candidate b's model. Empty means the deployment default.
+      default: ""
+    - name: judge-model
+      type: string
+      description: The judge's model, independent of the candidates'. Empty means the default.
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: handoff-claim
+      type: string
+      default: {{ .Values.candidates.claimName | quote }}
+    - name: github-secret
+      type: string
+      default: {{ .Values.secrets.github | quote }}
+    - name: replay
+      type: string
+      default: "false"
+    - name: fixtures-a
+      type: string
+      description: Candidate a's recorded documents (a ConfigMap), when replaying.
+      default: ""
+    - name: fixtures-b
+      type: string
+      description: Candidate b's recorded documents (a ConfigMap), when replaying.
+      default: ""
+  workspaces:
+    - name: source
+      description: >-
+        The checkout, the baseline, the collected candidates, the judgement and
+        — once adopted — the delivered candidate's documents.
+    - name: fixtures
+      description: This run's own recorded documents (baseline, judgement, delivery). Replay only.
+      optional: true
+    - name: osv
+      optional: true
+
+  tasks:
+    - name: claim-application
+      taskRef:
+        name: remediation-claim-application
+        kind: Task
+      params:
+        - name: application
+          value: $(params.application)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+
+    - name: checkout
+      runAfter: [claim-application]
+      taskRef:
+        name: remediation-checkout
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: app-branch
+          value: $(params.app-branch)
+        - name: replay
+          value: $(params.replay)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # Once, for both candidates, and before their analyses — the exception
+    # to the single sequence's order, recorded in the spec.
+    - name: baseline
+      runAfter: [checkout]
+      taskRef:
+        name: remediation-baseline
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: fixtures
+          workspace: fixtures
+
+    - name: publish-base
+      runAfter: [baseline]
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-publish-base
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Candidates ───────────────────────────────────────────────────────
+    # Two identical boxes but for the letter and the model. Each holds a cli
+    # pod for the length of its candidate and needs the orchestrator identity
+    # (taskRunSpecs on the run).
+    {{- range $c := list "a" "b" }}
+    - name: candidate-{{ $c }}
+      runAfter: [publish-base]
+      timeout: {{ $.Values.candidates.waitTimeout }}
+      taskRef:
+        name: remediation-candidate
+        kind: Task
+      params:
+        - name: candidate
+          value: {{ $c | quote }}
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.model-{{ $c }})
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: osv-configmap
+          value: $(params.osv-configmap)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: application
+          value: $(params.application)
+        - name: repository
+          value: $(params.repository)
+        - name: app-branch
+          value: $(params.app-branch)
+        - name: replay
+          value: $(params.replay)
+        - name: fixtures-configmap
+          value: $(params.fixtures-{{ $c }})
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+    {{- end }}
+
+    # Needs both candidates finished. Its own when on the baseline, because a
+    # task skipped by a when does not skip the tasks that only runAfter it.
+    - name: collect
+      runAfter: [candidate-a, candidate-b]
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-collect-candidates
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Judge ────────────────────────────────────────────────────────────
+    - name: judge
+      runAfter: [collect]
+      when:
+        - input: $(tasks.collect.results.next)
+          operator: in
+          values: ["judge"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: judge
+        - name: document
+          value: judgement.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: model
+          value: $(params.judge-model)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: fixture
+          value: judgement.json
+      workspaces: &phaseWorkspaces
+        - name: source
+          workspace: source
+        - name: fixtures
+          workspace: fixtures
+        - name: osv
+          workspace: osv
+
+    # ── Deliver the selected candidate ───────────────────────────────────
+    # combine stops here until it is implemented (judge.spec.md — Where it
+    # stands); rejected always does.
+    - name: adopt
+      runAfter: [judge]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected"]
+      taskRef:
+        name: remediation-adopt-candidate
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: sbom
+      runAfter: [adopt]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected"]
+      taskRef:
+        name: remediation-sbom
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: replay
+          value: $(params.replay)
+        - name: application
+          value: $(params.application)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: app-branch
+          value: $(params.app-branch)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: deliver
+      runAfter: [sbom]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: deliver
+        - name: document
+          value: delivery.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: fixture
+          value: delivery.json
+      workspaces: *phaseWorkspaces
+
+  finally:
+    - name: outcome
+      taskRef:
+        name: remediation-judged-outcome
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: baseline-status
+          value: $(tasks.baseline.status)
+        - name: collect-status
+          value: $(tasks.collect.status)
+        - name: judge-status
+          value: $(tasks.judge.status)
+        - name: delivery-status
+          value: $(tasks.deliver.status)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # The judge and delivery sessions; the candidates export their own into
+    # this same grouping.
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: cleanup
+      taskRef:
+        name: remediation-cleanup-candidates
+        kind: Task
+      params:
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)

@@ -720,11 +720,25 @@ Evolution from a single agent to two independent agents plus a judge:
 Tasks:
 - [ ] Implement Agent B with a different harness/model than Agent A
 - [ ] Configure MaaS providers for both agents (different models)
-- [ ] Implement LLM-as-a-Judge receiving both PRs and issuing a verdict
+- [ ] Implement LLM-as-a-Judge receiving both PRs and issuing a verdict.
+      *Implemented 2026-11-30, not yet validated on a cluster:* runtime role
+      `judge` (read-only, `lib/check-judgement.js` gate, rationale appended
+      to the pull request), runtime 2.1.0,
+      [ADR-0015](adr/0015-llm-as-a-judge-runtime-role.md). It reads the
+      candidates' documents and diffs, not pull requests: candidates no
+      longer open one
 - [ ] Implement merge/combination logic when the judge requests it. Deferred
       on 2026-11-30 until select and reject work end to end; until then a
       `combine` verdict stops the run after the judgement, without a pull request
-- [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR
+- [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR.
+      *Implemented 2026-11-30, not yet validated on a cluster:* Pipelines
+      `remediate-judged` and `remediate-candidate` next to an unchanged
+      `remediate`, one checkout and baseline, candidates as child
+      PipelineRuns, `run-remediation.sh --judged`, seven `judged-*` replay
+      scenarios ([orchestration.md](orchestration.md#the-dual-agent-run),
+      [ADR-0014](adr/0014-dual-candidate-orchestration.md)). Same harness
+      and model for both candidates for now. Open on the cluster: whether
+      Tekton forwards SIGTERM so cancelling the parent cancels its candidates
 - [ ] Validate that divergent agents produce better results than a single one
 - [ ] **Checklist de fiabilidad en prompts de agentes** (posible mejora a evaluar):
       Añadir un checklist que el agente de `patch` lea antes de aplicar un parche,

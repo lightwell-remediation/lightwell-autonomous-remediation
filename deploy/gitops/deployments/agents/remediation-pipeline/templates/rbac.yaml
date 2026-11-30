@@ -40,6 +40,47 @@ subjects:
   - kind: ServiceAccount
     name: {{ .Values.serviceAccount.claim }}
     namespace: {{ .Values.namespace }}
+---
+# The dual-agent run's identity (ADR-0014). Bound by taskRunSpecs to the
+# candidate tasks, which create and watch one candidate PipelineRun each, and
+# to cleanup. patch is for one thing: setting a candidate to Cancelled when
+# its parent is cancelled. No delete — deleting a candidate is the garbage
+# collector's job, through the ownerReference to its parent.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.serviceAccount.orchestrator }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.serviceAccount.orchestrator }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+rules:
+  - apiGroups: ["tekton.dev"]
+    resources: ["pipelineruns"]
+    verbs: ["create", "get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.serviceAccount.orchestrator }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.serviceAccount.orchestrator }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.orchestrator }}
+    namespace: {{ .Values.namespace }}
 {{- if eq .Values.tracing.exporter "mlflow" }}
 ---
 # The trace export's identity (ADR-0010). Bound to the trace task alone, by

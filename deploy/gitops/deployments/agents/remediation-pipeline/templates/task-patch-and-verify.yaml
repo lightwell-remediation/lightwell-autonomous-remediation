@@ -47,6 +47,7 @@ spec:
       default: ""
     {{- include "remediation.cacheParam" . | nindent 4 }}
     {{- include "remediation.githubSecretParam" . | nindent 4 }}
+    {{- include "remediation.candidateParam" . | nindent 4 }}
   workspaces:
     - name: source
     - name: fixtures
@@ -70,6 +71,7 @@ spec:
       image: $(params.image)
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- include "remediation.agentEnv" . | nindent 6 }}
+        {{- include "remediation.candidateEnv" . | nindent 8 }}
       {{- include "remediation.cacheMount" . | nindent 6 }}
       {{- include "remediation.agentResources" . | nindent 6 }}
       script: |
@@ -169,6 +171,7 @@ spec:
       image: $(params.image)
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- include "remediation.agentEnv" . | nindent 6 }}
+        {{- include "remediation.candidateEnv" . | nindent 8 }}
       {{- include "remediation.cacheMount" . | nindent 6 }}
       {{- include "remediation.agentResources" . | nindent 6 }}
       script: |

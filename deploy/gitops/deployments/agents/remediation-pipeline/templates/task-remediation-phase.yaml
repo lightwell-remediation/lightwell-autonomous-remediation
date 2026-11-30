@@ -15,7 +15,9 @@ spec:
   params:
     - name: role
       type: string
-      description: A role run-agent.sh knows — analyze, demonstrate or deliver.
+      description: >-
+        A role run-agent.sh knows — analyze, demonstrate or deliver; judge in
+        the dual-agent run.
     - name: document
       type: string
       description: The file the role is contracted to leave in out/.
@@ -71,6 +73,7 @@ spec:
       default: ""
     {{- include "remediation.cacheParam" . | nindent 4 }}
     {{- include "remediation.githubSecretParam" . | nindent 4 }}
+    {{- include "remediation.candidateParam" . | nindent 4 }}
   workspaces:
     - name: source
       description: The checkout and the phase documents. Discarded with the run.
@@ -99,6 +102,7 @@ spec:
       image: $(params.image)
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- include "remediation.agentEnv" . | nindent 6 }}
+        {{- include "remediation.candidateEnv" . | nindent 8 }}
       {{- include "remediation.cacheMount" . | nindent 6 }}
       {{- include "remediation.agentResources" . | nindent 6 }}
       script: |
@@ -137,6 +141,7 @@ spec:
             analyze) gate="${CHECK_ANALYSIS:-}" ;;
             demonstrate) gate="${CHECK_EXPLOIT:-}" ;;
             deliver) gate="${CHECK_DELIVERY:-}" ;;
+            judge)   gate="${CHECK_JUDGEMENT:-}" ;;
             *)       gate="" ;;
           esac
           status=0

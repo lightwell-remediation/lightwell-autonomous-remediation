@@ -155,3 +155,50 @@ state_of() {
 # would make every comparison fail.
 emit() { printf '%s' "${1:-none}"; }
 {{- end -}}
+
+{{/*
+The dual-agent handoff (ADR-0014), as a plain volume for the same reason as
+the cache: these tasks already bind the run's workspace, and the affinity
+assistant allows one PVC-backed workspace per TaskRun. RWX because a parent
+and its two candidates run on whichever nodes they land on. Mounted at
+/handoff; each dual-agent run owns /handoff/<parent-run>/.
+*/}}
+{{- define "remediation.handoffVolume" -}}
+- name: handoff
+  persistentVolumeClaim:
+    claimName: $(params.handoff-claim)
+{{- end -}}
+
+{{- define "remediation.handoffMount" -}}
+- name: handoff
+  mountPath: /handoff
+{{- end -}}
+
+{{- define "remediation.handoffParam" -}}
+- name: handoff-claim
+  type: string
+  description: >-
+    Where a dual-agent run's candidates are handed off: /handoff/<parent-run>/
+    holds the base (checkout and baseline) and one directory per candidate.
+  default: {{ .Values.candidates.claimName | quote }}
+{{- end -}}
+
+{{/*
+TRACE_CANDIDATE for the agent steps of a candidate, so its sessions are named
+<run>-<role>-<candidate> in the parent's trace grouping (ADR-0010). Appended to
+the env list agentEnv opens, so it must follow that include directly. Empty —
+the default, and what remediate passes — leaves the session name unchanged.
+*/}}
+{{- define "remediation.candidateEnv" -}}
+- name: TRACE_CANDIDATE
+  value: $(params.candidate)
+{{- end -}}
+
+{{- define "remediation.candidateParam" -}}
+- name: candidate
+  type: string
+  description: >-
+    The candidate this phase works for in a dual-agent run (a, b). Empty in a
+    single-sequence run, which is what remediate passes.
+  default: ""
+{{- end -}}

@@ -26,6 +26,11 @@ serviceAccount:
   agent: lightwell-agent
   # Runs claim-application only. Holds exactly get/list on pipelineruns.
   claim: lightwell-run-claim
+  # Runs the dual-agent run's candidate and cleanup tasks only (ADR-0014):
+  # creates its candidates' PipelineRuns, watches them, and patches one to
+  # Cancelled when the parent is cancelled. Nothing else in the namespace may
+  # create a run.
+  orchestrator: lightwell-orchestrator
 
 secrets:
   # Key names in these Secrets match the environment variables the runtime
@@ -66,6 +71,23 @@ cache:
   mavenOpts: >-
     -Daether.syncContext.named.factory=file-lock
     -Daether.syncContext.named.nameMapper=file-gav
+
+candidates:
+  # The dual-agent handoff (ADR-0014): the parent's checkout and baseline, and
+  # each candidate's documents and diff, for the lifetime of one dual-agent
+  # run. Small — documents and diffs, never a tree or build output — and
+  # emptied by every judged run's cleanup. Same RWX requirement and class as
+  # the cache: a parent and its candidates land on different nodes.
+  claimName: lightwell-candidates
+  storageClass: ocs-external-storagecluster-cephfs
+  accessMode: ReadWriteMany
+  size: 5Gi
+  # A candidate's own time limit, enforced by Tekton on the child run, the
+  # same as a single remediate run. The parent's wait outlasts it by the
+  # margin, and the parent's own timeout covers a candidate, the judge and
+  # delivery.
+  timeout: 1h30m0s
+  waitTimeout: 1h40m0s
 
 agent:
   # The session's turn budget. Not a credential, so it does not travel in a
