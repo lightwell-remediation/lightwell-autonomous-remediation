@@ -233,7 +233,9 @@ for example through a node-local collector.
 - 2026-11-30, cluster (runtime 2.0.0): real run
   `service-demo-ghsa-hfrx-6qgj-f-zhzbx` delivered PR #3 and exported 5 of 5
   traces, sessions `-analyze`, `-demonstrate`, `-patch`, `-verify`, `-deliver`.
-  Trace durations not read back yet.
+  The `deliver` trace shows a latency of 1.40 min and a root span of the
+  same length (seen in the MLflow UI), instead of about 10 s. Tool bars stay
+  short (18-48 ms): they are still the gap to the next entry.
 
 ## References
 

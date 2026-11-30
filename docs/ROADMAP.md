@@ -478,20 +478,21 @@ Tasks:
       per role
 - [ ] OpenTelemetry exporter for the same traces (Red Hat build of
       OpenTelemetry → Tempo / MLflow OTLP), ADR-0010 — The OpenTelemetry path
-- [ ] MLflow trace timelines are wrong: every session shows a latency of about
+- [x] MLflow trace timelines are wrong: every session shows a latency of about
       10s and the span bars sit at synthetic offsets (`tool_Read` 8.00ms), while
       the real sessions take minutes. Seen 2026-11-13 on a trace of run
       `remediate-hrhvs` (MLflow 3.14.0 on RHOAI 3.5, experiment 3). Not
-      investigated. **Fixed in code 2026-11-30 (runtime 2.0.0), not yet
-      confirmed on a cluster run.** The transcript does carry real timestamps
+      investigated. **Fixed 2026-11-30 (runtime 2.0.0) and confirmed on the
+      real run `service-demo-ghsa-hfrx-6qgj-f-zhzbx`: the `deliver` trace shows
+      a latency of 1.40 min and a root span of the same length.** The transcript does carry real timestamps
       and `process_transcript` uses them, but it ends the root span at the
       timestamp of the *last* line, and Claude Code ends a transcript on
       bookkeeping lines with none (`last-prompt`, `permission-mode`), so the
       reader falls back to start + 10 s. `trace-export.py` now drops those
       lines first; `trace-capture.test.sh` reproduces it (10 s before, 5 min
-      after). Still open: tool bars are the gap to the next entry, not measured
-      tool time, so very short bars (`tool_Read` 8 ms) can remain — check on the
-      next real run, and only then consider the tool-result timestamps
+      after). Left as is: tool bars are the gap to the next entry, not measured
+      tool time, so short bars remain (`tool_Read` 18–48 ms in that trace);
+      the tool-result timestamps would fix that if the video needs it
       ([ADR-0010 — Validation](adr/0010-agent-tracing.md)). Matters for the
       demo video, where the timeline is on screen
 - [x] Concurrent runs on different applications
