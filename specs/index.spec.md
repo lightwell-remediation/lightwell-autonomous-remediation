@@ -45,6 +45,8 @@ Cross-cutting engineering constraints: security, testing, conventions.
 | [`orchestration-strategy.spec.md`](agents/orchestration-strategy.spec.md) | agents | Sequence, Preconditions, Retry, Workspace, Concurrency | pipeline, remediation agents | every agent spec, agent-runtime, ADR-0005, ADR-0011 |
 | [`exploit-test-generation.spec.md`](agents/exploit-test-generation.spec.md) | agents | Exploit Test, Demonstration, Reachability | remediation agents | vulnerability-analysis, fix-verification, ADR-0005 |
 | [`pr-creation.spec.md`](agents/pr-creation.spec.md) | agents | Pull Request, Narrative, Delivery | remediation agents | fix-verification, agent-runtime, ADR-0003 |
+| [`dual-agent.spec.md`](agents/dual-agent.spec.md) | agents | Dual-Agent Run, Candidate, Handoff, Claim, Pairing | pipeline, remediation agents | orchestration-strategy, judge, pr-creation, agent-tracing, ADR-0009, ADR-0011 |
+| [`judge.spec.md`](agents/judge.spec.md) | agents | Judgement, Verdict, Assessment, Combination, Fallback | agent-runtime, pipeline | dual-agent, fix-verification, code-patching, pr-creation, ADR-0005 |
 | [`pipeline.spec.md`](devsecops/pipeline.spec.md) | devsecops | Trigger, Alert, CI, Bill of Materials, Run Visibility | pipeline, deploy | orchestration-strategy, pr-creation, ADR-0009 |
 | [`agent-tracing.spec.md`](observability/agent-tracing.spec.md) | observability | Trace, Session, Backend, Export | agent-runtime, pipeline | pipeline, orchestration-strategy, agent-runtime, ADR-0009 |
 | [`cluster-bootstrap.spec.md`](platform/cluster-bootstrap.spec.md) | platform | Cluster, Operators, Namespace, Secrets, Runtime Image | deploy/ | agent-runtime, ADR-0006, ADR-0007, ADR-0008 |

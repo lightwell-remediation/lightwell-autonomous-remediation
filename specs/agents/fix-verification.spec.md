@@ -59,6 +59,11 @@ other point:
 - *Not after patching.* By then there is no unmodified tree left to measure,
   and a baseline taken from a patched checkout is not a baseline.
 
+In a dual-agent run the baseline is taken once by the run, before its
+candidates' analyses, and is the one every candidate is verified against
+([`dual-agent.spec.md`](dual-agent.spec.md) — The Baseline Is Taken Once, by
+the Run). *Not after patching* holds there as everywhere.
+
 **Where the baseline is not green, no remediation SHALL be applied.** The run
 stops with the failing tests named, for a person to fix before anything is
 patched.

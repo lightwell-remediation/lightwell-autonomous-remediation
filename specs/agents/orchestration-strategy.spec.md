@@ -133,6 +133,11 @@ repository is least equipped to make. And re-capturing on a retry lets a
 regression introduced by the first attempt become the standard the second is
 measured against.
 
+A dual-agent run is the one exception to *after the analysis*: it takes the
+baseline once, before its candidates analyse, so that two candidates do not
+pay for it twice ([`dual-agent.spec.md`](dual-agent.spec.md) — The Baseline
+Is Taken Once, by the Run). The other three obligations hold unchanged.
+
 #### Scenario: Retry Measured Against the Starting State
 
 - GIVEN a regression returned to patching
@@ -212,7 +217,9 @@ merging either invalidates the other's verification.
 The dual-agent arrangement is not an exception. Several candidates of the same
 application, produced deliberately with a judge delivering one, is **one run
 with several candidates** rather than several runs; it takes this lock once
-and manages its candidates underneath.
+and manages its candidates underneath
+([`dual-agent.spec.md`](dual-agent.spec.md) — One Request, One Run, One
+Claim).
 
 #### Scenario: A Second Run on the Same Application Is Refused
 
@@ -350,7 +357,11 @@ Milestone 2 runs this sequence more than once with different models and has a
 judge pick between the results, combine them, or reject both; delivery then
 belongs to the judge rather than to any one sequence. That is a change to what
 decides, not to how a remediation is produced, and the separation is what
-keeps it that way.
+keeps it that way. The arrangement is specified in
+[`dual-agent.spec.md`](dual-agent.spec.md) and the judge in
+[`judge.spec.md`](judge.spec.md): a sequence running as a candidate ends after
+verification, hands its candidate off, and leaves the inventory and delivery
+to the run above it.
 
 It costs nothing today. A candidate is already what the sequence leaves
 behind: the analysis, the demonstration, the patch and the verification, each
@@ -477,3 +488,6 @@ nothing above depends on how it went.
 - Where a run takes its target repository from, so that runs against different
   applications can proceed concurrently:
   [ADR-0011](../../docs/adr/0011-target-repository-run-parameter.md)
+- Several candidates of one application under one claim, and the judge that
+  delivers one: [`dual-agent.spec.md`](dual-agent.spec.md),
+  [`judge.spec.md`](judge.spec.md)

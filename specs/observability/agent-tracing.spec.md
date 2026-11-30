@@ -238,7 +238,7 @@ run (ADR-0010 — Validation):
 | Traces Are Harness-Neutral | **Half.** Every trace names its harness and format and unknown formats are skipped; only the Claude Code reader exists. |
 | Capturing a Trace Never Decides a Run | Yes — capture and export always exit 0; tested against an unreachable backend. |
 | Export Is Optional and Pluggable | Yes — `tracing.exporter` (`none` default in the chart, `mlflow` on the platform bootstrap); `otel` not written. |
-| Traces Are Grouped by Run and by Role | Yes, for MLflow. The candidate suffix is supported but no run has two candidates yet. |
+| Traces Are Grouped by Run and by Role | Yes, for MLflow. The candidate suffix is supported but no run has two candidates yet; [`dual-agent.spec.md`](../agents/dual-agent.spec.md) (specified 2026-11-30) is the first that will, sending both candidates' traces into the parent run's grouping. |
 | Failed and Cancelled Runs Are Traced | Yes — the `trace` task runs in `finally`. |
 | No Session Holds Backend Credentials | Yes — `lightwell-tracer` is bound to the `trace` task only; agent steps carry no `MLFLOW_*`. |
 | Replays Trace Nothing and Do Not Fail | Yes. |

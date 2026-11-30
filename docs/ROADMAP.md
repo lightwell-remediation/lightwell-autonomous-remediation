@@ -693,8 +693,15 @@ Tasks:
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 
 Specs:
-- [ ] `specs/agents/dual-agent.spec.md`
-- [ ] `specs/agents/judge.spec.md` — the seams it needs already exist: the
+- [x] [`specs/agents/dual-agent.spec.md`](../specs/agents/dual-agent.spec.md) —
+      two independent candidates under one claim, candidates stop before
+      delivery and hand off, at most one pull request. Specified 2026-11-30;
+      also covers what `orchestrator.spec.md` was meant to (the run above the
+      two sequences), so that file is not written
+- [x] [`specs/agents/judge.spec.md`](../specs/agents/judge.spec.md) — verdicts
+      `selected` / `combine` / `rejected`, a deterministic check on the
+      verdict, a verified fallback for a failed combination. Specified
+      2026-11-30. The seams it needs already exist: the
       model is an invocation parameter (`--model`), candidates do not share a
       workspace, and producing one is separated from delivering it, so the
       judge replaces what decides rather than how a remediation is made. What
@@ -702,7 +709,6 @@ Specs:
       its evidence goes, so a remediation proven by a failing-then-passing
       test is distinguishable from one resting on non-regression. Written here
       in full: it was never in the Milestone 1 scope.
-- [ ] `specs/agents/orchestrator.spec.md`
 - [ ] `specs/evaluation/patch-quality.spec.md`
 
 Evolution from a single agent to two independent agents plus a judge:
@@ -715,7 +721,9 @@ Tasks:
 - [ ] Implement Agent B with a different harness/model than Agent A
 - [ ] Configure MaaS providers for both agents (different models)
 - [ ] Implement LLM-as-a-Judge receiving both PRs and issuing a verdict
-- [ ] Implement merge/combination logic when the judge requests it
+- [ ] Implement merge/combination logic when the judge requests it. Deferred
+      on 2026-11-30 until select and reject work end to end; until then a
+      `combine` verdict stops the run after the judgement, without a pull request
 - [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR
 - [ ] Validate that divergent agents produce better results than a single one
 - [ ] **Checklist de fiabilidad en prompts de agentes** (posible mejora a evaluar):
@@ -789,7 +797,6 @@ Tasks:
 | `sandbox.spec.md` | platform | M2 | 5 |
 | `dual-agent.spec.md` | agents | M2 | 6 |
 | `judge.spec.md` | agents | M2 | 6 |
-| `orchestrator.spec.md` | agents | M2 | 6 |
 | `patch-quality.spec.md` | evaluation | M2 | 6 |
 | `developer-hub.spec.md` | devsecops | M2 | 7 |
 

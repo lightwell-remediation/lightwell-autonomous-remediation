@@ -206,6 +206,14 @@ which is discarded per run by design.
   for
 - AND two runs for the same pair still have different names
 
+#### Scenario: A Dual-Agent Run Is Told Apart From Its Candidates
+
+- GIVEN a dual-agent run in progress
+  ([`dual-agent.spec.md`](../agents/dual-agent.spec.md))
+- WHEN runs are listed
+- THEN its two candidate runs carry its name followed by their candidate letter
+- AND the inventory is regenerated once, by the dual-agent run, not by each candidate
+
 #### Scenario: A Run Is Read a Week Later
 
 - GIVEN a completed run whose workspace is gone
