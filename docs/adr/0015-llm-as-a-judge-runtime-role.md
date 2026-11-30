@@ -1,0 +1,227 @@
+# ADR-0015: The Judge Is a Read-Only Role of the Agent Runtime, Checked by a Gate
+
+## Status
+Proposed
+
+## Date
+2026-11-30
+
+## Layer
+Agents
+
+## Context
+
+[`judge.spec.md`](../../specs/agents/judge.spec.md) asks for a judge that
+reads both candidates of a dual-agent run — their documents, diffs and trees —
+and returns one verdict: `selected`, `combine` or `rejected`. The verdict must
+be checked deterministically before anything acts on it, the judge must not be
+able to modify anything, its model must be a parameter, and its rationale must
+reach the pull request.
+[ADR-0014](0014-dual-candidate-orchestration.md) puts it in the parent
+Pipeline `remediate-judged`, after both candidates have been handed off.
+
+What exists already:
+
+- **The agent runtime** (`agent-runtime/run-agent.sh`,
+  [ADR-0003](0003-agent-runtime-packaging-and-credentials.md)) runs one
+  Claude Code session per role, with inference through MaaS
+  ([ADR-0002](0002-claude-code-maas-harness.md)).
+- Each role has three things:
+  - a prompt (`prompts/<role>.md`);
+  - a permission policy (`claude/settings.<role>.json`) — analyze, verify and
+    deliver can read and write their own output document, and nothing else;
+  - an output gate (`lib/check-*.js`) that fails the phase on a malformed or
+    dishonest document.
+- Traces are captured per session ([ADR-0010](0010-agent-tracing.md)), and
+  `--model` is an invocation parameter.
+- Replay serves recorded documents through the same gates.
+- **Text the runtime appends to the pull request.** The TPA verdict is added to
+  the pull request body by the runtime (`lib/tpa-section.js`), not written by
+  the model, because it reports facts there is nothing to phrase
+  ([ADR-0005](0005-determinism-boundary.md)).
+
+**Team decisions of 2026-11-30:**
+- the judge is a new runtime role;
+- the parent opens the pull request;
+- `combine` is specified but **not implemented** in the first version, which
+  stops at a `combine` verdict.
+
+## Options Considered
+
+### Option 1: A new runtime role, `judge`
+A prompt, a read-only permission policy and a gate (`check-judgement.js`),
+invoked through `remediation-phase` like any other role.
+- **Pros:**
+  - It reuses everything a role already gets: MaaS routing, `--model`, tracing
+    into the run's grouping, honest exit status, replay through the same gate,
+    and the image's version discipline.
+  - The session can open files, so it reads both trees and the documents it
+    needs rather than receiving everything in one prompt.
+  - Read-only is enforced by the harness's permission policy, not requested in
+    the prompt.
+- **Cons:**
+  - Claude Code is a heavier tool than one chat completion for a decision that
+    mostly reads.
+  - The judge shares the candidates' harness, so with the default model it also
+    shares their model. The self-preference bias is real, and the spec answers
+    it with disclosure, not avoidance.
+  - Every change to the role needs a runtime image bump.
+- **GA / support status:** as for the runtime (ADR-0002/0003).
+
+### Option 2: A script calling the MaaS chat endpoint directly
+- **Pros:** light, one request, and simple to point at a different model or
+  provider.
+- **Cons:**
+  - Everything the judge might need has to be packed into one prompt up front,
+    including two trees.
+  - It sits outside the runtime's permission model, gates, tracing and replay,
+    each of which would need reimplementing or would be missing.
+  - It is a second way to call a model, with its own credential handling.
+- **GA / support status:** MaaS endpoint as for the runtime.
+
+### Option 3: EvalHub / TrustyAI evaluation as the judge
+- **Pros:** the Red Hat product for evaluating model output (Milestone 2,
+  Phase 5).
+- **Cons:**
+  - It is built to score outputs across a dataset, not to make one decision
+    inside one run that gates a pull request.
+  - It is not deployed yet, and putting it on the critical path couples
+    delivery to a platform component.
+  - The spec leaves cross-run scoring to `patch-quality.spec.md`, which is
+    where EvalHub belongs. It can reuse the same criteria.
+- **GA / support status:** to be checked when Phase 5 installs it.
+
+### Option 4: No model — a deterministic ranking
+Rank candidates by evidence class (demonstrated beats non-regression), then by
+diff size.
+- **Pros:** free, replayable and unbiased.
+- **Cons:**
+  - It cannot see what the spec's hardest case needs seeing: a demonstration
+    that asserts the defect instead of its absence passes every computable
+    check.
+  - It can never `reject` two verified candidates, so it is a tie-breaker, not
+    a judge.
+- The computable part survives in Option 1's gate.
+
+## Decision
+
+**Option 1.** The judge is the runtime role `judge`, run by the parent through
+`remediation-phase`.
+
+**What it reads.**
+- Before the session, the parent places each candidate's handoff inside its
+  own workspace, under `candidates/<c>/`: documents, diff, and the tree
+  without build output.
+- The policy lets the session read the workspace but not write it.
+- Placing the candidates in the workspace, rather than adding the handoff
+  volume as an extra directory, keeps the permission surface identical to the
+  other read-only roles.
+
+**What it may do.** `settings.judge.json`:
+- Read is allowed.
+- Write is allowed only on `out/judgement.json`.
+- Bash, web and every other tool are denied.
+
+**What it returns.** `out/judgement.json` contains:
+- `terminal_state` — `selected` | `combine` | `rejected`;
+- `selected`, or `base` + `fallback` + `take`;
+- one `assessments.<c>` per candidate against the spec's four criteria;
+- `rationale`;
+- `models` — candidates' and the judge's.
+
+**What checks it.** `lib/check-judgement.js` runs as the role's output gate and
+reads the candidates' `verification.json` files. It fails the phase when any of
+these holds:
+- the schema is violated, or a candidate has no assessment;
+- `selected` names a candidate that is not `verified`;
+- a `combine` lacks `base`, `fallback` or `take`;
+- the `fallback` is not `verified`, or the `base` never reached verification;
+- the rationale is empty.
+
+A failed gate is a failed phase. There is no retry, and no pull request.
+
+**What follows.**
+- **`selected`:** a new `adopt` Task copies the chosen candidate's tree into the
+  parent's workspace. The existing `remediation-sbom` and the existing deliver
+  role run on it, so the inventory is built once, from the delivered tree.
+- **`rejected`:** the run ends without a pull request and fails, with the
+  rationale as its report.
+- **`combine`:** for now, it ends like `rejected` but with its own outcome
+  message ("combination requested, not implemented"). The judgement is kept.
+  When combination is implemented, it runs the existing
+  `remediation-patch-and-verify` on the adopted base with the judgement and the
+  other diff as additional inputs, with delivery of the fallback on failure.
+
+**The rationale in the pull request.**
+- A `lib/judgement-section.js` renders the verdict, the rationale, a summary
+  of the candidate not delivered and the models involved.
+- The deliver role's runtime step appends it the way it appends the TPA
+  section, so it is there whatever the narrative says.
+- The deliver session also sees `judgement.json` as one more document.
+
+**Model.** The parent's `judge-model` parameter becomes `--model`, and empty
+means the deployment default. The gate checks that `models` is present, and
+the section discloses the case where the judge's model equals a candidate's.
+
+**Bias.**
+- Candidates are always presented in a fixed order, so the run stays
+  replayable.
+- The defence is the per-candidate assessment that must precede the verdict.
+- Randomising or swapping the order and judging twice would cost a second
+  session. It is left for evaluation to justify.
+
+## Consequences
+
+### Positive
+- The only decision in the parent that needs a model is made inside the
+  harness that already has permissions, tracing and replay, and it is checked
+  by a gate before anything acts on it.
+- An unverified candidate cannot reach a pull request through the judge. That
+  is enforced by code, not by the prompt.
+- The rationale is guaranteed to reach the reviewer, because the runtime
+  appends it.
+- Replay covers the judge for free: a recorded `judgement.json` goes through
+  the same gate.
+
+### Negative
+- A new role means:
+  - a prompt, a policy, a gate and its tests;
+  - entries in `run-agent.sh`'s role lists and in `docs/agent-runtime.md`
+    (`scripts/check-docs-sync.sh`);
+  - a runtime image bump.
+- With the default model, the judge and both candidates are the same model.
+  That is disclosed, not avoided, until a second model is configured.
+- Copying two trees into the judge's workspace costs time and space. It is
+  small for the demo application and grows with the repository.
+- A `combine` verdict delivers nothing until combination is implemented. A
+  judge that prefers combining on the demo application would make the demo end
+  without a pull request. The prompt does not discourage `combine` to hide
+  this; the gap is stated in the specs and the ROADMAP instead.
+
+## Demo Impact
+
+The judge box in the parent's graph is the moment the story turns: two
+remediations in, one verdict out, with the rationale visible in the pull
+request. Until combination exists, a run that ends at `combine` is shown as
+such, not hidden.
+
+## Validation
+
+<!-- TODO: fill in after the gate tests, the replay scenarios and one real judged run -->
+
+## Related Decisions
+- [ADR-0014](0014-dual-candidate-orchestration.md): where the judge runs and
+  how candidates reach it.
+- [ADR-0005](0005-determinism-boundary.md): the gate, the fallback rule and the
+  appended section are computed; only the comparison is reasoned.
+- [ADR-0002](0002-claude-code-maas-harness.md): one harness, the model as a
+  parameter.
+- [ADR-0010](0010-agent-tracing.md): the judge session is traced like any
+  other.
+
+## References
+- Behaviour: [`judge.spec.md`](../../specs/agents/judge.spec.md),
+  [`dual-agent.spec.md`](../../specs/agents/dual-agent.spec.md),
+  [`pr-creation.spec.md`](../../specs/agents/pr-creation.spec.md)
+- [Claude Code — settings and permission rules](https://code.claude.com/docs/en/settings)
+- [Zheng et al., *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* (position, verbosity and self-enhancement bias)](https://arxiv.org/abs/2306.05685)
