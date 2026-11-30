@@ -47,6 +47,9 @@ EOF
   cat >"$TMP/config/projects/-workspace-repo/$id.jsonl" <<EOF
 {"type":"user","sessionId":"$id","version":"2.1.295","timestamp":"2026-10-30T10:00:00.000Z","uuid":"u1","message":{"role":"user","content":"Analyse the vulnerability."}}
 {"type":"assistant","sessionId":"$id","version":"2.1.295","timestamp":"2026-10-30T10:00:05.000Z","uuid":"a1","message":{"id":"m1","role":"assistant","model":"test-model","content":[{"type":"text","text":"Not reachable."}],"usage":{"input_tokens":10,"output_tokens":5}}}
+{"type":"assistant","sessionId":"$id","version":"2.1.295","timestamp":"2026-10-30T10:05:00.000Z","uuid":"a2","message":{"id":"m2","role":"assistant","model":"test-model","content":[{"type":"text","text":"Done."}],"usage":{"input_tokens":10,"output_tokens":5}}}
+{"type":"last-prompt","sessionId":"$id","lastPrompt":"Analyse the vulnerability."}
+{"type":"permission-mode","sessionId":"$id","permissionMode":"default"}
 EOF
 }
 capture() {
@@ -113,11 +116,17 @@ print("experiment", exp is not None and exp.tags.get("lightwell.application"))
 for t in mlflow.search_traces(experiment_ids=[exp.experiment_id], return_type="list"):
     print("trace", t.info.trace_metadata.get("mlflow.trace.session"),
           t.info.tags.get("lightwell.role"), t.info.tags.get("lightwell.attempt"))
+    print("duration", t.info.tags.get("lightwell.role"), t.info.execution_duration)
 PY
   check "one experiment per run" grep -q '^experiment demo$' "$TMP/read.txt"
   check "one session per role" grep -q '^trace remediate-test-analyze analyze 1$' "$TMP/read.txt"
   check "retries are traces in their role's session" \
     test "$(grep -c '^trace remediate-test-patch patch [12]$' "$TMP/read.txt")" -eq 2
+  # The fixture session lasts five minutes and its transcript ends on lines
+  # that carry no timestamp. MLflow's reader ends the root span at the last
+  # line's timestamp and otherwise invents start + 10 s.
+  check "a trace lasts as long as its session, not a 10 s fallback" \
+    awk '$1=="duration" && $2=="analyze" { exit !($3 >= 290000 && $3 <= 310000) }' "$TMP/read.txt"
   check "three sessions exported, the unreadable one not" test "$(grep -c '^trace ' "$TMP/read.txt")" -eq 3
 else
   printf '  skip  MLflow cases — no interpreter with mlflow (set PYTHON)\n'

@@ -67,12 +67,43 @@ def session_name(run, meta):
     return session
 
 
+CONVERSATION_ENTRIES = ("user", "assistant")
+
+
+def timed_transcript_lines(path):
+    """The transcript without the bookkeeping lines that carry no timestamp.
+
+    Claude Code ends a transcript with entries such as `last-prompt` and
+    `permission-mode`. MLflow's reader ends the root span at the timestamp of
+    the *last* line, finds none, and substitutes start + 10 s: every session
+    then reports about ten seconds whatever it took. Dropping what has no
+    timestamp makes the last line a real one. Conversation entries are always
+    kept, so no content is lost.
+    """
+    kept = []
+    for line in Path(path).read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue  # the reader skips unparseable lines too
+        if isinstance(entry, dict) and (
+            entry.get("timestamp") or entry.get("type") in CONVERSATION_ENTRIES
+        ):
+            kept.append(line)
+    return kept
+
+
 def mlflow_read_claude_transcript(path, session_id):
     # The function MLflow's own Claude Code hook calls. Called here, after the
     # session, because the session runs under --bare and hooks never fire.
     from mlflow.claude_code.tracing import process_transcript
 
-    return process_transcript(str(path), session_id)
+    with tempfile.TemporaryDirectory(prefix="transcript-") as tmp:
+        timed = Path(tmp) / Path(path).name
+        timed.write_text("\n".join(timed_transcript_lines(path)) + "\n")
+        return process_transcript(str(timed), session_id)
 
 
 MLFLOW_READERS = {

@@ -15,7 +15,7 @@ spec:
   params:
     - name: role
       type: string
-      description: A role run-agent.sh knows — analyze, exploit or deliver.
+      description: A role run-agent.sh knows — analyze, demonstrate or deliver.
     - name: document
       type: string
       description: The file the role is contracted to leave in out/.
@@ -135,7 +135,7 @@ spec:
           # deny, and that rejection has to happen here too.
           case "$(params.role)" in
             analyze) gate="${CHECK_ANALYSIS:-}" ;;
-            exploit) gate="${CHECK_EXPLOIT:-}" ;;
+            demonstrate) gate="${CHECK_EXPLOIT:-}" ;;
             deliver) gate="${CHECK_DELIVERY:-}" ;;
             *)       gate="" ;;
           esac

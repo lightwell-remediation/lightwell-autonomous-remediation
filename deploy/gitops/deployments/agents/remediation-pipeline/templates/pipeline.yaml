@@ -210,7 +210,7 @@ spec:
         kind: Task
       params:
         - name: role
-          value: exploit
+          value: demonstrate
         - name: document
           value: exploit.json
         - name: image

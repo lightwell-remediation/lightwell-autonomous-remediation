@@ -214,13 +214,22 @@ for example through a node-local collector.
   scenarios pass, and their `trace` task runs as `lightwell-tracer` and reports
   nothing to trace. Real run `remediate-mtfzc` delivered its pull request and
   exported 5 of 5 traces to experiment `lightwell/remediate-mtfzc`, one session
-  per role (`-analyze`, `-exploit`, `-patch`, `-verify`, `-deliver`), through
+  per role (`-analyze`, `-demonstrate`, `-patch`, `-verify`, `-deliver`), through
   the in-cluster service with `kubernetes-namespaced` auth.
 - Found on the way: the first real run (1.2.0) captured every trace but
   exported none, because MLflow's Claude Code integration logs to
   `<cwd>/.claude/mlflow` and a Tekton step starts in `/`. Fixed in 1.2.1; the
   test now runs the export from `/`. That run's experiment,
   `lightwell/remediate-ttzpn`, is left empty: the tracer's role cannot delete.
+- 2026-11-30, offline: the same test, 17/17. Found in a trace of run
+  `remediate-hrhvs` (MLflow 3.14.0): every session read about ten seconds.
+  MLflow's `process_transcript` ends the root span at the timestamp of the
+  transcript's last line, and Claude Code ends a transcript on lines with none
+  (`last-prompt`, `permission-mode`), so the reader falls back to start + 10 s.
+  `trace-export.py` now drops untimed non-conversation lines before the call.
+  The test reproduces it (10 s before, 5 min after). Not yet confirmed on a
+  cluster run; tool bars are still the gap to the next entry, not measured
+  tool time.
 
 ## References
 

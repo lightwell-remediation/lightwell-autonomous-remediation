@@ -22,13 +22,13 @@ agent-runtime/
 ├── claude/                         # one permission policy per role
 │   ├── settings.json               # default role
 │   ├── settings.analyze.json       # read-only: concludes, changes nothing
-│   ├── settings.exploit.json       # writes only under src/test and its intent file; runs mvn test
+│   ├── settings.demonstrate.json  # writes only under src/test and its intent file; runs mvn test
 │   ├── settings.patch.json         # the only role that may modify the app
 │   ├── settings.verify.json        # measures; no shell, no writes to the repo
 │   └── settings.deliver.json       # writes the PR narrative only; no shell
 ├── prompts/                        # one prompt per role, all application-agnostic
 │   ├── analyze.md
-│   ├── exploit.md
+│   ├── demonstrate.md
 │   ├── patch.md
 │   ├── verify.md
 │   └── deliver.md
@@ -63,7 +63,7 @@ sbom, outcome, trace) are scripts and have neither:
 | Role | Pipeline step | Policy in short |
 |---|---|---|
 | `analyze` | analyze | Read only |
-| `exploit` | demonstrate | Writes tests only; may run `mvn test` |
+| `demonstrate` | exploit test | Writes tests only; may run `mvn test` |
 | `patch` | patch-and-verify | The only role that edits application code |
 | `verify` | patch-and-verify | No shell, no writes to the repository |
 | `deliver` | deliver | Writes the PR narrative only |
@@ -77,7 +77,7 @@ contract: the run exits non-zero if it fails.
 | Role (Pipeline step) | `governed-artifacts` | `api-signatures` | Model session | `trace-summary` | `check-result` | `assess-exploit` | Delivery (branch, commit, PR) | Role gate | `capture-trace` (on exit) |
 |---|---|---|---|---|---|---|---|---|---|
 | `analyze` (analyze) | — | — | ✓ | ✓ | ✓ | — | — | `check-analysis` | ✓ |
-| `exploit` (demonstrate) | — | ✓ (if an analysis exists) | ✓ | ✓ | ✓ | ✓ | — | `check-exploit` | ✓ |
+| `demonstrate` | — | ✓ (if an analysis exists) | ✓ | ✓ | ✓ | ✓ | — | `check-exploit` | ✓ |
 | `patch` (patch-and-verify) | ✓ (if there is a `pom.xml`) | — | ✓ | ✓ | ✓ | — | — | `check-patch` | ✓ |
 | `verify` (patch-and-verify) | — | — | ✓ | ✓ | ✓ | — | — | `check-verification` | ✓ |
 | `deliver` (deliver) | — | — | ✓ | ✓ | ✓ | — | ✓ (by the runtime, not the model) | `check-delivery` | ✓ |
@@ -178,7 +178,7 @@ environment and `secrets.env`:
 | Flag | Meaning |
 |---|---|
 | `--task <prompt\|@file>` | The prompt, or a file holding it. Without it the role supplies `prompts/<role>.md` |
-| `--role <name>` | `analyze`, `exploit`, `patch`, `verify` or `deliver`. An unknown role fails rather than running the default |
+| `--role <name>` | `analyze`, `demonstrate`, `patch`, `verify` or `deliver`. An unknown role fails rather than running the default |
 | `--osv <path\|url>` | The vulnerability record. A URL is fetched by the runtime, with `LW_*` credentials, before the session starts |
 | `--vulnerability <id>` | Hold the run to one vulnerability when the record bundles several (Lightwell advisories do) |
 | `--analysis <file>` | The analysis document the roles after `analyze` read. Without it they need an earlier `analyze` in the same workspace |
@@ -233,12 +233,12 @@ the policy.
 |---|---|---|---|
 | `default` | `--task` required | `claude/settings.json` | — |
 | `analyze` | `prompts/analyze.md` | `claude/settings.analyze.json` | `out/analysis.json` |
-| `exploit` | `prompts/exploit.md` | `claude/settings.exploit.json` | `out/exploit.json` |
+| `demonstrate` | `prompts/demonstrate.md` | `claude/settings.demonstrate.json` | `out/exploit.json` |
 | `patch` | `prompts/patch.md` | `claude/settings.patch.json` | `out/patch.json` |
 | `verify` | `prompts/verify.md` | `claude/settings.verify.json` | `out/verification.json` |
 | `deliver` | `prompts/deliver.md` | `claude/settings.deliver.json` | `out/delivery.json` |
 
-`exploit` writes one test meant to fail, between the baseline and patching.
+`demonstrate` writes one test meant to fail, between the baseline and patching.
 Its verdict is **not its own to give**: it says what it wrote, and the runtime
 runs the suite and reads `git` to decide whether that test actually fails and
 whether anything else was touched. A session able to write "demonstrated"
@@ -302,7 +302,7 @@ Before the session starts the runtime prepares, into `out/`:
 | `baseline-tests.txt` | the suite on the unmodified checkout, written by the sequencer before any edit |
 | `post-tests.txt`, `post-tree.txt` | the suite and the resolved tree after the change (`verify`) |
 | `changed-files.txt`, `patch.diff` | what the patch touched, by status and in full (`verify`) |
-| `api-signatures.txt` | `javap` over the classes the defect names and their neighbours (`exploit`) |
+| `api-signatures.txt` | `javap` over the classes the defect names and their neighbours (`demonstrate`) |
 
 The prompt is also told the exact build invocation to use. Left to choose, a
 measured run picked `mvn -B package` — denied, and the run ended red having
@@ -435,7 +435,7 @@ rewritten by each role):
 
 ```
 out/traces/01-analyze.jsonl       out/traces/01-analyze.meta.json
-out/traces/02-exploit.jsonl       out/traces/02-exploit.meta.json
+out/traces/02-demonstrate.jsonl       out/traces/02-demonstrate.meta.json
 out/traces/03-patch.jsonl         out/traces/03-patch.meta.json   # attempt 1
 out/traces/04-patch.jsonl         out/traces/04-patch.meta.json   # attempt 2
 ```
@@ -484,7 +484,10 @@ How it works, and why not the starter kit's way: the starter kit traces with
 `mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here run with
 `claude --bare`, which skips hooks. `trace-export.py` calls the same function
 that hook calls, `mlflow.claude_code.tracing.process_transcript`, on the kept
-transcript, with our session id. Readers are keyed by transcript format, so a
+transcript, with our session id. Before it does, it drops the transcript's
+untimed bookkeeping lines (`last-prompt`, `permission-mode`): MLflow ends the
+root span at the last line's timestamp and, finding none, reports every
+session as 10 s long. Readers are keyed by transcript format, so a
 second harness is one more reader, and an OpenTelemetry backend is one more
 exporter.
 
@@ -607,7 +610,7 @@ therefore `throughput × 60s`:
 | `gpt-oss-120b` | cut before first token | unusable |
 
 The runtime therefore pins `CLAUDE_CODE_MAX_OUTPUT_TOKENS`: 2048 for `analyze`,
-4096 for the roles that write code (`exploit`, `patch`, `verify`, `deliver`),
+4096 for the roles that write code (`demonstrate`, `patch`, `verify`, `deliver`),
 because a test class does not fit in 2048 and 4096 was measured to finish
 inside the window on `claude-sonnet-4-6`. A reply past the cap is refused, not
 truncated: the session stops with `api_error` and the phase fails. The prompts

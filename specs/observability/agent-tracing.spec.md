@@ -153,9 +153,9 @@ concepts SHALL map them onto its nearest equivalent and say how.
 #### Scenario: A Full Run in MLflow
 
 - GIVEN MLflow is the enabled backend
-- WHEN run `remediate-8ksnt` finishes after analyze, exploit, patch, verify and deliver
+- WHEN run `remediate-8ksnt` finishes after analyze, demonstrate, patch, verify and deliver
 - THEN experiment `lightwell/remediate-8ksnt` exists
-- AND it holds sessions `remediate-8ksnt-analyze`, `-exploit`, `-patch`, `-verify` and `-deliver`
+- AND it holds sessions `remediate-8ksnt-analyze`, `-demonstrate`, `-patch`, `-verify` and `-deliver`
 - AND each trace shows the session's model calls and tool calls with their token usage
 
 #### Scenario: A Retried Patch in MLflow
@@ -163,6 +163,24 @@ concepts SHALL map them onto its nearest equivalent and say how.
 - GIVEN the patch phase ran twice in that run
 - WHEN its session is opened
 - THEN it holds two traces, tagged attempt 1 and attempt 2
+
+### Requirement: A Trace Lasts as Long as Its Session
+
+A trace SHALL span the real start and end of the session it records, and its
+tool calls SHALL carry the timestamps the harness wrote, so a timeline read in
+the backend matches the clock.
+
+The harness's transcript ends on bookkeeping lines with no timestamp, and
+MLflow's reader ends the root span at the *last* line. Without a timestamp it
+substitutes start + 10 s, so every session reads about ten seconds whatever it
+took. The exporter SHALL therefore hand the reader a transcript whose last
+line is a timed one, dropping untimed lines that are not conversation.
+
+#### Scenario: A Session That Ended on Bookkeeping Lines
+
+- GIVEN a five-minute session whose transcript ends on `last-prompt` and `permission-mode` lines with no timestamp
+- WHEN it is exported to MLflow
+- THEN its trace lasts about five minutes, not ten seconds
 
 ### Requirement: Failed and Cancelled Runs Are Traced
 

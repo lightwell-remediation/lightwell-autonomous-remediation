@@ -44,7 +44,7 @@ readonly CLEAN='{"subtype":"success","num_turns":9,"total_cost_usd":0.09,
   "terminal_reason":"completed","is_error":false}'
 
 # The shape the harness emits. Taken from a real run: opus asked for a
-# compound command in the exploit role and the whole run was discarded.
+# compound command in the demonstrate role and the whole run was discarded.
 readonly COMPOUND_DENIAL='{"subtype":"success","num_turns":16,"total_cost_usd":0.29,
   "terminal_reason":"completed","is_error":false,
   "permission_denials":[{"tool_name":"Bash","tool_input":{

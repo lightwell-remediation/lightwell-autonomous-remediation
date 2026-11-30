@@ -45,7 +45,7 @@ log() { printf 'run-agent: %s\n' "$*" >&2; }
 # rather than quietly run the default: a pipeline asking for a role that does
 # not exist and getting a green run is the same dishonesty the exit status
 # contract exists to prevent.
-readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "exploit")
+readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "demonstrate")
 
 # Roles whose prompt requires a vulnerability record. Asking for one of these
 # without --osv is a configuration error, not a session that discovers halfway
@@ -56,14 +56,14 @@ readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "exploit")
 # failure after the change interpretable. The remediating version still comes
 # from the analysis — the record's prose recommends upstream releases, and
 # those are not the backport being applied.
-readonly OSV_ROLES=("analyze" "patch" "deliver" "exploit")
+readonly OSV_ROLES=("analyze" "patch" "deliver" "demonstrate")
 
 # Roles for which the runtime resolves the dependency tree up front. See
 # "Resolved build facts" below for why this is not the agent's job.
 readonly TREE_ROLES=("analyze")
 
 # Roles that act on a completed analysis rather than producing one.
-readonly ANALYSIS_ROLES=("patch" "verify" "deliver" "exploit")
+readonly ANALYSIS_ROLES=("patch" "verify" "deliver" "demonstrate")
 
 # Roles for which the runtime enumerates what the version declaration governs,
 # and whether each of those artifacts exists at the remediating version.
@@ -74,7 +74,7 @@ readonly POST_CHANGE_ROLES=("verify")
 
 # Roles handed an inventory of the repository's files. Every role that reads
 # source needs it: without one the agent walks the tree by guessing paths.
-readonly INVENTORY_ROLES=("analyze" "patch" "verify" "exploit")
+readonly INVENTORY_ROLES=("analyze" "patch" "verify" "demonstrate")
 
 # Roles that hand their work to a reviewer. The branch, the commit and the
 # pull request are commands, so the runtime issues them; the session only
@@ -84,7 +84,7 @@ readonly DELIVER_ROLES=("deliver")
 # Roles that write a test meant to fail. Their verdict is observed, not
 # claimed: the runtime runs the suite and reads git rather than taking the
 # session's word for it.
-readonly EXPLOIT_ROLES=("exploit")
+readonly DEMONSTRATE_ROLES=("demonstrate")
 
 ROLE="default"
 TASK=""
@@ -221,7 +221,7 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL="${MAAS_SMALL_MODEL:-$MAAS_MODEL}"
 # the gateway's ~60s, not a number — so this rises with the model, not on
 # principle. analyze stays at 2048 because it has never needed more.
 case "$ROLE" in
-  exploit|patch|verify|deliver) default_output_tokens=4096 ;;
+  demonstrate|patch|verify|deliver) default_output_tokens=4096 ;;
   *)                            default_output_tokens=2048 ;;
 esac
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-$default_output_tokens}"
@@ -600,7 +600,7 @@ fi
 # Written before the session, because a test that exercises a defect has to
 # construct the types the flawed class works with, and those are in a jar.
 # Without them the session hunts for the dependency on disk and finds nothing.
-if [[ " ${EXPLOIT_ROLES[*]} " == *" $ROLE "* ]] && [[ -r "$ANALYSIS_FILE" ]]; then
+if [[ " ${DEMONSTRATE_ROLES[*]} " == *" $ROLE "* ]] && [[ -r "$ANALYSIS_FILE" ]]; then
   "${API_SIGNATURES:-$SCRIPT_DIR/lib/api-signatures.sh}" \
     "$REPO_DIR" "$ANALYSIS_FILE" "$API_FILE" || true
 fi
@@ -723,7 +723,7 @@ case "$ROLE" in
   patch)   output_gate="${CHECK_PATCH:-$SCRIPT_DIR/lib/check-patch.js}";           output_doc="$PATCH_FILE" ;;
   verify)  output_gate="${CHECK_VERIFICATION:-$SCRIPT_DIR/lib/check-verification.js}"; output_doc="$VERIFICATION_FILE" ;;
   deliver) output_gate="${CHECK_DELIVERY:-$SCRIPT_DIR/lib/check-delivery.js}";     output_doc="$DELIVERY_FILE" ;;
-  exploit) output_gate="${CHECK_EXPLOIT:-$SCRIPT_DIR/lib/check-exploit.js}";       output_doc="$EXPLOIT_FILE" ;;
+  demonstrate) output_gate="${CHECK_EXPLOIT:-$SCRIPT_DIR/lib/check-exploit.js}";       output_doc="$EXPLOIT_FILE" ;;
   *)       output_gate="" ;;
 esac
 
@@ -749,7 +749,7 @@ fi
 # A session able to write its own verdict would eventually write
 # "demonstrated" for a test that passes, and that test then travels onward as
 # evidence.
-if [[ " ${EXPLOIT_ROLES[*]} " == *" $ROLE "* ]]; then
+if [[ " ${DEMONSTRATE_ROLES[*]} " == *" $ROLE "* ]]; then
   if git -C "$REPO_DIR" status --porcelain >"$CHANGED_FILES_FILE" 2>/dev/null; then
     log "changed by generation: $(wc -l <"$CHANGED_FILES_FILE") file(s)"
   else
