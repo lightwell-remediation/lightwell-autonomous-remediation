@@ -244,6 +244,14 @@ candidates do ([ADR-0014](0014-dual-candidate-orchestration.md)):
 Cost: a combine verdict adds one patch-and-verify (and its retry) to the
 run, about a candidate's patching time. The parent's timeout covers it.
 
+Validated 2026-11-30 on pmxh6 (OpenShift Pipelines 1.24.4): 14/14 replay
+scenarios, among them `judged-combine` (the combination verified in
+`<run>-c` and was delivered) and `judged-combine-fallback` (`<run>-c`
+regressed on both attempts and failed; the parent delivered the fallback and
+succeeded). Locally: seed, settle and adopt on real git trees for both
+outcomes, and `run-agent-judge.test.sh` for the appended prompt. Not yet
+seen in a real run — that needs the judge to choose `combine` on its own.
+
 ## Validation
 
 2026-11-30:
