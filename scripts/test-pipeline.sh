@@ -80,17 +80,20 @@ readonly EXPECTATIONS=(
 
 # The dual-agent run. A failed candidate does not fail its candidate task —
 # it is evidence for the judge — so the candidates' own statuses are asserted
-# separately; "-" where the candidate must never have been started.
+# separately; "-" where the candidate must never have been started. c is the
+# combination, started only on a combine verdict.
 #
-#   <scenario>|<expected status>|<skipped tasks>|<candidate a status>|<candidate b status>
+#   <scenario>|<expected status>|<skipped tasks>|<a status>|<b status>|<c status>
+readonly NO_COMBINE="publish-judgement,combine,settle"
 readonly JUDGED_EXPECTATIONS=(
-  "judged-selected|Succeeded||Succeeded|Failed"
-  "judged-rejected|Failed|adopt,sbom,deliver|Succeeded|Succeeded"
-  "judged-combine|Failed|adopt,sbom,deliver|Succeeded|Succeeded"
-  "judged-no-candidate|Failed|judge,adopt,sbom,deliver|Failed|Failed"
-  "judged-red-baseline|Failed|publish-base,candidate-a,candidate-b,collect,judge,adopt,sbom,deliver|-|-"
-  "judged-nothing-needed|Succeeded|judge,adopt,sbom,deliver|Succeeded|Succeeded"
-  "judged-bad-judgement|Failed|adopt,sbom,deliver|Succeeded|Failed"
+  "judged-selected|Succeeded|$NO_COMBINE|Succeeded|Failed|-"
+  "judged-rejected|Failed|$NO_COMBINE,adopt,sbom,deliver|Succeeded|Succeeded|-"
+  "judged-combine|Succeeded||Succeeded|Succeeded|Succeeded"
+  "judged-combine-fallback|Succeeded||Succeeded|Succeeded|Failed"
+  "judged-no-candidate|Failed|judge,$NO_COMBINE,adopt,sbom,deliver|Failed|Failed|-"
+  "judged-red-baseline|Failed|publish-base,candidate-a,candidate-b,collect,judge,$NO_COMBINE,adopt,sbom,deliver|-|-|-"
+  "judged-nothing-needed|Succeeded|judge,$NO_COMBINE,adopt,sbom,deliver|Succeeded|Succeeded|-"
+  "judged-bad-judgement|Failed|$NO_COMBINE,adopt,sbom,deliver|Succeeded|Failed|-"
 )
 
 wanted=("$@")
@@ -206,13 +209,14 @@ wait_for() {
 run_judged_scenario() {
   local name="$1"
   local dir="$SCENARIOS/$name"
-  local row expected_status expected_skips expected_a expected_b
+  local row expected_status expected_skips expected_a expected_b expected_c
   row="$(expectation_for "$name")" || { log "no expectations recorded for $name"; return 1; }
-  IFS='|' read -r _ expected_status expected_skips expected_a expected_b <<<"$row"
+  IFS='|' read -r _ expected_status expected_skips expected_a expected_b expected_c <<<"$row"
   [ -d "$dir/parent" ] || { log "$name: scenario directory missing"; return 1; }
 
   local cm="replay-$name" part
-  for part in parent a b; do
+  for part in parent a b c; do
+    [ -d "$dir/$part" ] || continue
     local part_cm="$cm"; [ "$part" = parent ] || part_cm="$cm-$part"
     oc delete configmap "$part_cm" -n "$NAMESPACE" --ignore-not-found >/dev/null 2>&1
     oc create configmap "$part_cm" -n "$NAMESPACE" --from-file="$dir/$part" >/dev/null \
@@ -246,10 +250,12 @@ spec:
       serviceAccountName: $ORCHESTRATOR_ACCOUNT
     - pipelineTaskName: candidate-b
       serviceAccountName: $ORCHESTRATOR_ACCOUNT
+    - pipelineTaskName: combine
+      serviceAccountName: $ORCHESTRATOR_ACCOUNT
     - pipelineTaskName: cleanup
       serviceAccountName: $ORCHESTRATOR_ACCOUNT$trace_spec
   timeouts:
-    pipeline: 0h20m0s
+    pipeline: 0h25m0s
   params:
     - name: application
       value: $cm
@@ -261,6 +267,8 @@ spec:
       value: $cm-a
     - name: fixtures-b
       value: $cm-b
+    - name: fixtures-c
+      value: $cm-c
   workspaces:
     - name: source
       volumeClaimTemplate:
@@ -289,8 +297,8 @@ YAML
     "$name" "$expected_status" "$expected_skips" 0 || ok=1
 
   local c expected actual
-  for c in a b; do
-    expected="$expected_a"; [ "$c" = b ] && expected="$expected_b"
+  for c in a b c; do
+    case "$c" in a) expected="$expected_a" ;; b) expected="$expected_b" ;; c) expected="${expected_c:--}" ;; esac
     actual="$(oc get pipelinerun "$run-$c" -n "$NAMESPACE" \
       -o jsonpath='{.status.conditions[?(@.type=="Succeeded")].status}' 2>/dev/null)"
     actual="$(case "$actual" in True) echo Succeeded ;; False) echo Failed ;; "") echo - ;; *) echo Unknown ;; esac)"

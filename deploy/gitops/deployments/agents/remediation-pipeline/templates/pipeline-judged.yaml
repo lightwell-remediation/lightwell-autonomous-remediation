@@ -9,10 +9,12 @@ spec:
   description: >-
     A dual-agent remediation: claim → checkout → baseline → green? → two
     candidates in parallel, each its own PipelineRun of remediate-candidate →
-    collect → judge → selected? → adopt → sbom → deliver. One claim, one
-    baseline, at most one pull request, opened here after the judge's verdict
-    passed its gate. combine is specified but not implemented yet: the run
-    stops at that verdict.
+    collect → judge → selected? → adopt → sbom → deliver. On combine, a third
+    child, remediate-combination (<run>-c), patches the base candidate with
+    what the judge asked for and verifies it; settle delivers it if it
+    verified and the judge's fallback otherwise. One claim, one baseline, at
+    most one pull request, opened here after the judge's verdict passed its
+    gate.
 
     Defined next to remediate, which is unchanged and remains the
     single-sequence way to run.
@@ -59,6 +61,10 @@ spec:
       type: string
       description: The judge's model, independent of the candidates'. Empty means the default.
       default: ""
+    - name: combine-model
+      type: string
+      description: The model that patches a combination. Empty means the default.
+      default: ""
     - name: image
       type: string
       default: {{ include "remediation.agentImage" . | quote }}
@@ -81,6 +87,10 @@ spec:
     - name: fixtures-b
       type: string
       description: Candidate b's recorded documents (a ConfigMap), when replaying.
+      default: ""
+    - name: fixtures-c
+      type: string
+      description: The combination's recorded documents (a ConfigMap), when replaying.
       default: ""
   workspaces:
     - name: source
@@ -273,15 +283,101 @@ spec:
         - name: osv
           workspace: osv
 
-    # ── Deliver the selected candidate ───────────────────────────────────
-    # combine stops here until it is implemented (judge.spec.md — Where it
-    # stands); rejected always does.
-    - name: adopt
+    # ── Combination ──────────────────────────────────────────────────────
+    # A child run like the candidates, so a combination that fails its
+    # verification fails that run and not this one: the fallback is still
+    # delivered. Skipped on any other verdict; adopt runs after settle when
+    # there is one and straight after the judge when there is not.
+    - name: publish-judgement
       runAfter: [judge]
       when:
         - input: $(tasks.judge.results.terminal-state)
           operator: in
-          values: ["selected"]
+          values: ["combine"]
+      taskRef:
+        name: remediation-publish-judgement
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: combine
+      runAfter: [publish-judgement]
+      timeout: {{ .Values.candidates.waitTimeout }}
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["combine"]
+      taskRef:
+        name: remediation-candidate
+        kind: Task
+      params:
+        - name: candidate
+          value: c
+        - name: pipeline
+          value: remediate-combination
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.combine-model)
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: osv-configmap
+          value: $(params.osv-configmap)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: application
+          value: $(params.application)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: fixtures-configmap
+          value: $(params.fixtures-c)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+
+    - name: settle
+      runAfter: [combine]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["combine"]
+      taskRef:
+        name: remediation-settle-combination
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Deliver ──────────────────────────────────────────────────────────
+    # The selected candidate, or what settle chose; rejected stops here.
+    - name: adopt
+      runAfter: [judge, settle]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected", "combine"]
       taskRef:
         name: remediation-adopt-candidate
         kind: Task
@@ -297,7 +393,7 @@ spec:
       when:
         - input: $(tasks.judge.results.terminal-state)
           operator: in
-          values: ["selected"]
+          values: ["selected", "combine"]
       taskRef:
         name: remediation-sbom
         kind: Task
@@ -325,7 +421,7 @@ spec:
       when:
         - input: $(tasks.judge.results.terminal-state)
           operator: in
-          values: ["selected"]
+          values: ["selected", "combine"]
       taskRef:
         name: remediation-phase
         kind: Task

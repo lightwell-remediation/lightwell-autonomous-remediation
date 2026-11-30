@@ -1,0 +1,161 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-combination
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    The combination a judge asked for, as candidate c of its dual-agent run:
+    seed from the base candidate → patch (with the combination brief) →
+    verify, with the same bounded retry as any patch, then hand off. Started
+    by the parent's combine task after a combine verdict.
+
+    A run of its own rather than a task of the parent because a failed
+    combination must not stop the parent: the judge's fallback is delivered
+    instead. A PipelineTask cannot both retry and continue on error, and the
+    retry is the one patching always gets (ADR-0014, ADR-0015).
+
+    Behaviour contract: specs/agents/judge.spec.md — A Combination Is Verified Like Any Patch
+  params:
+    - name: parent-run
+      type: string
+    - name: candidate
+      type: string
+      description: Always c. Suffixes the trace sessions.
+      default: c
+    - name: model
+      type: string
+      default: ""
+    - name: osv
+      type: string
+      default: ""
+    - name: vulnerability
+      type: string
+      default: ""
+    - name: application
+      type: string
+      default: ""
+    - name: repository
+      type: string
+      default: ""
+    - name: app-branch
+      type: string
+      description: Accepted for symmetry with remediate-candidate; the base fixes the tree.
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: handoff-claim
+      type: string
+      default: {{ .Values.candidates.claimName | quote }}
+    - name: github-secret
+      type: string
+      default: {{ .Values.secrets.github | quote }}
+    - name: replay
+      type: string
+      default: "false"
+  workspaces:
+    - name: source
+    - name: fixtures
+      optional: true
+    - name: osv
+      optional: true
+
+  tasks:
+    - name: seed
+      taskRef:
+        name: remediation-seed-combination
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(params.parent-run)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: patch-and-verify
+      runAfter: [seed]
+      retries: 1
+      taskRef:
+        name: remediation-patch-and-verify
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: candidate
+          value: $(params.candidate)
+        - name: fixture-patch
+          value: patch.json
+        - name: fixture-verify
+          value: verification.json
+        - name: fixture-verify-retry
+          value: verification.retry.json
+      workspaces:
+        - name: source
+          workspace: source
+        - name: fixtures
+          workspace: fixtures
+        - name: osv
+          workspace: osv
+
+  finally:
+    - name: export
+      taskRef:
+        name: remediation-export-candidate
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(params.parent-run)
+        - name: candidate
+          value: $(params.candidate)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.model)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(params.parent-run)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source

@@ -33,11 +33,11 @@ Used by:
 
 ### Dual-agent scenarios
 
-`judged-*` replay `remediate-judged` (ADR-0014). Each holds three
-directories — `parent/` (the baseline, and the judgement and delivery where
-the scenario reaches them), `a/` and `b/` (each candidate's phase documents,
-assembled from the scenarios above) — and `scripts/test-pipeline.sh` turns
-each into a ConfigMap, so the parent and both candidate runs replay. The
+`judged-*` replay `remediate-judged` (ADR-0014). Each holds `parent/` (the
+baseline, and the judgement and delivery where the scenario reaches them),
+`a/` and `b/` (each candidate's phase documents, assembled from the scenarios
+above) and, for a combination, `c/` (its patch and verification) — and `scripts/test-pipeline.sh` turns
+each into a ConfigMap, so the parent and every child run replay. The
 judge's gate runs on the recorded judgement against the candidates'
 replayed verification, as it would on a real one.
 
@@ -45,7 +45,8 @@ replayed verification, as it would on a real one.
 |---|---|
 | `judged-selected` | a verifies, b regresses after its retry; the judge selects a, which is adopted and delivered. |
 | `judged-rejected` | Both verify; the judge rejects both. No pull request, and the run **fails** with the rationale. |
-| `judged-combine` | Both verify; the judge asks for a combination. Combination is not implemented yet, so the run stops there and fails saying so. |
+| `judged-combine` | Both verify; the judge asks for a combination. It verifies in its own run, `-c`, and is what gets delivered. |
+| `judged-combine-fallback` | The same verdict; the combination regresses after its retry, its run fails, and the judge's fallback is delivered instead. The parent **succeeds**. |
 | `judged-no-candidate` | Neither candidate verifies. The judge is never invoked. |
 | `judged-red-baseline` | The parent's baseline is red. No candidate is started. |
 | `judged-nothing-needed` | Both analyses conclude no-action-needed. No judgement, and the run **succeeds**. |

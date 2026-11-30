@@ -83,5 +83,21 @@ grep -q "| b | \`model-y\` | regression | no |" <<<"$section" && ok "lists the c
 grep -q "same model as candidate a" <<<"$section" && ok "discloses a judge sharing a candidate's model" || nok "discloses a judge sharing a candidate's model"
 [[ -z "$(node "$LIB/judgement-section.js" "$TMP/does-not-exist.json" "$SECTION_DIR")" ]] && ok "unreadable judgement prints nothing" || nok "unreadable judgement prints nothing"
 
+# A combination: the settlement beside the judgement says what was delivered.
+COMBO="$TMP/combo"; mkdir -p "$COMBO/out"
+candidate "$COMBO/candidates" a verified model-x; candidate "$COMBO/candidates" b verified model-y
+candidate "$COMBO/candidates" c verified model-z
+printf '%s' "{\"terminal_state\":\"combine\",\"base\":\"a\",\"fallback\":\"a\",\"take\":\"its narrower manifest change\",$ASSESS,\"rationale\":\"a's test, b's diff\",\"models\":{\"a\":\"model-x\",\"b\":\"model-y\",\"judge\":\"model-j\"}}" >"$COMBO/out/judgement.json"
+printf '{"verdict":"combine","delivered":"c","combination_state":"verified"}' >"$COMBO/out/settlement.json"
+section="$(node "$LIB/judgement-section.js" "$COMBO/out/judgement.json" "$COMBO/candidates")"
+grep -q "delivering the \*\*combination\*\*" <<<"$section" && ok "combination delivered: says so" || nok "combination delivered: says so"
+grep -q "| c — a + from b | \`model-z\` | verified | yes |" <<<"$section" && ok "combination row with its model and state" || nok "combination row with its model and state"
+grep -q "its narrower manifest change" <<<"$section" && ok "states what was taken" || nok "states what was taken"
+printf '{"verdict":"combine","delivered":"a","combination_state":"regression","combination_reason":"a baseline test broke"}' >"$COMBO/out/settlement.json"
+section="$(node "$LIB/judgement-section.js" "$COMBO/out/judgement.json" "$COMBO/candidates")"
+grep -q "The combination reached \*\*regression\*\* — a baseline test broke. Candidate \*\*a\*\*, the fallback" <<<"$section" \
+  && ok "failed combination: fallback delivered, with why" || nok "failed combination: fallback delivered, with why"
+grep -q "| a | \`model-x\` | verified | yes |" <<<"$section" && ok "fallback row marked delivered" || nok "fallback row marked delivered"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

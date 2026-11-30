@@ -155,6 +155,8 @@ A failed gate is a failed phase. There is no retry, and no pull request.
   When combination is implemented, it runs the existing
   `remediation-patch-and-verify` on the adopted base with the judgement and the
   other diff as additional inputs, with delivery of the fallback on failure.
+  *Superseded the same day — implemented as a third child run; see
+  [Amendment](#amendment-2026-11-30-the-combination-is-a-third-child-run).*
 
 **The rationale in the pull request.**
 - A `lib/judgement-section.js` renders the verdict, the rationale, a summary
@@ -202,13 +204,45 @@ the section discloses the case where the judge's model equals a candidate's.
   judge that prefers combining on the demo application would make the demo end
   without a pull request. The prompt does not discourage `combine` to hide
   this; the gap is stated in the specs and the ROADMAP instead.
+  *Resolved the same day by the amendment below.*
 
 ## Demo Impact
 
 The judge box in the parent's graph is the moment the story turns: two
 remediations in, one verdict out, with the rationale visible in the pull
-request. Until combination exists, a run that ends at `combine` is shown as
-such, not hidden.
+request. A combination shows as a third child run, `…-c`, beside the two
+candidates.
+
+## Amendment 2026-11-30: the combination is a third child run
+
+Combination is implemented, and not as a task of the parent as the Decision
+anticipated. A combination that fails its verification must not stop the
+parent, because the judge's fallback is still to be delivered. A failed
+PipelineTask stops its Pipeline unless it sets `onError: continue`, and
+Tekton does not allow `onError: continue` together with `retries` — the
+bounded retry every patch gets. So the combination runs the way the
+candidates do ([ADR-0014](0014-dual-candidate-orchestration.md)):
+
+- `publish-judgement` hands the judgement to the handoff, and `combine`
+  starts `<run>-c`, a PipelineRun of `remediate-combination`, through the
+  same `remediation-candidate` task (`pipeline` parameter).
+- `remediation-seed-combination` starts it from the run's checkout with the
+  base candidate's diff applied — its demonstration test included — and its
+  analysis and demonstration documents, and writes the brief patching reads:
+  `out/combination.json` (base, other, what to take, why), the other
+  candidate's diff, and both candidates' patch documents.
+- `patch` runs with its own prompt plus `prompts/patch-combination.md`,
+  appended by `run-agent.sh` only when the brief is present: same role, same
+  policy, same gate. Then `verify`, with `retries: 1` as anywhere.
+- `remediation-settle-combination` decides in the parent, by rule: the
+  combination if it reached `verified`, the judge's fallback otherwise, and
+  writes `out/settlement.json`. `adopt` applies whichever it names, and the
+  pull request's judgement section says which and why.
+- The combination's sessions are traced into the run's grouping with the
+  suffix `-c`; its handoff is collected by the same cleanup.
+
+Cost: a combine verdict adds one patch-and-verify (and its retry) to the
+run, about a candidate's patching time. The parent's timeout covers it.
 
 ## Validation
 

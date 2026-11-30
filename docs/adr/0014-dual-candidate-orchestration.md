@@ -202,6 +202,11 @@ How each concern is handled:
 - **Launch.** `scripts/run-remediation.sh` gains a judged mode that reuses its
   name capping, record ConfigMap, Secret selection and `taskRunSpecs`.
 
+*Amended 2026-11-30:* a `combine` verdict starts a third child the same way,
+`<run>-c` of `remediate-combination`, through the same candidate task — so a
+failed combination fails its own run and the parent still delivers the
+judge's fallback ([ADR-0015 — Amendment](0015-llm-as-a-judge-runtime-role.md#amendment-2026-11-30-the-combination-is-a-third-child-run)).
+
 ## Consequences
 
 ### Positive

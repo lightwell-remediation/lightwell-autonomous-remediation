@@ -373,7 +373,7 @@ as in a real run.
 
 | Requirement | State |
 |---|---|
-| Delivery Belongs to the Dual-Agent Run | Specified 2026-11-30. The first implementation delivers on `selected` only; a `combine` verdict stops the run without a pull request ([`judge.spec.md`](judge.spec.md) — Where it stands). |
+| Delivery Belongs to the Dual-Agent Run | Implemented 2026-11-30 for `selected`, `combine` (the combination or its fallback) and `rejected` ([`judge.spec.md`](judge.spec.md) — Where it stands). |
 | All others | Implemented and validated 2026-11-30 on pmxh6: 13 replay scenarios and one real run (ADR-0014, ADR-0015 — Validation). |
 
 ## Non-Goals

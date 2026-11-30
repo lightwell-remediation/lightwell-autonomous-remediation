@@ -33,7 +33,8 @@ agent-runtime/
 │   ├── patch.md
 │   ├── verify.md
 │   ├── deliver.md
-│   └── judge.md                    # dual-agent run: compare two candidates
+│   ├── judge.md                    # dual-agent run: compare two candidates
+│   └── patch-combination.md        # appended to patch.md when a combination is seeded
 ├── lib/
 │   ├── check-result.js             # did the session act freely?
 │   ├── check-{analysis,exploit,patch,verification,delivery}.js
@@ -52,7 +53,7 @@ agent-runtime/
     ├── check-analysis.test.sh
     ├── check-gates.test.sh
     ├── check-judgement.test.sh     # the judgement gate and its PR section
-    ├── run-agent-judge.test.sh     # run-agent.sh around a judge session, harness stubbed
+    ├── run-agent-judge.test.sh     # run-agent.sh around judge and combination sessions, harness stubbed
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
     ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
@@ -261,6 +262,12 @@ stands; whether the run delivers is the pipeline's decision. When a judged
 candidate is delivered, `deliver` appends `lib/judgement-section.js` to the
 body the same way it appends the TPA section.
 
+A combination the judge asks for is patched by the ordinary `patch` role.
+Where the workspace holds `out/combination.json` — which only the combination
+run seeds — `run-agent.sh` appends `prompts/patch-combination.md` to the
+prompt, with the brief, the other candidate's diff and both candidates'
+patch documents as extra inputs. Same policy and same gate.
+
 `demonstrate` writes one test meant to fail, between the baseline and patching.
 Its verdict is **not its own to give**: it says what it wrote, and the runtime
 runs the suite and reads `git` to decide whether that test actually fails and
@@ -416,7 +423,7 @@ Both gates are unit-tested without an agent:
 ./agent-runtime/test/check-analysis.test.sh   # 8 cases
 ./agent-runtime/test/check-gates.test.sh      # 23 cases
 ./agent-runtime/test/check-judgement.test.sh  # 23 cases
-./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end, judge role, stub harness
+./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end: judge, and patch with a combination
 ```
 
 The branches the demo application never takes need an agent, so they live

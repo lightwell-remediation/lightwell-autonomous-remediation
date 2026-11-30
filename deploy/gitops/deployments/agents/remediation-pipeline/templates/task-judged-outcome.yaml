@@ -12,8 +12,9 @@ spec:
     Status). Succeeds where a judged candidate was delivered, or where every
     candidate's analysis found nothing to remediate; fails, naming why, in
     every other case — red baseline, no candidate verified, a judgement that
-    did not stand, rejected, combine (not implemented yet), or a failed
-    delivery.
+    did not stand, rejected, or a failed delivery. A combine verdict succeeds
+    whether the combination or the judge's fallback was delivered; the
+    settlement says which.
 
     Runs in finally, so it reads task statuses, which always resolve, and the
     workspace's documents — never a result of a task that may have been
@@ -58,7 +59,16 @@ spec:
         echo "delivery: $(params.delivery-status)"
 
         if [ "$(params.delivery-status)" = "Succeeded" ]; then
-          echo "remediated, judged and delivered — candidate $(field selected)"
+          if [ "$verdict" = combine ]; then
+            delivered="$(node -e 'try { process.stdout.write(String(require(process.argv[1]).delivered || "")) } catch {}' "$OUT/settlement.json")"
+            if [ "$delivered" = c ]; then
+              echo "remediated, judged and delivered — the combination of base $(field base) with what was taken from the other candidate"
+            else
+              echo "remediated, judged and delivered — the combination did not verify, so the fallback, candidate ${delivered:-?}"
+            fi
+          else
+            echo "remediated, judged and delivered — candidate $(field selected)"
+          fi
           exit 0
         fi
         if [ "$next" = "nothing-needed" ]; then
@@ -77,9 +87,8 @@ spec:
         elif [ "$verdict" = "rejected" ]; then
           echo "the judge rejected both candidates: $(field rationale)" >&2
         elif [ "$verdict" = "combine" ]; then
-          echo "the judge asked for a combination (base $(field base), fallback $(field fallback)):" >&2
-          echo "  $(field take)" >&2
-          echo "combination is not implemented yet, so nothing was delivered (judge.spec.md — Where it stands)" >&2
+          echo "the judge asked for a combination (base $(field base), fallback $(field fallback)), and neither it" >&2
+          echo "nor the fallback was delivered — see the combine, settle, adopt, sbom and deliver tasks" >&2
         else
           echo "the selected candidate was not delivered — see the adopt, sbom and deliver tasks" >&2
         fi

@@ -27,7 +27,18 @@ spec:
   params:
     - name: candidate
       type: string
-      description: The candidate's letter, a or b.
+      description: >-
+        The candidate's letter: a or b, or c for the combination the judge
+        asked for.
+    - name: pipeline
+      type: string
+      description: >-
+        What the child runs: remediate-candidate for a candidate,
+        remediate-combination for the combination (judge.spec.md — A
+        Combination Is Verified Like Any Patch). Either way a failed child
+        does not fail this task: a failed combination is what the fallback is
+        for.
+      default: remediate-candidate
     - name: parent-run
       type: string
     - name: model
@@ -133,7 +144,7 @@ spec:
               uid: $uid
         spec:
           pipelineRef:
-            name: remediate-candidate
+            name: $(params.pipeline)
           taskRunTemplate:
             serviceAccountName: {{ .Values.serviceAccount.agent }}
           {{- if eq .Values.tracing.exporter "mlflow" }}

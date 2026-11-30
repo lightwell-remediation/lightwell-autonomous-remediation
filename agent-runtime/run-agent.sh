@@ -290,6 +290,14 @@ readonly TPA_RESULT_FILE="$OUT_DIR/tpa.json"
 readonly CANDIDATES_DIR="$WORKSPACE/candidates"
 readonly CANDIDATES_INDEX_FILE="$OUT_DIR/candidates.txt"
 readonly JUDGEMENT_FILE="$OUT_DIR/judgement.json"
+# A combination the judge asked for (judge.spec.md — A Combination Is Verified
+# Like Any Patch), as the combination run seeds it: the brief, the other
+# candidate's diff and both candidates' patch documents. Present only in that
+# run, where patch gets prompts/patch-combination.md on top of its own.
+readonly COMBINATION_FILE="$OUT_DIR/combination.json"
+readonly COMBINATION_DIFF_FILE="$OUT_DIR/combination-other.diff"
+readonly COMBINATION_BASE_PATCH_FILE="$OUT_DIR/combination-base-patch.json"
+readonly COMBINATION_OTHER_PATCH_FILE="$OUT_DIR/combination-other-patch.json"
 
 # ── Task input ───────────────────────────────────────────────────────────
 # The vulnerability record is placed in the workspace before the session
@@ -360,6 +368,17 @@ if [[ -z "$TASK" ]]; then
   [[ -r "$role_prompt" ]] \
     || die "no prompt for role $ROLE at $role_prompt — pass --task instead"
   TASK="$(cat "$role_prompt")"
+  # Same role, same policy, same gate: a combination is a patch with more to
+  # read, not a capability of its own.
+  if [[ "$ROLE" == "patch" && -r "$COMBINATION_FILE" ]]; then
+    [[ -r "$PROMPTS_DIR/patch-combination.md" ]] \
+      || die "a combination is seeded but $PROMPTS_DIR/patch-combination.md is missing"
+    TASK+=$'\n\n'"$(cat "$PROMPTS_DIR/patch-combination.md")"
+    log "patching a combination ($(node -e '
+      try { const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            process.stdout.write(`base ${c.base}, taking from ${c.other}`); } catch {}
+    ' "$COMBINATION_FILE"))"
+  fi
 fi
 
 
@@ -681,6 +700,10 @@ TASK="${TASK//\{\{API_PATH\}\}/$API_FILE}"
 TASK="${TASK//\{\{CANDIDATES_PATH\}\}/$CANDIDATES_DIR}"
 TASK="${TASK//\{\{CANDIDATES_INDEX_PATH\}\}/$CANDIDATES_INDEX_FILE}"
 TASK="${TASK//\{\{JUDGEMENT_PATH\}\}/$JUDGEMENT_FILE}"
+TASK="${TASK//\{\{COMBINATION_PATH\}\}/$COMBINATION_FILE}"
+TASK="${TASK//\{\{COMBINATION_DIFF_PATH\}\}/$COMBINATION_DIFF_FILE}"
+TASK="${TASK//\{\{COMBINATION_BASE_PATCH_PATH\}\}/$COMBINATION_BASE_PATCH_FILE}"
+TASK="${TASK//\{\{COMBINATION_OTHER_PATCH_PATH\}\}/$COMBINATION_OTHER_PATCH_FILE}"
 
 # ── Launch ───────────────────────────────────────────────────────────────
 # --bare keeps the run reproducible: no CLAUDE.md, hooks, plugins or MCP

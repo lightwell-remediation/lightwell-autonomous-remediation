@@ -26,7 +26,8 @@
 #   run-remediation.sh <osv-file|url|lightwell-id|osv-id> [--vulnerability <id>]
 #                      [--repo <owner/repo>] [--branch <name>] [--model <id>]
 #                      [--image <ref>] [--no-follow]
-#                      [--judged [--model-a <id>] [--model-b <id>] [--judge-model <id>]]
+#                      [--judged [--model-a <id>] [--model-b <id>] [--judge-model <id>]
+#                                [--combine-model <id>]]
 #
 # --repo names the application to remediate. Default: APP_REPO from the
 # lightwell-github Secret. Runs against different repositories may run at the
@@ -57,11 +58,12 @@
 # --judged runs the dual-agent arrangement instead of the single sequence
 # (Pipeline remediate-judged, ADR-0014): one checkout and baseline, two
 # candidates in parallel — each its own PipelineRun, <run>-a and <run>-b — and
-# a judge that selects one, asks for a combination (not implemented yet: the
-# run stops there) or rejects both. At most one pull request, opened after the
-# judgement. --model-a, --model-b and --judge-model pick each one's model;
-# empty means the deployment default. Without --judged, remediate runs
-# exactly as before and these three are refused.
+# a judge that selects one, asks for a combination — patched and verified as
+# a third run, <run>-c, delivered if it verifies and the judge's fallback
+# otherwise — or rejects both. At most one pull request, opened after the
+# judgement. --model-a, --model-b, --judge-model and --combine-model pick each
+# one's model; empty means the deployment default. Without --judged, remediate
+# runs exactly as before and these are refused.
 #
 # --vulnerability names the vulnerability the run is for when the record
 # bundles several fixed by one release, as Lightwell advisories do.
@@ -115,12 +117,14 @@ JUDGED=0
 MODEL_A=""
 MODEL_B=""
 JUDGE_MODEL=""
+COMBINE_MODEL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --judged)    JUDGED=1; shift ;;
     --model-a)   MODEL_A="${2:?--model-a needs a value}"; shift 2 ;;
     --model-b)   MODEL_B="${2:?--model-b needs a value}"; shift 2 ;;
     --judge-model) JUDGE_MODEL="${2:?--judge-model needs a value}"; shift 2 ;;
+    --combine-model) COMBINE_MODEL="${2:?--combine-model needs a value}"; shift 2 ;;
     --model)     MODEL="${2:?--model needs a value}"; shift 2 ;;
     --image)     IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --branch)    BRANCH="${2:?--branch needs a value}"; shift 2 ;;
@@ -139,7 +143,7 @@ if [ "$JUDGED" -eq 1 ]; then
   oc get serviceaccount "$ORCHESTRATOR_ACCOUNT" -n "${NAMESPACE}" >/dev/null 2>&1 \
     || die "no $ORCHESTRATOR_ACCOUNT service account — the chart that defines remediate-judged is not deployed"
 else
-  [ -z "$MODEL_A$MODEL_B$JUDGE_MODEL" ] || die "--model-a, --model-b and --judge-model need --judged"
+  [ -z "$MODEL_A$MODEL_B$JUDGE_MODEL$COMBINE_MODEL" ] || die "--model-a, --model-b, --judge-model and --combine-model need --judged"
 fi
 command -v oc >/dev/null || die "oc is not installed"
 oc whoami >/dev/null 2>&1 || die "not logged in to a cluster"
@@ -291,12 +295,15 @@ model_params="    - name: model
       value: \"$MODEL\""
 if [ "$JUDGED" -eq 1 ]; then
   pipeline=remediate-judged
-  # A candidate's 1h30m, the judge, the inventory and delivery.
-  timeout=2h30m0s
+  # Two candidates' 1h30m in parallel, the judge, a combination's 1h30m if
+  # asked for, the inventory and delivery.
+  timeout=4h0m0s
   orchestrator_spec="
     - pipelineTaskName: candidate-a
       serviceAccountName: $ORCHESTRATOR_ACCOUNT
     - pipelineTaskName: candidate-b
+      serviceAccountName: $ORCHESTRATOR_ACCOUNT
+    - pipelineTaskName: combine
       serviceAccountName: $ORCHESTRATOR_ACCOUNT
     - pipelineTaskName: cleanup
       serviceAccountName: $ORCHESTRATOR_ACCOUNT"
@@ -305,7 +312,9 @@ if [ "$JUDGED" -eq 1 ]; then
     - name: model-b
       value: \"$MODEL_B\"
     - name: judge-model
-      value: \"$JUDGE_MODEL\""
+      value: \"$JUDGE_MODEL\"
+    - name: combine-model
+      value: \"$COMBINE_MODEL\""
   # Each candidate mounts the same record ConfigMap.
   [ "$source_kind" = file ] && model_params="$model_params
     - name: osv-configmap
@@ -373,7 +382,7 @@ log "  record      $record ($source_kind)"
 log "  branch      ${BRANCH:-the repository default}"
 if [ "$JUDGED" -eq 1 ]; then
   log "  pipeline    remediate-judged — candidates $run-a and $run-b"
-  log "  models      a ${MODEL_A:-default}, b ${MODEL_B:-default}, judge ${JUDGE_MODEL:-default}"
+  log "  models      a ${MODEL_A:-default}, b ${MODEL_B:-default}, judge ${JUDGE_MODEL:-default}, combination ${COMBINE_MODEL:-default}"
 else
   log "  model       ${MODEL:-from the MaaS Secret}"
 fi
@@ -386,7 +395,7 @@ fi
 # are worth reading afterwards, not streamed.
 waited=0
 max_wait=5400
-[ "$JUDGED" -eq 1 ] && max_wait=9000
+[ "$JUDGED" -eq 1 ] && max_wait=14400
 while [ "$waited" -lt "$max_wait" ]; do
   [ -n "$(oc get pipelinerun "$run" -n "$NAMESPACE" \
     -o jsonpath='{.status.completionTime}' 2>/dev/null)" ] && break

@@ -728,9 +728,12 @@ Tasks:
       [ADR-0015](adr/0015-llm-as-a-judge-runtime-role.md). It reads the
       candidates' documents and diffs, not pull requests: candidates no
       longer open one
-- [ ] Implement merge/combination logic when the judge requests it. Deferred
-      on 2026-11-30 until select and reject work end to end; until then a
-      `combine` verdict stops the run after the judgement, without a pull request
+- [ ] Implement merge/combination logic when the judge requests it.
+      *Implemented 2026-11-30:* a third child run, `remediate-combination`
+      (`<run>-c`), patches the base candidate with what the judge asked for
+      and verifies it; settle delivers it if it verified and the judge's
+      fallback otherwise ([ADR-0015 — Amendment](adr/0015-llm-as-a-judge-runtime-role.md#amendment-2026-11-30-the-combination-is-a-third-child-run)).
+      Replayed both ways; a real combine needs the judge to choose it
 - [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR.
       *Implemented 2026-11-30, not yet validated on a cluster:* Pipelines
       `remediate-judged` and `remediate-candidate` next to an unchanged

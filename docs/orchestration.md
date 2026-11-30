@@ -57,10 +57,10 @@ which it does not change. Two candidates remediate the same vulnerability
 independently and a judge decides which one, if any, reaches a reviewer.
 
 ```
-claim → checkout → baseline → green? → candidate-a ‖ candidate-b → collect → judge → selected? → adopt → sbom → deliver
-                               │ no      (each a PipelineRun of      │            │
-                               ↓          remediate-candidate)       │            ├ rejected → run fails, no pull request
-                     no candidate started                            │            └ combine  → run stops (not implemented yet)
+claim → checkout → baseline → green? → candidate-a ‖ candidate-b → collect → judge ─┬ selected ─────────────────────────────────────────┬→ adopt → sbom → deliver
+                               │ no      (each a PipelineRun of      │                ├ combine → publish-judgement → combine (<run>-c) → settle ┘   (c if verified,
+                               ↓          remediate-candidate)       │                │                                                             else the fallback)
+                     no candidate started                            │                └ rejected → run fails, no pull request
                                                                      ├ nothing verified → no judgement, run fails
                                                                      └ every analysis no-action-needed → run succeeds
 finally: outcome · trace · cleanup
@@ -87,6 +87,11 @@ finally: outcome · trace · cleanup
   verification did not reach `verified`. **`adopt`** applies the selected
   candidate's diff to the parent's checkout with `git apply`, and the existing
   `sbom` and `deliver` run on it. The pull request carries the judgement.
+- **`combine`** starts a third child, `<run>-c` of `remediate-combination`:
+  the base candidate's change applied to the checkout, then patch — with the
+  combination brief appended to its prompt — and verify, with the usual
+  retry. `settle` delivers it if it verified and the judge's fallback
+  otherwise; a failed combination fails only its own run.
 - **Lifecycle.** A candidate has its own timeout and is deleted with its
   parent (an `ownerReference`). Cancelling the parent cancels its candidates
   on a best-effort basis; one that keeps running never delivers anything.
@@ -94,10 +99,10 @@ finally: outcome · trace · cleanup
   finished — including cancelled runs, whose `finally` never ran.
 
 ```bash
-scripts/run-remediation.sh <record> --judged [--model-a M] [--model-b M] [--judge-model M]
+scripts/run-remediation.sh <record> --judged [--model-a M] [--model-b M] [--judge-model M] [--combine-model M]
 ```
 
-Seven replay scenarios cover it (`judged-*`, run by `test-pipeline.sh` with
+Eight replay scenarios cover it (`judged-*`, run by `test-pipeline.sh` with
 the rest).
 
 ## Deploying
@@ -128,7 +133,7 @@ Every phase is a document in and a document out, so the whole sequence
 replays from recorded documents with no session started.
 
 ```bash
-scripts/test-pipeline.sh            # every scenario on the cluster: six for remediate, seven judged-*
+scripts/test-pipeline.sh            # every scenario on the cluster: six for remediate, eight judged-*
 scripts/test-pipeline.sh delivered  # one of them
 scripts/test-claim.sh               # one run per application, across pods
 scripts/test-candidate-cancel.sh    # cancelling a TaskRun reaches its script (judged runs stop their candidates)
