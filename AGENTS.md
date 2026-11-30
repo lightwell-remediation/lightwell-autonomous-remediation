@@ -93,7 +93,7 @@ and Developer Hub integration.
 | Model Serving | External MaaS | LLM inference |
 | Remediation Agent | Claude Code + Red Hat MaaS ([ADR-0002](docs/adr/0002-claude-code-maas-harness.md)) | Vulnerability analysis, patching, PR creation |
 | Pipeline | Tekton (OpenShift Pipelines) ([ADR-0009](docs/adr/0009-tekton-pipeline-orchestration.md)) | One Task per phase, from the vulnerability record to the pull request |
-| Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer | Regenerate the SBOM from the remediated build and validate it before merge |
+| Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer ([ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md)) | Regenerate the SBOM from the remediated build and validate it before merge |
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
 
@@ -322,6 +322,7 @@ Run the **`sync-repo-docs`** skill in the **same session** when you:
 | User asks to audit or align documentation | "revisa la documentacion", "align docs with repo" |
 | Add, remove, or rename top-level paths | New directory, removed directory |
 | Add or remove an agent skill | New `.agents/skills/<name>/` |
+| Add, remove or rename a file under `agent-runtime/`, a role, a `run-agent.sh` flag or a `secrets.template.env` variable | New `prompts/<role>.md`, a new `--flag` |
 
 #### Required checks
 
@@ -329,6 +330,7 @@ Run the **`sync-repo-docs`** skill in the **same session** when you:
 2. **Skills** — Every folder under `.agents/skills/` appears in `AGENTS.md` § Agent Skills.
 3. **ROADMAP links** — Completed `[x]` items link to real files.
 4. **Cross-links** — `README.md` § Documentation lists primary guides; broken relative links are fixed.
+5. **Agent runtime** — `scripts/check-docs-sync.sh` reports no drift: `docs/agent-runtime.md` names every file, role and flag of `agent-runtime/`.
 
 #### Do not
 

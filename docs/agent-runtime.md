@@ -15,28 +15,83 @@ agent-runtime/
 ├── build-image.sh                  # builds both images at pinned versions
 ├── run-agent.sh                    # same entrypoint locally and in the container
 ├── run-suite.sh                    # the test suite, run the same way every time
+├── generate-sbom.sh                # rebuild the inventory after a remediation
+├── validate-sbom.sh                # send it to Trusted Profile Analyzer, record the verdict
+├── tpa.sh                          # the few TPA calls this project makes, in one place
 ├── trace-export.py                 # sends out/traces to a backend after the run
-├── claude/
+├── claude/                         # one permission policy per role
 │   ├── settings.json               # default role
 │   ├── settings.analyze.json       # read-only: concludes, changes nothing
+│   ├── settings.exploit.json       # writes only under src/test and its intent file; runs mvn test
 │   ├── settings.patch.json         # the only role that may modify the app
-│   └── settings.verify.json        # measures; no shell, no writes to the repo
-├── prompts/
-│   ├── analyze.md                  # all three are application-agnostic
+│   ├── settings.verify.json        # measures; no shell, no writes to the repo
+│   └── settings.deliver.json       # writes the PR narrative only; no shell
+├── prompts/                        # one prompt per role, all application-agnostic
+│   ├── analyze.md
+│   ├── exploit.md
 │   ├── patch.md
-│   └── verify.md
+│   ├── verify.md
+│   └── deliver.md
 ├── lib/
 │   ├── check-result.js             # did the session act freely?
-│   ├── check-{analysis,patch,verification}.js   # did it produce usable output?
+│   ├── check-{analysis,exploit,patch,verification,delivery}.js
+│   │                               # did it produce usable output?
+│   ├── assess-exploit.js           # does the generated test demonstrate anything?
 │   ├── governed-artifacts.js       # what does this version declaration move?
+│   ├── api-signatures.sh           # public API of the classes a defect names
 │   ├── test-results.js             # a test run, as a comparable list
+│   ├── tpa-verdict.js              # what TPA says about the vulnerability, before and after
+│   ├── tpa-section.js              # that verdict as a section of the PR body
 │   ├── trace-summary.js            # what did it spend its turns on?
 │   └── capture-trace.js            # keep each session's transcript in out/traces
-└── test/
-    ├── check-analysis.test.sh      # the gates, without spending inference
+└── test/                           # gates and branches, without spending inference
+    ├── check-analysis.test.sh
     ├── check-gates.test.sh
-    └── fixtures/                   # a green analysis document, for later stages
+    ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
+    ├── check-result.test.sh        # what a session result means
+    ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
+    ├── tpa.test.sh                 # conclusions drawn from TPA's answers
+    ├── trace-capture.test.sh       # trace capture and export
+    ├── fixtures.test.sh            # branches the demo app never takes (one session each)
+    └── fixtures/                   # one document per stage, and the replay scenarios
 ```
+
+Each role that runs the agent has its own prompt and permission policy. The
+steps of the Pipeline that do not run the agent (claim-application, baseline,
+sbom, outcome, trace) are scripts and have neither:
+
+| Role | Pipeline step | Policy in short |
+|---|---|---|
+| `analyze` | analyze | Read only |
+| `exploit` | demonstrate | Writes tests only; may run `mvn test` |
+| `patch` | patch-and-verify | The only role that edits application code |
+| `verify` | patch-and-verify | No shell, no writes to the repository |
+| `deliver` | deliver | Writes the PR narrative only |
+
+### What runs around each session
+
+`run-agent.sh` surrounds every session with the programs in `lib/`. Columns follow
+the order of execution. A check that is not "—" for a role is part of that role's
+contract: the run exits non-zero if it fails.
+
+| Role (Pipeline step) | `governed-artifacts` | `api-signatures` | Model session | `trace-summary` | `check-result` | `assess-exploit` | Delivery (branch, commit, PR) | Role gate | `capture-trace` (on exit) |
+|---|---|---|---|---|---|---|---|---|---|
+| `analyze` (analyze) | — | — | ✓ | ✓ | ✓ | — | — | `check-analysis` | ✓ |
+| `exploit` (demonstrate) | — | ✓ (if an analysis exists) | ✓ | ✓ | ✓ | ✓ | — | `check-exploit` | ✓ |
+| `patch` (patch-and-verify) | ✓ (if there is a `pom.xml`) | — | ✓ | ✓ | ✓ | — | — | `check-patch` | ✓ |
+| `verify` (patch-and-verify) | — | — | ✓ | ✓ | ✓ | — | — | `check-verification` | ✓ |
+| `deliver` (deliver) | — | — | ✓ | ✓ | ✓ | — | ✓ (by the runtime, not the model) | `check-delivery` | ✓ |
+| `default` (manual use) | — | — | ✓ | ✓ | ✓ | — | — | — | ✓ |
+
+- `trace-summary`, `check-result` and `capture-trace` run for every role.
+  `capture-trace` is an `EXIT` trap, so a failing session is captured too.
+- Where a role has a gate, `check-result` runs with `--gated`: a permission denial
+  is reported and left to the gate, which asks whether the work got done. The
+  `default` role has no gate, so a denial fails the run there.
+- The role gate runs last, after assessment and delivery.
+- `patch-and-verify` is two sessions, `patch` then `verify`. Its Task also calls
+  `check-patch` and `check-verification` itself.
+
 
 ## Configure
 
@@ -56,6 +111,10 @@ chmod 600 secrets/secrets.env
 | `LW_USERNAME` / `LW_PASSWORD` | for builds | Resolve the dependency repositories, and fetch an `--osv` URL. Never reach the agent |
 | `LW_MAVEN_REPO_URL` | for builds | The Lightwell remediated repository. The application's `settings.xml` reads it as `${env.LW_MAVEN_REPO_URL}`, so the URL is in no repository |
 | `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Validate the regenerated inventory in Trusted Profile Analyzer (`validate-sbom.sh`, `tpa-onboard.sh`). Read only by the `sbom` task's `validate` step; never reach the agent |
+| `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | for PRs | Commit identity the agent uses. `push-secrets.sh` requires both |
+| `LW_OSV_BASE_URL` | path A | Directory of the Lightwell OSV records. With it, a Lightwell id such as `RHLW-2026-<hash>` is fetched by the pipeline itself |
+| `LW_REMEDIATED_VERSION` | no | The Lightwell rebuild that fixes the demo CVE. Read only by `test/fixtures.test.sh` and `scripts/verify-backport-resolves.sh` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_PROTOCOL` | no | OpenTelemetry export, opt-in. Leave unset to disable ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md)) |
 | `MAX_TURNS` | no | Default 25 |
 | `TOLERATE_DENIALS` | no | `1` stops denials from failing the run |
 
@@ -111,6 +170,58 @@ podman run --rm --user 61000:0 \
 
 Artifacts land in `$WORKSPACE/out/` (`.workspace/out/` by default):
 `result.json` and `session.log`, plus whatever the role is contracted to write.
+
+
+Flags of `run-agent.sh`. Anything the command line sets wins over the
+environment and `secrets.env`:
+
+| Flag | Meaning |
+|---|---|
+| `--task <prompt\|@file>` | The prompt, or a file holding it. Without it the role supplies `prompts/<role>.md` |
+| `--role <name>` | `analyze`, `exploit`, `patch`, `verify` or `deliver`. An unknown role fails rather than running the default |
+| `--osv <path\|url>` | The vulnerability record. A URL is fetched by the runtime, with `LW_*` credentials, before the session starts |
+| `--vulnerability <id>` | Hold the run to one vulnerability when the record bundles several (Lightwell advisories do) |
+| `--analysis <file>` | The analysis document the roles after `analyze` read. Without it they need an earlier `analyze` in the same workspace |
+| `--repo <owner/repo>` | The application to remediate. Overrides `APP_REPO` |
+| `--branch <name>` | Branch to remediate, and the one the pull request targets. Default: the repository's own |
+| `--model <id>` | Model alias. Overrides `MAAS_MODEL` |
+| `--workspace <dir>` | Working directory for the checkout and `out/`. Overrides `WORKSPACE` |
+| `--no-clone` | Use the checkout already in the workspace instead of cloning `APP_REPO` |
+
+## How a session is launched
+
+Every role ends in the same call, at the end of `run-agent.sh`:
+
+```bash
+claude --bare -p "$TASK" \
+  --settings "$SETTINGS_FILE" \
+  --output-format stream-json --verbose \
+  --permission-mode dontAsk \
+  --permission-prompts none \
+  --max-turns "${MAX_TURNS:-25}"
+```
+
+The rationale is a comment in the script, repeated here so it can be read
+without opening it.
+
+| Flag | What it does | Why |
+|---|---|---|
+| `-p "$TASK"` | Non-interactive: one prompt in, one result out | The prompt is the role's `prompts/<role>.md` with the `{{…}}` paths filled in, or `--task` |
+| `--bare` | Skips CLAUDE.md, hooks, plugins and MCP servers, from the host and from the cloned repository (per `claude --help`) | The run is reproducible, and the repository being patched is untrusted input: its CLAUDE.md, hooks or MCP servers never shape the session. The same call skips the starter kit's hook-based MLflow tracing, which is why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--settings <file>` | The role's permission policy, `claude/settings.<role>.json`, or `claude/settings.json` when the role has none | The only configuration the session gets. A permission change is a reviewable diff ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md), Option 6) |
+| `--permission-mode dontAsk` and `--permission-prompts none` | Whatever the allowlist does not cover is denied | Nobody is there to answer. A denial is immediate and recorded in `permission_denials`, instead of the session waiting. See [agent-runtime.spec.md](../specs/platform/agent-runtime.spec.md) |
+| `--output-format stream-json --verbose` | One event per line, the result as the last one | `result.json` is extracted from that last event, so the gates are unchanged, and the stream is the transcript kept in `out/traces/` (see Seeing what a session did) |
+| `--max-turns` | Turn budget, `MAX_TURNS`, default 25 | A run that exhausts it exits 1 (`error_max_turns`) |
+
+Before the call, the script also unsets every provider switch (Vertex, Bedrock,
+Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` at MaaS,
+pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, and disables vendor
+telemetry. The launch flags above need Claude Code 2.1.2xx or later — see Known
+limitations.
+
+Because `dontAsk` makes a denial a result rather than a stop, the harness exits
+0 for a session that was denied everything. That is why the exit status is
+computed from the result, not taken from the harness (see Exit status, below).
 
 ## Roles
 
