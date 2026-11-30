@@ -959,8 +959,10 @@ fi
 if [[ -n "$output_gate" ]]; then
   # Only the analysis gate reads EXPECTED_VULNERABILITY: the phases after it
   # take the vulnerability from the analysis, not from the run. Only the
-  # judgement gate reads CANDIDATES_DIR.
-  if ! EXPECTED_VULNERABILITY="$CLI_VULNERABILITY" CANDIDATES_DIR="$CANDIDATES_DIR" \
+  # judgement gate reads CANDIDATES_DIR. Through env(1), not a prefix
+  # assignment: CANDIDATES_DIR is readonly here, and bash refuses to assign a
+  # readonly variable even for one command — which failed every role's gate.
+  if ! env EXPECTED_VULNERABILITY="$CLI_VULNERABILITY" CANDIDATES_DIR="$CANDIDATES_DIR" \
        node "$output_gate" "$output_doc"; then
     log "artifacts: $RESULT_FILE $LOG_FILE"
     exit 1

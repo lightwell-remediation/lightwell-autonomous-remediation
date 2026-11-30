@@ -17,8 +17,8 @@ trap 'rm -r "$TMP"' EXIT
 
 pass=0
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; (( pass++ )); }
-nok() { printf '  FAIL  %s\n' "$1"; (( fail++ )); }
+ok()  { printf '  ok    %s\n' "$1"; (( pass++ )); return 0; }
+nok() { printf '  FAIL  %s\n' "$1"; (( fail++ )); return 0; }
 
 # candidate <dir> <name> <verification-state|NONE> [model]
 candidate() {

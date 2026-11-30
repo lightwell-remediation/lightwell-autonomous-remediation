@@ -52,6 +52,7 @@ agent-runtime/
     ├── check-analysis.test.sh
     ├── check-gates.test.sh
     ├── check-judgement.test.sh     # the judgement gate and its PR section
+    ├── run-agent-judge.test.sh     # run-agent.sh around a judge session, harness stubbed
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
     ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
@@ -415,6 +416,7 @@ Both gates are unit-tested without an agent:
 ./agent-runtime/test/check-analysis.test.sh   # 8 cases
 ./agent-runtime/test/check-gates.test.sh      # 23 cases
 ./agent-runtime/test/check-judgement.test.sh  # 23 cases
+./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end, judge role, stub harness
 ```
 
 The branches the demo application never takes need an agent, so they live
