@@ -1,7 +1,7 @@
 # ADR-0015: The Judge Is a Read-Only Role of the Agent Runtime, Checked by a Gate
 
 ## Status
-Proposed
+Accepted
 
 ## Date
 2026-11-30

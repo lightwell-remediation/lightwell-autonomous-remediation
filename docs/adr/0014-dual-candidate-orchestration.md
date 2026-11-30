@@ -1,7 +1,7 @@
 # ADR-0014: Run Two Candidates as Child PipelineRuns of a Judged Parent
 
 ## Status
-Proposed
+Accepted
 
 ## Date
 2026-11-30
