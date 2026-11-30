@@ -10,10 +10,13 @@ Active workarounds applied in this project. Each entry documents a known issue a
   [ROADMAP — Phase 3](ROADMAP.md#phase-3-inventory-validation-tpa)
 - **Expected resolution**: Milestone 2 (RH One 2027) — TPA on the pipeline's
   own cluster
-- **Status (2026-11-26)**: the in-cluster install is written
+- **Status (2026-11-30)**: the in-cluster install is written
   ([ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md),
-  `deploy/gitops/deployments/platform/tpa/`, `platform.tpa`) and not yet
-  validated on a cluster. Delete this entry when it is.
+  `deploy/gitops/deployments/platform/tpa/`, `platform.tpa`) and validated on
+  two clusters, the second from scratch. What stays blocked is the Lightwell
+  data in TPA (TC-7303 entry below): with TPA 3.1.2 the pull request's TPA
+  section reports `CVE-2026-68079` as "not reported" in both inventories. Delete
+  this entry when the comparison can be shown.
 
 ### Problem
 
@@ -112,6 +115,25 @@ Run it after `make secrets` and before the first run; rerun it to pick up new
 records. The Roman's reference deployment
 ([rmarting/rhtpa-openshift-demo](https://github.com/rmarting/rhtpa-openshift-demo))
 has no workaround, only the note that 3.1.2 would fix it, which it did not.
+
+### Checked on a fresh cluster, 2026-11-30: the demo CVE cannot be shown
+
+`CVE-2026-68079` exists only in the hash-named records, so with TPA 3.1.2:
+
+- the importer rejects those records (about 1,460 `unknown variant` errors in
+  one pass) and ingests only the older `x_RHLW-CVE-*` ones, which link their CVE
+  through the id, and the repository has none for this CVE;
+- the 317 records `make tpa-load` uploads are accepted but carry no
+  vulnerability (the CVEs are in `upstream`);
+- result: the baseline of the demo application shows 0 vulnerabilities and the
+  pull request's TPA section says "not reported" for both inventories. The
+  agent's patch itself is correct (`cxf.version` 4.2.2 -> 4.2.2.rhlw-00006).
+
+Validate again with a TPA that reads the Lightwell ecosystem (or `upstream`).
+Not worked around on purpose: it would mean rewriting Lightwell's records
+beyond the ecosystem name. Roman's reference deployment has the same open issue
+and has started importing the Lightwell VEX repository
+(`redhat-lightwell-vex-java-remediated`, disabled in his repo); untested here.
 
 ### What the workaround does not solve (seen 2026-11-27, not fixed here on purpose)
 

@@ -93,10 +93,16 @@ Keycloak and the `TrustedProfileAnalyzer` instance, from
 
 ## Validation
 
-Pending on a real cluster: `make validate` (operator CSV, CR, deployments,
-token from the `cli` client, API call, importer log) and a real run whose pull
-request shows the vulnerability affected in the baseline and gone on the
-branch. Update this section and set the status to Accepted when done.
+Done on two clusters (2026-11-27 and 2026-11-30, the second from scratch):
+`make validate` green for TPA (operator CSV, deployments, token from the `cli`
+client, API call, importer log), sign-in with the OpenShift users, and a full
+pipeline run whose pull request carries the TPA section.
+
+Still open: the run does not show the demo CVE as affected in the baseline and
+gone on the branch, because TPA 3.1.2 does not read the new Lightwell records
+([workarounds](../workarounds.md), TC-7303). That is a gap in TPA's Lightwell
+integration, not in this install. Status stays Proposed until a TPA version
+closes it and the comparison can be shown.
 
 ## References
 
