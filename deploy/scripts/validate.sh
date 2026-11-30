@@ -120,6 +120,13 @@ if oc get consoles.operator.openshift.io cluster -o jsonpath='{.spec.plugins}' 2
 else
   fail "Pipelines console plugin not enabled — see the pipelines-console-plugin-enabler Job in openshift-operators"
 fi
+# Same for the GitOps entry, enabled by a PostSync Job in platform-openshift-gitops-console.
+if oc get consoles.operator.openshift.io cluster -o jsonpath='{.spec.plugins}' 2>/dev/null \
+     | grep -q '"gitops-plugin"'; then
+  log_ok "GitOps console plugin enabled"
+else
+  fail "GitOps console plugin not enabled — see the gitops-console-plugin-enabler Job in the Argo CD namespace"
+fi
 if oc get ns redhat-ods-operator >/dev/null 2>&1; then
   check_csv redhat-ods-operator rhods "OpenShift AI"
 else

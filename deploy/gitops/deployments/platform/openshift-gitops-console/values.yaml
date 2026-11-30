@@ -1,0 +1,9 @@
+---
+# The GitOps operator creates the ConsolePlugin but does not list it in
+# console.operator spec.plugins, so the Applications menu stays hidden until
+# something appends it. Same mechanism as platform/openshift-pipelines.
+consolePlugin:
+  enabled: true
+  name: gitops-plugin
+  # The oc CLI image every OpenShift cluster ships in the openshift namespace.
+  image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest

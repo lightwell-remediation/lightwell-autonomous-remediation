@@ -344,6 +344,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 | `demonstrate` (or a later phase) fails with `stopped: api_error` and `Claude's response exceeded the 4096 output token maximum` | The agent tried to write a whole file in one reply, past the cap that keeps each request inside the MaaS gateway's ~60 s window ([agent-runtime.md — Known limitations](agent-runtime.md#known-limitations)). `demonstrate` and `patch` retry this once on their own when the session changed nothing; it was seen in both on 2026-10-27, before those retries existed. If it reaches you, nothing was pushed: re-run |
 | `run-agent.sh` rejects a role, or a gate is "not found" | The chart points at an image older than `agent-runtime/` — rebuild, step 4 |
 | No Pipelines menu in the console | Since OpenShift Pipelines 1.22 the menu needs the console plugin enabled. The bootstrap enables `pipelines-console-plugin` with a PostSync Job in `platform-openshift-pipelines`; check that Job's log in `openshift-operators`, then reload the console |
+| No GitOps (Applications) menu in the console | Same cause. The bootstrap enables `gitops-plugin` with a PostSync Job in `platform-openshift-gitops-console`; check the `gitops-console-plugin-enabler` Job's log in the Argo CD namespace (`openshift-gitops`), then reload the console |
 | ArgoCD Application stuck, cluster changes do not stick | It reconciles from git: push, or set `bootstrap.targetRevision` |
 
 More: [deploy/README.md — Things that will bite you](../deploy/README.md#things-that-will-bite-you),

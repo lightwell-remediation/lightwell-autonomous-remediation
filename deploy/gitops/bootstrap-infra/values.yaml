@@ -75,6 +75,12 @@ platform:
     channel: latest
     startingCSV: ""
 
+  # Console entry for OpenShift GitOps (Applications menu). The operator is
+  # installed outside GitOps (deploy/bootstrap/gitops-operator), so this only
+  # appends its console plugin to console.operator spec.plugins.
+  openshiftGitopsConsole:
+    enabled: true
+
   # MLflow tracking server (wave 0). Receives the agents' session traces when
   # agents.tracing.exporter is mlflow (ADR-0010); the prompt registry is a
   # Milestone 2 target.
