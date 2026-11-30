@@ -194,8 +194,9 @@ what the single sequence does, which phases it runs, or how it is started.
 
 When a candidate ends — verified, failed or cancelled after its checkout — it
 SHALL leave behind, outside its own workspace and for the lifetime of the
-dual-agent run: its working tree, its phase documents, and the change it made
-against the base as a diff. What a dual-agent run's candidates left behind
+dual-agent run: its phase documents, and its whole change against the run's
+checkout as a diff — which, applied to that checkout, reproduces the
+candidate's working tree, so the tree itself need not be copied. What a dual-agent run's candidates left behind
 SHALL be removed when that run ends, or — where the run ended without its
 cleanup running, as a cancellation can — by the cleanup of a later dual-agent
 run, which SHALL remove whatever belongs to runs that have finished or no
@@ -212,7 +213,7 @@ breaks a test, or that a demonstration was weaker.
 
 - GIVEN a candidate that reached `verified`
 - WHEN it ends
-- THEN its tree, documents and diff are readable by the rest of the run
+- THEN its documents and its diff are readable by the rest of the run
 - AND nothing in them depends on the candidate's workspace still existing
 
 #### Scenario: Handoff of a Failed Candidate

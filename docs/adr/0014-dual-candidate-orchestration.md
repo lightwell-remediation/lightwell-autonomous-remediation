@@ -142,9 +142,12 @@ How each concern is handled:
   measured. A red baseline skips both candidate Tasks.
 - **Handoff.** A new RWX PVC, `lightwell-candidates`, is mounted as a plain
   volume, the same pattern and the same reason as the Maven cache. The layout
-  is `<parent-run>/base/` and `<parent-run>/<candidate>/{tree,out,diff}`.
-  `export` runs in the child's `finally`, so failed candidates are handed off
-  too. The working tree is copied without build output (`target/`).
+  is `<parent-run>/base/` and `<parent-run>/<candidate>/` holding
+  `candidate.json` (run, model), `candidate.diff` and `out/`. `export` runs in
+  the child's `finally`, so failed candidates are handed off too. The tree is
+  **not** copied: the diff (`git diff --binary` against the shared commit,
+  new files included, build output excluded) reproduces it on the parent's
+  checkout, which is that same commit.
 - **Results.** The candidate Task waits until the child has a
   `completionTime`, then republishes the child's `terminal-state` (that of
   `patch-and-verify`, or of whichever phase stopped it) and its `run-name` as

@@ -12,7 +12,7 @@ Agents
 ## Context
 
 [`judge.spec.md`](../../specs/agents/judge.spec.md) asks for a judge that
-reads both candidates of a dual-agent run — their documents, diffs and trees —
+reads both candidates of a dual-agent run — their documents and diffs, against the checkout they share —
 and returns one verdict: `selected`, `combine` or `rejected`. The verdict must
 be checked deterministically before anything acts on it, the judge must not be
 able to modify anything, its model must be a parameter, and its rationale must
@@ -55,7 +55,7 @@ invoked through `remediation-phase` like any other role.
   - It reuses everything a role already gets: MaaS routing, `--model`, tracing
     into the run's grouping, honest exit status, replay through the same gate,
     and the image's version discipline.
-  - The session can open files, so it reads both trees and the documents it
+  - The session can open files, so it reads the checkout, both diffs and the documents it
     needs rather than receiving everything in one prompt.
   - Read-only is enforced by the harness's permission policy, not requested in
     the prompt.
@@ -110,8 +110,10 @@ diff size.
 
 **What it reads.**
 - Before the session, the parent places each candidate's handoff inside its
-  own workspace, under `candidates/<c>/`: documents, diff, and the tree
-  without build output.
+  own workspace, under `candidates/<c>/`: `candidate.json`, `candidate.diff`
+  and `out/`. The session's working directory is the parent's checkout — the
+  commit both candidates started from — so a diff is read against the code it
+  applies to. No candidate tree is copied.
 - The policy lets the session read the workspace but not write it.
 - Placing the candidates in the workspace, rather than adding the handoff
   volume as an extra directory, keeps the permission surface identical to the
@@ -141,8 +143,10 @@ these holds:
 A failed gate is a failed phase. There is no retry, and no pull request.
 
 **What follows.**
-- **`selected`:** a new `adopt` Task copies the chosen candidate's tree into the
-  parent's workspace. The existing `remediation-sbom` and the existing deliver
+- **`selected`:** a new `adopt` Task applies the chosen candidate's diff to the
+  parent's checkout with `git apply` (a diff that does not apply cleanly fails
+  the run rather than delivering something else) and copies its phase
+  documents into the parent's `out/`. The existing `remediation-sbom` and the existing deliver
   role run on it, so the inventory is built once, from the delivered tree.
 - **`rejected`:** the run ends without a pull request and fails, with the
   rationale as its report.
@@ -191,8 +195,9 @@ the section discloses the case where the judge's model equals a candidate's.
   - a runtime image bump.
 - With the default model, the judge and both candidates are the same model.
   That is disclosed, not avoided, until a second model is configured.
-- Copying two trees into the judge's workspace costs time and space. It is
-  small for the demo application and grows with the repository.
+- Reading a change as a diff against the checkout is less direct than
+  opening the changed file. The session can open the original and read the
+  hunks, which suffices for the dependency-level changes this project makes.
 - A `combine` verdict delivers nothing until combination is implemented. A
   judge that prefers combining on the demo application would make the demo end
   without a pull request. The prompt does not discourage `combine` to hide

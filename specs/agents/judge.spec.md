@@ -26,7 +26,8 @@ that can be checked without it.
 The judge SHALL be given, for each candidate: its terminal state, its
 analysis, demonstration, patch and verification documents where they exist,
 and its change against the base as a diff; and, once, the vulnerability record
-the run was for. It SHALL be able to read either candidate's working tree. It
+the run was for. It SHALL be able to read the checkout both candidates started
+from, against which each diff applies. It
 SHALL NOT be given anything the candidates did not produce — no narrative
 written for it, no summary computed by another model.
 
@@ -40,7 +41,8 @@ and only the documents carry it.
 
 - GIVEN two candidates handed off by a dual-agent run
 - WHEN the judge starts
-- THEN it can read both candidates' documents, diffs and trees, and the record
+- THEN it can read both candidates' documents and diffs, the shared checkout,
+  and the record
 - AND it has no other source of information about the candidates
 
 ### Requirement: Explicit Verdict
@@ -140,7 +142,7 @@ A judge that can edit is a third candidate that nobody verified.
 - GIVEN a judge session
 - WHEN it tries to write outside its judgement, or to run a command
 - THEN the attempt is denied
-- AND the candidates' trees are unchanged
+- AND the checkout and the candidates' handoff are unchanged
 
 ### Requirement: A Combination Is Verified Like Any Patch
 
