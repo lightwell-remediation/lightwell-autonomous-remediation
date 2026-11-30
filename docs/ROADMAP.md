@@ -510,6 +510,21 @@ Tasks:
       ([`runtime-image-version`](../.agents/skills/runtime-image-version/SKILL.md))
       and a new run to confirm the session name. Tried and reverted on
       2026-11-12; the four gate tests it touches passed
+- [ ] Review Mend Renovate as a complement to the agent for `pom.xml` updates
+      (Roman is trying it, 2026-11-24, on the CXF sample application; it works
+      like GitHub Dependabot). Read the two Red Hat Developer articles it is
+      based on:
+      [Automate Lightwell updates with Mend Renovate](https://developers.redhat.com/articles/2026/11/20/automate-lightwell-updates-mend-renovate)
+      (presets and CI/CD pipelines that apply patches automatically) and
+      [Manage Java transitive dependencies with Lightwell rebuilds](https://developers.redhat.com/articles/2026/11/03/manage-java-transitive-dependencies-lightwell-rebuilds)
+      (three dependency strategies, including scripted pinning with generated
+      BOMs for auditability). Decide where it fits next to the remediation
+      pipeline (replaces the version bump, runs before the agent, or only
+      covers what needs no judgement) and whether the transitive-dependency
+      strategies change how the agent patches `cxf-rt-rs-security-oauth2`.
+      Open problem on Roman's side: Renovate does not resolve the CXF entries
+      correctly, probably a configuration issue; he is asking. Not verified
+      by us
 
 ### Out of scope for Milestone 1
 
@@ -650,6 +665,19 @@ Tasks:
       the `TPA_*` values and register the baseline again
       ([workarounds](workarounds.md)). A Milestone 1 limitation stated in
       [replicate.md](replicate.md#limitations-of-milestone-1)
+      *Prepared 2026-11-26, not yet validated on a cluster:* chart
+      [`platform/tpa`](../deploy/gitops/deployments/platform/tpa/), `platform.tpa`
+      flag, credentials in `make secrets`, preflight and validate checks,
+      [ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md). Tick this
+      item and delete the workaround after a real run.
+      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
+      item stays open because TPA 3.1.2 does not read the new Lightwell records,
+      so the demo CVE is "not reported" in both inventories
+      ([workarounds](workarounds.md)). Validate again with another TPA version.*
+      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
+      item stays open because TPA 3.1.2 does not read the new Lightwell records,
+      so the demo CVE is "not reported" in both inventories
+      ([workarounds](workarounds.md)). Validate again with another TPA version.*
 
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 
@@ -793,6 +821,36 @@ Tasks:
   it. The Pipeline now exists (Phase 2), so the two shapes can be compared on
   something real whenever the question is picked up.
 - MaaS model availability and rate limits
+- Should Milestone 2 build on [fullsend](https://github.com/fullsend-ai/fullsend)
+  (Apache 2.0, from Konflux), or only borrow its patterns? Assessed on
+  2026-11-19 against v0.56.1, with no change made. It is a meta-harness for
+  agents that triage, code, review, fix and merge across a Git forge. Agents run
+  on GitHub Actions or GitLab CI runners, each in its own OpenShell sandbox.
+  Claude Code is the default runtime. Each agent's output is validated against a
+  JSON schema, and credentials come from one GitHub App per role behind an OIDC
+  token mint. Inference goes through Vertex or an OpenAI/Anthropic-compatible
+  gateway. Today it does not fit: it would replace Tekton
+  ([ADR-0009](adr/0009-tekton-pipeline-orchestration.md)) and run outside
+  OpenShift. Its [roadmap](https://github.com/fullsend-ai/fullsend/blob/main/docs/roadmap.md)
+  (September 2026) points our way, though. *Partners* plans a Lightwell
+  custom-agent PoC and a Tekton compatibility conversation. *Next* has Red Hat AI
+  inference routing. *Later* has Kubernetes and OpenShift execution. Options, in
+  order of cost:
+  - **Borrow patterns only.** Per-agent sandbox (Phase 5), schema-enforced output,
+    per-role credentials instead of a repo-scoped PAT.
+  - **Hybrid.** Tekton still opens the pull request, and fullsend's Review and Fix
+    agents run on it in the app repository. That would also cover CI on the
+    generated branch (Phase 7) and could feed the judge (Phase 6). Not verified:
+    whether MaaS fits its `gateway/<model>` route for the Claude runtime. It also
+    needs a token mint (GCP or Cloudflare), or the public `mint.fullsend.sh`
+    once that ships.
+  - **Rebuild the remediation as a fullsend custom agent.** This drops
+    Tekton/OpenShift and ties us to a fast-moving project.
+
+  Revisit at the start of Milestone 2, or when fullsend ships OpenShift execution,
+  Red Hat AI inference routing or the Lightwell PoC. Talking to the fullsend team
+  could make this project their Lightwell reference instead of duplicating it.
+  Any adoption needs an ADR.
 - ~~Does Claude Code drive a non-Claude MaaS model over `/v1/messages`?~~ → yes,
   proven on 2026-10-09 with `qwen38-27b`: catalog, `/v1/messages` and tool calling
   all work. But the ~60s MaaS request cap limits that model to ~1,300 output
