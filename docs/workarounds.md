@@ -113,6 +113,22 @@ records. The Roman's reference deployment
 ([rmarting/rhtpa-openshift-demo](https://github.com/rmarting/rhtpa-openshift-demo))
 has no workaround, only the note that 3.1.2 would fix it, which it did not.
 
+### What the workaround does not solve (seen 2026-11-27, not fixed here on purpose)
+
+The loader changes one thing in a record, the ecosystem, and nothing else. Two
+effects of leaving the rest as Lightwell publishes it, to report to whoever owns
+TC-7303:
+
+- **A hash-named record has no CVE for TPA.** The CVEs it fixes are in
+  `upstream`, and TPA links vulnerabilities by `id` and `aliases`: the advisory
+  loads with no vulnerability and matches nothing. The older
+  `x_RHLW-CVE-<cve>-<version>` records carry the CVE in the id and do link.
+  Whether copying `upstream` into `aliases` works is not verified.
+- **One advisory per release line, all `introduced: "0"`.** TPA reads the range,
+  not `versions`, so a fixed version can still count as affected by the advisory
+  of a higher line (1.5.38.rhlw-00006 against the 1.6.1 line's fix). The
+  `x_RHLW-*` records the importer loads untouched behave the same.
+
 ### How to verify the fix
 
 The importer log shows no `Red Hat Lightwell:Maven` error. Then delete this
