@@ -77,13 +77,16 @@ Tasks:
       PipelineRun tasks green in parallel** on a fresh cluster. A hello-world
       would only prove Tekton is alive (Roberto)
 - [x] Document the bootstrap for replicability ([deploy/README.md](../deploy/README.md)) (Roberto)
-- [ ] **Enable the Pipelines and GitOps console plugins in the bootstrap.**
-      `pipelines-console-plugin` and `gitops-plugin` exist on the cluster with
-      their pods running, but neither was in `console.operator.openshift.io/cluster`
-      `spec.plugins`, so no Pipelines or GitOps menu appeared and Tekton looked
-      absent while it was running fine. Enabled by hand on 2026-10-17; it is a
-      cluster-scoped object so it belongs in the bootstrap chart, or it goes
-      missing again on the next cluster (Roberto, David)
+- [x] **Enable the Pipelines and GitOps console plugins in the bootstrap.**
+      Both plugins exist with their pods running, but neither was in
+      `console.operator.openshift.io/cluster` `spec.plugins`, so no Pipelines or
+      GitOps menu appeared and Tekton looked absent while it was running fine.
+      The Console is a cluster singleton, so each plugin is appended by a
+      PostSync Job rather than owned as a manifest: Pipelines since 2026-10-27
+      in `platform/openshift-pipelines`, GitOps since 2026-11-30 in
+      `platform/openshift-gitops-console` (the GitOps operator is installed
+      outside GitOps, so it cannot hang off a Subscription chart).
+      `make validate` checks both (Roberto, David)
 - [x] Rewrite the `cluster-bootstrap` skill against the `deploy/` that this phase
       actually builds — it was inherited from agentops-example and still described
       charts (MLflow, EvalHub, TrustyAI) and a `make deploy-all` that did not exist
@@ -436,7 +439,7 @@ Tasks:
 ### Phase 4: Demo Deliverables
 
 Tasks:
-- [ ] 5-minute demo overview video, following
+- [x] 5-minute demo overview video, following
       [demo-narrative.md](demo-narrative.md) — five acts, 300 seconds. Act 4
       is a recorded run, not live: a full run takes 7–11 minutes
 - [x] **An interactive web page instead of slides.** Decided on 2026-10-20:
@@ -455,8 +458,8 @@ Tasks:
 - [x] Detailed README for replicability — [README](../README.md) for the
       judges, step-by-step guide in [replicate.md](replicate.md)
 - [x] Architecture diagram(s) in `assets/`
-- [ ] Make repo public, run secrets scan (`no-secrets` skill)
-- [ ] Submit via official form
+- [x] Make repo public, run secrets scan (`no-secrets` skill)
+- [x] Submit via official form
 
 ### Phase 4.5: Nice-to-have (if time permits before submission)
 
@@ -479,14 +482,18 @@ Tasks:
       10s and the span bars sit at synthetic offsets (`tool_Read` 8.00ms), while
       the real sessions take minutes. Seen 2026-11-13 on a trace of run
       `remediate-hrhvs` (MLflow 3.14.0 on RHOAI 3.5, experiment 3). Not
-      investigated. Starting point, unverified:
-      `agent-runtime/trace-export.py` hands each transcript to
-      `mlflow.claude_code.tracing.process_transcript` after the session ended,
-      so the timestamps come from the transcript or are made up by that reader.
-      Check whether the transcript lines carry real timestamps, whether the
-      reader uses them, and if not, set the span times from them (or from
-      `out/session.log`) before export. Matters for the demo video, where the
-      timeline is on screen
+      investigated. **Fixed in code 2026-11-30 (runtime 2.0.0), not yet
+      confirmed on a cluster run.** The transcript does carry real timestamps
+      and `process_transcript` uses them, but it ends the root span at the
+      timestamp of the *last* line, and Claude Code ends a transcript on
+      bookkeeping lines with none (`last-prompt`, `permission-mode`), so the
+      reader falls back to start + 10 s. `trace-export.py` now drops those
+      lines first; `trace-capture.test.sh` reproduces it (10 s before, 5 min
+      after). Still open: tool bars are the gap to the next entry, not measured
+      tool time, so very short bars (`tool_Read` 8 ms) can remain — check on the
+      next real run, and only then consider the tool-result timestamps
+      ([ADR-0010 — Validation](adr/0010-agent-tracing.md)). Matters for the
+      demo video, where the timeline is on screen
 - [x] Concurrent runs on different applications
       ([ADR-0011](adr/0011-target-repository-run-parameter.md),
       [spec](../specs/agents/orchestration-strategy.spec.md) — Concurrent Runs
@@ -498,18 +505,18 @@ Tasks:
       token ([ADR-0011 — Validation](adr/0011-target-repository-run-parameter.md#validation));
       more than two not yet measured
 - [ ] Align the `exploit` agent role with the `demonstrate` Tekton task. The
-      MLflow session is named after the role (`<run>-exploit`) while the
+      MLflow session was named after the role (`<run>-exploit`) while the
       Pipelines console shows the task (`demonstrate`), so the two views of the
-      same phase disagree on screen. Rename only the role identifier
-      (`KNOWN_ROLES` and the role lists in `run-agent.sh`, `prompts/exploit.md`,
-      `claude/settings.exploit.json`, the `role` param in the Pipeline and the
-      `remediation-phase` Task gate, `scripts/remediate.sh`, ADR-0010 and
-      [agent-runtime.md](agent-runtime.md)); keep `exploit.json`,
-      `check-exploit.js` and "exploit test", which name the artifact, not the
-      role. Needs a runtime image version bump
-      ([`runtime-image-version`](../.agents/skills/runtime-image-version/SKILL.md))
-      and a new run to confirm the session name. Tried and reverted on
-      2026-11-12; the four gate tests it touches passed
+      same phase disagreed on screen. **Done in code 2026-11-30 (runtime
+      2.0.0, a MAJOR bump because the `--role` value is part of the invocation
+      contract); a new run still has to confirm the session name
+      `<run>-demonstrate`.** Only the role identifier moved: `KNOWN_ROLES` and
+      the role lists in `run-agent.sh`, `prompts/demonstrate.md`,
+      `claude/settings.demonstrate.json`, the `role` param in the Pipeline and
+      the `remediation-phase` Task gate, `scripts/remediate.sh`, ADR-0010 and
+      [agent-runtime.md](agent-runtime.md). `exploit.json`, `check-exploit.js`
+      and "exploit test" name the artifact and stay. Tried and reverted on
+      2026-11-12 before the image version was versioned
 - [ ] Review Mend Renovate as a complement to the agent for `pom.xml` updates
       (Roman is trying it, 2026-11-24, on the CXF sample application; it works
       like GitHub Dependabot). Read the two Red Hat Developer articles it is
@@ -641,7 +648,8 @@ Tasks:
       unmatchable repo credential from an SSH clone and does not validate
       `APP_REPO`; the `lightwell-lightwell` Secret (`LW_USERNAME` / `LW_PASSWORD`)
       is not created by `make secrets`; the GitOps console plugin is not enabled
-      by the chart (the Pipelines one is since 2026-10-27, a PostSync Job in
+      by the chart (done 2026-11-30: a PostSync Job in
+      `platform/openshift-gitops-console`, as the Pipelines one is in
       `platform/openshift-pipelines`); smaller doc and value drift
       (Application count in the skill, "four Secrets", dead `serviceAccount`
       value, preflight CPU off-by-one) (Roberto)
@@ -731,6 +739,13 @@ Specs:
 
 Tasks:
 - [ ] Integrate with Red Hat Developer Hub (catalog entry, workflow visibility)
+- [ ] Review Red Hat Developer Hub 2.1 before writing
+      `developer-hub.spec.md`: the release announcement covers agent-ready
+      features, extended support and new plugin architectures
+      ([blog](https://www.redhat.com/en/blog/red-hat-developer-hub-21-agent-ready-extended-support-new-plugin-architectures)).
+      Not read yet. Decide what it changes for the catalog entry, the workflow
+      visibility and how our integration is packaged as a plugin, and which
+      Developer Hub version to pin (`docs/versions.md`)
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
