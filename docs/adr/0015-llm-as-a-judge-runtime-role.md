@@ -212,7 +212,24 @@ such, not hidden.
 
 ## Validation
 
-<!-- TODO: fill in after the gate tests, the replay scenarios and one real judged run -->
+2026-11-30:
+
+- **Gate and section:** `agent-runtime/test/check-judgement.test.sh` (23
+  cases) and `run-agent-judge.test.sh` (run-agent.sh end to end with a stub
+  harness).
+- **Replay on pmxh6:** the gate refused a recorded judgement selecting a
+  regressed candidate (`judged-bad-judgement`), and let `rejected` and
+  `combine` stand without delivering.
+- **Real run** `demo-pmxh6-cve-2026-68079-b88m9` (judge on
+  `claude-sonnet-4-6`, ~$0.15): verdict `selected` a. Its rationale was
+  substantive rather than procedural: a had removed an application-level
+  fallback that kept redeemed grants usable, b had only bumped the library,
+  and b's own exploit test still failing after its change showed the bump
+  alone did not remediate. The rationale, the table of candidates and the
+  shared-model disclosure reached the pull request
+  ([lw-apache-cxf-demo-pmxh6#2](https://github.com/lightwell-remediation/lw-apache-cxf-demo-pmxh6/pull/2)).
+- **Not yet exercised for real:** a choice between two *verified* candidates,
+  `rejected` and `combine` — only replayed.
 
 ## Related Decisions
 - [ADR-0014](0014-dual-candidate-orchestration.md): where the judge runs and

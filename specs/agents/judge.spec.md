@@ -224,7 +224,7 @@ other ([`agent-tracing.spec.md`](../observability/agent-tracing.spec.md)).
 | Requirement | State |
 |---|---|
 | A Combination Is Verified Like Any Patch | **Deferred** (decided 2026-11-30): the first implementation stops at a `combine` verdict. The judgement is checked and recorded, no further patching runs, no pull request is opened, and the run reports that a combination was requested and not carried out. Implemented once select and reject work end to end. |
-| All others | Specified 2026-11-30. Not implemented. |
+| All others | Implemented and validated 2026-11-30 on pmxh6: 13 replay scenarios and one real run (ADR-0014, ADR-0015 — Validation). |
 
 ## Non-Goals
 

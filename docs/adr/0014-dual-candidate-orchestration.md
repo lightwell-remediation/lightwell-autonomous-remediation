@@ -249,7 +249,30 @@ delivery, not the sum of the two candidates.
 
 ## Validation
 
-<!-- TODO: fill in after the replay scenarios and one real judged run -->
+2026-11-30, cluster pmxh6 (OpenShift Pipelines 1.24.4), chart applied with
+`helm template | oc apply` and a `wip-` runtime image, ArgoCD auto-sync
+paused for the duration:
+
+- **Replay:** `scripts/test-pipeline.sh` 13/13 — the six `remediate`
+  scenarios unchanged, and the seven `judged-*` with each candidate's own
+  status.
+- **Cancellation:** `scripts/test-candidate-cancel.sh` — SIGTERM reached the
+  step's script in the second the TaskRun was cancelled.
+- **Real run** `demo-pmxh6-cve-2026-68079-b88m9` (path A, CVE-2026-68079,
+  both candidates and the judge on `claude-sonnet-4-6`): 19m33s end to end.
+  Candidates `-a` (11m27s, verified first attempt) and `-b` (12m39s,
+  regression after its retry) ran in parallel from the parent's one
+  baseline; the judge selected a; one pull request. One MLflow experiment
+  held the judge and delivery sessions and both candidates' sessions with
+  their `-a` / `-b` suffix; cleanup removed the handoff.
+- **Found by the real run, not by replay:** an env assignment to a readonly
+  variable in `run-agent.sh` failed every role's gate (fixed;
+  `agent-runtime/test/run-agent-judge.test.sh` now covers it). Replays never
+  invoke `run-agent.sh`, so they cannot catch what happens around a session.
+- **Not yet observed:** two candidates creating the MLflow experiment at the
+  same moment. Here they finished a minute apart; if both create it at once,
+  one export can fail, which loses those traces but never the run
+  (ADR-0010).
 
 ## Related Decisions
 - [ADR-0009](0009-tekton-pipeline-orchestration.md): the single sequence, its

@@ -374,7 +374,7 @@ as in a real run.
 | Requirement | State |
 |---|---|
 | Delivery Belongs to the Dual-Agent Run | Specified 2026-11-30. The first implementation delivers on `selected` only; a `combine` verdict stops the run without a pull request ([`judge.spec.md`](judge.spec.md) — Where it stands). |
-| All others | Specified 2026-11-30. Not implemented. |
+| All others | Implemented and validated 2026-11-30 on pmxh6: 13 replay scenarios and one real run (ADR-0014, ADR-0015 — Validation). |
 
 ## Non-Goals
 
