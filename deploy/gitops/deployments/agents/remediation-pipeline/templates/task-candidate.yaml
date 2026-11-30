@@ -188,8 +188,10 @@ spec:
         model="$(params.model)"
         echo "candidate: started $child (model ${model:-the deployment default})"
 
-        # Best effort (ADR-0014): whether the signal reaches this script
-        # depends on Tekton's entrypoint forwarding it, which is unverified.
+        # Best effort (ADR-0014). Tekton's entrypoint forwards SIGTERM to
+        # this script — verified on OpenShift Pipelines 1.24.4 by
+        # scripts/test-candidate-cancel.sh — and the pod's grace period
+        # bounds the patch.
         cancel() {
           echo "candidate: stopping, cancelling $child" >&2
           oc patch pipelineruns.tekton.dev "$child" --type merge \

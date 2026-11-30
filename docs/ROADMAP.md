@@ -737,8 +737,11 @@ Tasks:
       PipelineRuns, `run-remediation.sh --judged`, seven `judged-*` replay
       scenarios ([orchestration.md](orchestration.md#the-dual-agent-run),
       [ADR-0014](adr/0014-dual-candidate-orchestration.md)). Same harness
-      and model for both candidates for now. Open on the cluster: whether
-      Tekton forwards SIGTERM so cancelling the parent cancels its candidates
+      and model for both candidates for now. *Validated 2026-11-30 on
+      pmxh6 (OpenShift Pipelines 1.24.4):* all 13 replay scenarios
+      (`test-pipeline.sh`), and SIGTERM reaches the candidate task's script,
+      so cancelling the parent cancels its candidates
+      (`scripts/test-candidate-cancel.sh`)
 - [ ] Validate that divergent agents produce better results than a single one
 - [ ] **Checklist de fiabilidad en prompts de agentes** (posible mejora a evaluar):
       Añadir un checklist que el agente de `patch` lea antes de aplicar un parche,

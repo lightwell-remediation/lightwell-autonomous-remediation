@@ -167,9 +167,13 @@ How each concern is handled:
   - *Cancellation:* best effort, not a guarantee. Cancelling the parent
     cancels its TaskRuns, which deletes the waiting pod; Kubernetes sends it
     SIGTERM. The waiting script traps it and patches its child to `Cancelled`.
-    Whether Tekton's entrypoint forwards the signal to the step's script is
-    **not verified** and is the first thing to test on the cluster. If it does
-    not, the child runs to its own timeout. That is acceptable because a
+    Tekton's entrypoint does forward the signal to the step's script:
+    verified 2026-11-30 on OpenShift Pipelines 1.24.4 with
+    `scripts/test-candidate-cancel.sh`, the trap ran in the second the
+    TaskRun was cancelled. It stays best effort rather than a guarantee —
+    the pod's grace period bounds the `oc patch`, and a cancellation path
+    that does not delete the pod would not deliver the signal — and if it
+    fails, the child runs to its own timeout. That is acceptable because a
     candidate never pushes or opens a pull request
     (`dual-agent.spec.md` — Candidates Are Bounded by Their Run), so an
     orphan costs inference and nothing else.
@@ -211,9 +215,10 @@ How each concern is handled:
   candidate.
 
 ### Negative
-- Cancelling the parent does not reliably stop its candidates. The SIGTERM
-  trap is best effort, and a candidate can run to its own timeout, spending
-  inference for nothing. It cannot do harm: it never delivers. The claim is
+- Stopping the candidates on cancellation rests on a SIGTERM trap. It works
+  on OpenShift Pipelines 1.24.4 (verified), but it is not a guarantee: where
+  it fails, a candidate runs to its own timeout, spending inference for
+  nothing. It cannot do harm: it never delivers. The claim is
   released while it finishes.
 - After a cancelled run, the handoff stays on disk until the next judged run
   ends.

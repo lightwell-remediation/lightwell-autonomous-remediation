@@ -131,6 +131,7 @@ replays from recorded documents with no session started.
 scripts/test-pipeline.sh            # every scenario on the cluster: six for remediate, seven judged-*
 scripts/test-pipeline.sh delivered  # one of them
 scripts/test-claim.sh               # one run per application, across pods
+scripts/test-candidate-cancel.sh    # cancelling a TaskRun reaches its script (judged runs stop their candidates)
 ```
 
 `test-pipeline.sh` asserts the run's status, **which tasks were skipped**, and
