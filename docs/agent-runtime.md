@@ -25,17 +25,21 @@ agent-runtime/
 │   ├── settings.demonstrate.json  # writes only under src/test and its intent file; runs mvn test
 │   ├── settings.patch.json         # the only role that may modify the app
 │   ├── settings.verify.json        # measures; no shell, no writes to the repo
-│   └── settings.deliver.json       # writes the PR narrative only; no shell
+│   ├── settings.deliver.json       # writes the PR narrative only; no shell
+│   └── settings.judge.json         # reads the candidates; writes the judgement only
 ├── prompts/                        # one prompt per role, all application-agnostic
 │   ├── analyze.md
 │   ├── demonstrate.md
 │   ├── patch.md
 │   ├── verify.md
-│   └── deliver.md
+│   ├── deliver.md
+│   └── judge.md                    # dual-agent run: compare two candidates
 ├── lib/
 │   ├── check-result.js             # did the session act freely?
 │   ├── check-{analysis,exploit,patch,verification,delivery}.js
 │   │                               # did it produce usable output?
+│   ├── check-judgement.js          # does the verdict contradict the candidates' evidence?
+│   ├── judgement-section.js        # the judgement as a section of the PR body
 │   ├── assess-exploit.js           # does the generated test demonstrate anything?
 │   ├── governed-artifacts.js       # what does this version declaration move?
 │   ├── api-signatures.sh           # public API of the classes a defect names
@@ -47,6 +51,7 @@ agent-runtime/
 └── test/                           # gates and branches, without spending inference
     ├── check-analysis.test.sh
     ├── check-gates.test.sh
+    ├── check-judgement.test.sh     # the judgement gate and its PR section
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
     ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
@@ -67,6 +72,7 @@ sbom, outcome, trace) are scripts and have neither:
 | `patch` | patch-and-verify | The only role that edits application code |
 | `verify` | patch-and-verify | No shell, no writes to the repository |
 | `deliver` | deliver | Writes the PR narrative only |
+| `judge` | judge (`remediate-judged` only) | Reads the candidates; writes the judgement only |
 
 ### What runs around each session
 
@@ -81,6 +87,7 @@ contract: the run exits non-zero if it fails.
 | `patch` (patch-and-verify) | ✓ (if there is a `pom.xml`) | — | ✓ | ✓ | ✓ | — | — | `check-patch` | ✓ |
 | `verify` (patch-and-verify) | — | — | ✓ | ✓ | ✓ | — | — | `check-verification` | ✓ |
 | `deliver` (deliver) | — | — | ✓ | ✓ | ✓ | — | ✓ (by the runtime, not the model) | `check-delivery` | ✓ |
+| `judge` (judge) | — | — | ✓ | ✓ | ✓ | — | — | `check-judgement` | ✓ |
 | `default` (manual use) | — | — | ✓ | ✓ | ✓ | — | — | — | ✓ |
 
 - `trace-summary`, `check-result` and `capture-trace` run for every role.
@@ -237,6 +244,21 @@ the policy.
 | `patch` | `prompts/patch.md` | `claude/settings.patch.json` | `out/patch.json` |
 | `verify` | `prompts/verify.md` | `claude/settings.verify.json` | `out/verification.json` |
 | `deliver` | `prompts/deliver.md` | `claude/settings.deliver.json` | `out/delivery.json` |
+| `judge` | `prompts/judge.md` | `claude/settings.judge.json` | `out/judgement.json` |
+
+`judge` belongs to the dual-agent run (`specs/agents/judge.spec.md`,
+ADR-0015). Before the session the run places each candidate's handoff under
+`candidates/<name>/` in the workspace — `candidate.json` (its run and model),
+`candidate.diff` (its whole change against the shared checkout) and `out/`
+(its phase documents) — and the runtime lists them in `out/candidates.txt`.
+The working directory is the shared checkout, so the session reads the
+starting point and each change against it. After the session the runtime
+stamps the models into the judgement, and `check-judgement` refuses a verdict
+that selects, or falls back to, a candidate whose own verification did not
+reach `verified`. A `combine` or `rejected` verdict is a judgement that
+stands; whether the run delivers is the pipeline's decision. When a judged
+candidate is delivered, `deliver` appends `lib/judgement-section.js` to the
+body the same way it appends the TPA section.
 
 `demonstrate` writes one test meant to fail, between the baseline and patching.
 Its verdict is **not its own to give**: it says what it wrote, and the runtime
@@ -392,6 +414,7 @@ Both gates are unit-tested without an agent:
 ```bash
 ./agent-runtime/test/check-analysis.test.sh   # 8 cases
 ./agent-runtime/test/check-gates.test.sh      # 23 cases
+./agent-runtime/test/check-judgement.test.sh  # 23 cases
 ```
 
 The branches the demo application never takes need an agent, so they live

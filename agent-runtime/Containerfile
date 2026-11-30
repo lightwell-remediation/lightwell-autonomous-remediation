@@ -69,6 +69,7 @@ ENV SECRETS_FILE=/dev/null \
     CHECK_VERIFICATION=/opt/agent-runtime/lib/check-verification.js \
     CHECK_DELIVERY=/opt/agent-runtime/lib/check-delivery.js \
     CHECK_EXPLOIT=/opt/agent-runtime/lib/check-exploit.js \
+    CHECK_JUDGEMENT=/opt/agent-runtime/lib/check-judgement.js \
     ASSESS_EXPLOIT=/opt/agent-runtime/lib/assess-exploit.js \
     API_SIGNATURES=/opt/agent-runtime/lib/api-signatures.sh \
     GOVERNED_ARTIFACTS=/opt/agent-runtime/lib/governed-artifacts.js \
@@ -78,6 +79,7 @@ ENV SECRETS_FILE=/dev/null \
     TPA=/usr/local/bin/tpa.sh \
     TPA_VERDICT=/opt/agent-runtime/lib/tpa-verdict.js \
     TPA_SECTION=/opt/agent-runtime/lib/tpa-section.js \
+    JUDGEMENT_SECTION=/opt/agent-runtime/lib/judgement-section.js \
     WORKSPACE=/workspace
 
 # Maven writes its local repository under HOME; under an arbitrary UID that
