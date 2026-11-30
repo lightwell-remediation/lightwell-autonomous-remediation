@@ -504,13 +504,15 @@ Tasks:
       with two concurrent real runs on two applications, each with its own
       token ([ADR-0011 — Validation](adr/0011-target-repository-run-parameter.md#validation));
       more than two not yet measured
-- [ ] Align the `exploit` agent role with the `demonstrate` Tekton task. The
+- [x] Align the `exploit` agent role with the `demonstrate` Tekton task. The
       MLflow session was named after the role (`<run>-exploit`) while the
       Pipelines console shows the task (`demonstrate`), so the two views of the
       same phase disagreed on screen. **Done in code 2026-11-30 (runtime
       2.0.0, a MAJOR bump because the `--role` value is part of the invocation
-      contract); a new run still has to confirm the session name
-      `<run>-demonstrate`.** Only the role identifier moved: `KNOWN_ROLES` and
+      contract). Confirmed 2026-11-30 on a real run
+      (`service-demo-ghsa-hfrx-6qgj-f-zhzbx`, PR #3 on
+      `document-intake-service-demo`): nine tasks green, and the MLflow session
+      is `<run>-demonstrate`.** Only the role identifier moved: `KNOWN_ROLES` and
       the role lists in `run-agent.sh`, `prompts/demonstrate.md`,
       `claude/settings.demonstrate.json`, the `role` param in the Pipeline and
       the `remediation-phase` Task gate, `scripts/remediate.sh`, ADR-0010 and

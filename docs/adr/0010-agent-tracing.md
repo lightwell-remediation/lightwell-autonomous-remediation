@@ -230,6 +230,10 @@ for example through a node-local collector.
   The test reproduces it (10 s before, 5 min after). Not yet confirmed on a
   cluster run; tool bars are still the gap to the next entry, not measured
   tool time.
+- 2026-11-30, cluster (runtime 2.0.0): real run
+  `service-demo-ghsa-hfrx-6qgj-f-zhzbx` delivered PR #3 and exported 5 of 5
+  traces, sessions `-analyze`, `-demonstrate`, `-patch`, `-verify`, `-deliver`.
+  Trace durations not read back yet.
 
 ## References
 
