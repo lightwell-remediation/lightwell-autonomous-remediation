@@ -197,6 +197,11 @@ spec:
             "$OUT/verification.json" || status=$?
         else
           args=(--role verify --no-clone)
+          # The same model as patch: every session of a run, or of a
+          # candidate, runs on the model it was given (dual-agent.spec.md —
+          # Each Candidate's Pairing Is a Parameter). Without it verify fell
+          # back to the deployment default while patch used the candidate's.
+          [ -n "$(params.model)" ] && args+=(--model "$(params.model)")
           [ -n "$(params.repository)" ] && args+=(--repo "$(params.repository)")
           entrypoint.sh /usr/local/bin/run-agent.sh "${args[@]}" || status=$?
         fi
