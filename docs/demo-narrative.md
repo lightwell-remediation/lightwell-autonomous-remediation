@@ -2,8 +2,9 @@
 
 > Headlines only. The prose comes later; this is the skeleton the team builds on.
 > Decided on 2026-10-20: an interactive web page, not slides. Under 5 minutes.
-> The page lives in the private repository `lightwell-remediation/lightwell-demo-page`
-> (moved on 2026-10-26: it shows Lightwell data from real runs).
+> The page lives in [`demo-page/`](../demo-page/README.md): `sites/v1` is the one the
+> video was recorded from, `sites/v2` tells the dual-agent pipeline. It was in the private
+> repository `lightwell-remediation/lightwell-demo-page` from 2026-10-26 to 2026-12-01.
 
 ## Format
 

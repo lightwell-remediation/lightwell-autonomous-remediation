@@ -128,6 +128,7 @@ cluster. Details:
 
 ```
 agent-runtime/   Harness launcher, permission policy per role, prompts, gates, image
+demo-page/       The demo web pages: sites/v1 (submission video) and sites/v2 (dual-agent)
 deploy/          GitOps app-of-apps, Helm charts, Makefile, PipelineRun templates
 scripts/         Run, replay, publish the demo app, push secrets, TPA onboarding
 specs/           Behaviour specs (spec-driven development)
@@ -143,7 +144,7 @@ secrets/         Credential template — real values are gitignored
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [Agent runtime](docs/agent-runtime.md)
-- [Demo narrative](docs/demo-narrative.md). The interactive page the video is recorded from lives in a private repository, `lightwell-remediation/lightwell-demo-page`, because it shows Lightwell data from real runs
+- [Demo narrative](docs/demo-narrative.md) and the [demo pages](demo-page/README.md): v1, the page the submission video was recorded from, and v2, the dual-agent pipeline as a live demo
 - [Public target application](docs/target-app.md) — Lightwell-free app to remediate
 - [Architecture Decision Records](docs/adr/README.md) · [summary](docs/stack-decisions.md)
 - [Behaviour specs](specs/index.spec.md)

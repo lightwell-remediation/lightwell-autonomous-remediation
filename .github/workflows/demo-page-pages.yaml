@@ -1,0 +1,62 @@
+---
+# Publishes both demo sites to GitHub Pages:
+#   https://lightwell-remediation.github.io/lightwell-autonomous-remediation/
+# with v1/ and v2/ under it and a landing page at the root (demo-page/).
+#
+# Runs by hand until the site has been validated; add a push trigger on main
+# (paths: demo-page/**) afterwards. Once, before the first run:
+# Settings → Pages → Source: GitHub Actions. To deploy from a branch other
+# than the default one, add it to the github-pages environment's deployment
+# branches.
+#
+# The same build runs locally: make -C demo-page pages-preview.
+name: Pages — Demo page
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer one does not cancel one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: |
+          (cd demo-page/sites/v1 && npm ci)
+          (cd demo-page/sites/v2 && npm ci)
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      # base_path is /<repository> for a project site.
+      - name: Build both sites
+        run: make -C demo-page pages PAGES_BASE=${{ steps.pages.outputs.base_path }}
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: demo-page/_site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

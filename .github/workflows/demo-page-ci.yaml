@@ -1,0 +1,42 @@
+---
+# Builds and lints both demo sites (demo-page/sites/v1 and v2) when a pull
+# request touches them. Publishing is demo-page-pages.yaml.
+name: CI — Demo page
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - demo-page/**
+      - .github/workflows/demo-page-ci.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [v1, v2]
+    defaults:
+      run:
+        working-directory: demo-page/sites/${{ matrix.site }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: demo-page/sites/${{ matrix.site }}/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      # v1 is the 5-minute video and must stay at 300s; v2 is a live demo
+      # with no budget.
+      - if: matrix.site == 'v1'
+        run: make budget

@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  /* Base surfaces. Deeper and bluer than slate-950 — this is a pipeline
+     console, not a landing page. */
+  --color-ink: #060a13;
+  --color-panel: #0d1424;
+  --color-line: #1e293b;
+
+  --color-slate-950: #060a13;
+  --color-slate-900: #0f172a;
+  --color-slate-800: #1e293b;
+  --color-slate-700: #334155;
+  --color-slate-600: #475569;
+  --color-slate-500: #64748b;
+  --color-slate-400: #94a3b8;
+  --color-slate-300: #cbd5e1;
+  --color-slate-200: #e2e8f0;
+  --color-slate-100: #f1f5f9;
+
+  /* Category hues, as docs/demo-narrative.md decided them:
+     problem · future · now · next */
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-cyan-400: #22d3ee;
+  --color-cyan-500: #06b6d4;
+  --color-cyan-600: #0891b2;
+  --color-cyan-700: #0e7490;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+
+  /* Reserved. Rose is a failing test and nothing else; emerald-400 above is
+     also "passing". Do not spend either on decoration. */
+  --color-rose-400: #fb7185;
+  --color-rose-500: #f43f5e;
+
+  /* Used exactly once, in the header mark. */
+  --color-rh-red: #ee0000;
+
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  :root {
+    /* Tuned for screen recording — the 5-minute video is the deliverable.
+       Set to 1 if you are editing on a small display. Anything using the
+       viewport height must divide by this; see .app-shell below. */
+    --zoom: 1.15;
+  }
+
+  html {
+    zoom: var(--zoom);
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-slate-100);
+    font-family: var(--font-sans);
+    margin: 0;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-cyan-400);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  /* `100vh` resolves before the zoom is applied, so `min-h-screen` under
+     `zoom: 1.15` makes the document 15% taller than the viewport — a scrollbar
+     and ~160px of dead space in every recorded frame, whatever the content.
+     Dividing by the same factor is what actually fills one screen. */
+  .app-shell {
+    min-height: calc(100vh / var(--zoom));
+  }
+
+  /* A `vh` cap has the same problem as `min-h-screen`: 68vh paints as 78% of
+     the real viewport under the zoom. Divide by the same factor. */
+  .slide-img {
+    max-height: calc(63vh / var(--zoom));
+  }
+
+  /* An uncaptioned slide gets back the height the heading would have taken. */
+  .slide-img-bare {
+    max-height: calc(69vh / var(--zoom));
+  }
+
+  /* Panels carry fill and a hairline, never a shadow. */
+  .panel {
+    background: rgba(13, 20, 36, 0.82);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+  }
+
+  /* The screenshot frame is a hairline with no fill, so it reads as a window
+     onto the run rather than as another card. */
+  .frame {
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-ligatures: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

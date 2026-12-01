@@ -168,6 +168,7 @@ lightwell-autonomous-remediation/
 │   ├── lib/                 # Exit-status gates (session freedom, output contract)
 │   └── test/                # Gate tests that need no inference
 ├── assets/                  # Diagrams
+├── demo-page/               # The demo web pages: sites/v1 (submission video), sites/v2 (dual-agent)
 ├── deploy/                  # Cluster bootstrap (GitOps app-of-apps + Makefile)
 │   ├── Makefile             # make preflight / deploy-all / build-image / validate
 │   ├── bootstrap/           # Pre-GitOps: operator Subscription, ArgoCD patches
