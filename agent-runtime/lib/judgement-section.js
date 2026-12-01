@@ -53,7 +53,12 @@ const delivered = settlement
   : j.terminal_state === "selected"
     ? j.selected
     : j.fallback;
-const oneLine = (s) => String(s || "").replace(/\s+/g, " ").trim();
+// The judge writes prose that quotes code, and an @Annotation in it is an
+// @mention to GitHub: it links, and notifies, whichever user has that name
+// (seen in a real run: @SpringBootTest and @Autowired). Inside a code span
+// GitHub mentions no one, so any @word is quoted as code.
+const noMentions = (s) => s.replace(/(^|[^\w`])@([A-Za-z][\w.-]*)/g, "$1`@$2`");
+const oneLine = (s) => noMentions(String(s || "").replace(/\s+/g, " ").trim());
 const tick = (s) => (s ? `\`${s}\`` : "the default model");
 
 const out = [];

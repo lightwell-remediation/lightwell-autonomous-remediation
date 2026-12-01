@@ -247,6 +247,13 @@ variable, which bash refuses even for one command, broke every role's gate.
 Fixed by passing the gate's environment through `env`; seen on the first real
 run after 13 green replays. `run-agent-judge.test.sh` covers it.
 
+**The pull request @mentions strangers** — the judge quoted Java annotations
+(`@SpringBootTest`, `@Autowired`) and GitHub turned them into mentions of
+whoever owns those user names (run `wtpl9`, 2026-12-01). The judgement section
+now quotes any `@word` as code, where GitHub mentions no one
+(`check-judgement.test.sh`). The deliver session's own narrative is not
+covered by this.
+
 **The judged Pipelines fail on a parameter `candidate`** — the shared Tasks
 (`remediation-phase`, `remediation-patch-and-verify`) are from a revision
 without the dual-agent run, typically because ArgoCD reconciled them back

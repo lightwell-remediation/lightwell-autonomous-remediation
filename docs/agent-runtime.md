@@ -422,7 +422,7 @@ Both gates are unit-tested without an agent:
 ```bash
 ./agent-runtime/test/check-analysis.test.sh   # 8 cases
 ./agent-runtime/test/check-gates.test.sh      # 23 cases
-./agent-runtime/test/check-judgement.test.sh  # 23 cases
+./agent-runtime/test/check-judgement.test.sh  # 30 cases
 ./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end: judge, and patch with a combination
 ```
 

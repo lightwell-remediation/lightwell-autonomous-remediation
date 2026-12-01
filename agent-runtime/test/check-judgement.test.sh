@@ -99,5 +99,12 @@ grep -q "The combination reached \*\*regression\*\* — a baseline test broke. C
   && ok "failed combination: fallback delivered, with why" || nok "failed combination: fallback delivered, with why"
 grep -q "| a | \`model-x\` | verified | yes |" <<<"$section" && ok "fallback row marked delivered" || nok "fallback row marked delivered"
 
+# An annotation in the judge's prose must not become a GitHub @mention.
+printf '%s' "{\"terminal_state\":\"selected\",\"selected\":\"a\",\"assessments\":{\"a\":{\"evidence\":\"e\",\"change\":\"c\"},\"b\":{\"evidence\":\"uses @SpringBootTest and @Autowired\",\"change\":\"c\"}},\"rationale\":\"b loads @SpringBootTest; mail me at x@y.z\",\"models\":{}}" >"$TMP/m.json"
+section="$(node "$LIB/judgement-section.js" "$TMP/m.json" "$SECTION_DIR")"
+grep -q 'loads `@SpringBootTest`;' <<<"$section" && grep -q 'uses `@SpringBootTest` and `@Autowired`' <<<"$section" \
+  && ok "annotations quoted as code, not left as @mentions" || nok "annotations quoted as code, not left as @mentions"
+grep -q 'x@y.z' <<<"$section" && ok "an address is left alone" || nok "an address is left alone"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
