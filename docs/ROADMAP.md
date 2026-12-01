@@ -454,7 +454,9 @@ Tasks:
       site: the video is recorded from `make dev`. Moved back into
       [`demo-page/`](../demo-page/README.md) on 2026-12-01, with the CVEs
       public, as `sites/v1` beside a new `sites/v2` (the dual-agent
-      pipeline); GitHub Pages prepared, not yet published
+      pipeline); published on GitHub Pages since 2026-12-01
+      (https://lightwell-remediation.github.io/lightwell-autonomous-remediation/),
+      redeployed on every push to `main` that touches `demo-page/`
 - [ ] Architecture and sequence diagrams for Milestone 2 — the two full-bleed
       pages of Acts 2 and 3 (Roberto, Carlos). Architecture done
       ([`architecture-m2.png`](../assets/architecture-m2.png)); sequence pending

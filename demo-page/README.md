@@ -35,10 +35,9 @@ a landing page ([`pages/index.html`](pages/index.html)) linking `v1/` and
 
 - [`.github/workflows/demo-page-pages.yaml`](../.github/workflows/demo-page-pages.yaml)
   builds both sites under `/lightwell-autonomous-remediation/v1/` and `/v2/`
-  and deploys them. It runs by hand (`workflow_dispatch`) until the site is
-  validated, and needs Settings → Pages → Source: **GitHub Actions** once.
-  To publish from a branch other than the default one, add it to the
-  `github-pages` environment's deployment branches.
+  and deploys them on every push to `main` that touches `demo-page/`, or by
+  hand from the Actions tab. To publish from a branch other than `main`, add
+  it to the `github-pages` environment's deployment branches.
 - The same build, locally, served under the same path:
 
   ```bash
