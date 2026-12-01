@@ -57,7 +57,11 @@ jobs:
         run: |
           for chart in deploy/gitops/deployments/*/*/; do
             echo "::group::$chart"
-            helm template test "$chart"
+            # Same values as the lint step: a chart whose required values come
+            # from bootstrap-infra does not render on its own.
+            values=()
+            [ -f "$chart/ci/lint-values.yaml" ] && values=(-f "$chart/ci/lint-values.yaml")
+            helm template test "$chart" "${values[@]}" >/dev/null
             echo "::endgroup::"
           done
 
