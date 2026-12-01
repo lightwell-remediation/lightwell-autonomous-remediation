@@ -16,12 +16,18 @@ spec:
   params:
     - name: image
       type: string
-      default: {{ .Values.image.agent | quote }}
+      default: {{ include "remediation.agentImage" . | quote }}
     - name: osv
       type: string
       default: ""
     - name: model
       type: string
+      default: ""
+    - name: repository
+      type: string
+      description: >-
+        owner/repo the run works on. Empty means APP_REPO from the Secret
+        (ADR-0011).
       default: ""
     - name: replay
       type: string
@@ -40,6 +46,8 @@ spec:
         that does not model a retry needs only one document.
       default: ""
     {{- include "remediation.cacheParam" . | nindent 4 }}
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+    {{- include "remediation.candidateParam" . | nindent 4 }}
   workspaces:
     - name: source
     - name: fixtures
@@ -63,6 +71,7 @@ spec:
       image: $(params.image)
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- include "remediation.agentEnv" . | nindent 6 }}
+        {{- include "remediation.candidateEnv" . | nindent 8 }}
       {{- include "remediation.cacheMount" . | nindent 6 }}
       {{- include "remediation.agentResources" . | nindent 6 }}
       script: |
@@ -103,7 +112,28 @@ spec:
           args=(--role patch --no-clone)
           [ -n "$osv" ]            && args+=(--osv "$osv")
           [ -n "$(params.model)" ] && args+=(--model "$(params.model)")
-          entrypoint.sh /usr/local/bin/run-agent.sh "${args[@]}" || status=$?
+          [ -n "$(params.repository)" ] && args+=(--repo "$(params.repository)")
+
+          # One reply over the output cap refuses the request and ends the
+          # session (agent-runtime.md — Known limitations). That is the model
+          # writing too much at once, not a patch that failed, so it is run
+          # again here, once — not through the Task's retries, which the spec
+          # keeps for a regression verification found. Only when the session
+          # left the tree as it found it: the tree is never clean here, since
+          # the demonstration added its test, so it is compared with itself
+          # before the session rather than with HEAD.
+          repo="$(workspaces.source.path)/repo"
+          tree_state() { { git -C "$repo" status --porcelain; git -C "$repo" diff; } 2>/dev/null | sha256sum; }
+          before="$(tree_state)"
+          for session in 1 2; do
+            status=0
+            entrypoint.sh /usr/local/bin/run-agent.sh "${args[@]}" || status=$?
+            [ "$status" = "0" ] && break
+            [ "$session" = "1" ] || break
+            grep -qE 'exceeded the [0-9]+ output token maximum' "$OUT/result.json" 2>/dev/null || break
+            [ "$(tree_state)" = "$before" ] || break
+            echo "patch: a reply exceeded the output cap and nothing was changed — running the session once more" >&2
+          done
         fi
 
         if [ "$status" != "0" ]; then
@@ -141,6 +171,7 @@ spec:
       image: $(params.image)
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       {{- include "remediation.agentEnv" . | nindent 6 }}
+        {{- include "remediation.candidateEnv" . | nindent 8 }}
       {{- include "remediation.cacheMount" . | nindent 6 }}
       {{- include "remediation.agentResources" . | nindent 6 }}
       script: |
@@ -165,7 +196,9 @@ spec:
           node "${CHECK_VERIFICATION:-/opt/agent-runtime/lib/check-verification.js}" \
             "$OUT/verification.json" || status=$?
         else
-          entrypoint.sh /usr/local/bin/run-agent.sh --role verify --no-clone || status=$?
+          args=(--role verify --no-clone)
+          [ -n "$(params.repository)" ] && args+=(--repo "$(params.repository)")
+          entrypoint.sh /usr/local/bin/run-agent.sh "${args[@]}" || status=$?
         fi
 
         state="$(state_of "$OUT/verification.json")"

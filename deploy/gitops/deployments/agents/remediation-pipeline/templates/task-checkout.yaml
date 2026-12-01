@@ -1,0 +1,84 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-checkout
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Clone the application once for a dual-agent run, so the baseline is
+    measured on it and both candidates start from that exact commit
+    (dual-agent.spec.md — The Baseline Is Taken Once, by the Run). In the
+    single sequence the analysis clones; here no session may, because the
+    analysis is per candidate and the checkout is not.
+
+    A replay starts no network: it creates an empty repository with one
+    commit, so the steps after it that read git work the same way.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: repository
+      type: string
+      description: owner/repo. Empty means APP_REPO from the Secret (ADR-0011).
+      default: ""
+    - name: app-branch
+      type: string
+      description: The branch to remediate. Empty means the repository's default.
+      default: ""
+    - name: replay
+      type: string
+      default: "false"
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+      description: The run's workspace; the checkout goes to repo/.
+  results:
+    - name: commit
+      description: The commit the baseline and both candidates start from.
+  steps:
+    - name: clone
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+      {{- include "remediation.agentResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        repo="$(workspaces.source.path)/repo"
+        rm -rf "$repo"
+
+        if [ "$(params.replay)" = "true" ]; then
+          git init -q "$repo"
+          git -C "$repo" -c user.name=replay -c user.email=replay@invalid \
+            commit -q --allow-empty -m "replay base"
+          echo "checkout: replay — empty repository"
+        else
+          slug="$(params.repository)"
+          slug="${slug:-${APP_REPO:-}}"
+          if [ -z "$slug" ] || [ "$slug" = "CHANGE_ME" ]; then
+            echo "checkout: no repository — pass repository or set APP_REPO" >&2
+            exit 1
+          fi
+          if [ -z "${GITHUB_TOKEN:-}" ] || [ "$GITHUB_TOKEN" = "CHANGE_ME" ]; then
+            echo "checkout: no GITHUB_TOKEN in $(params.github-secret)" >&2
+            exit 1
+          fi
+          branch_args=()
+          [ -n "$(params.app-branch)" ] && branch_args=(--branch "$(params.app-branch)")
+          # The same credential helper run-agent.sh uses: the token is read
+          # from the environment when git asks, never written to disk.
+          helper='!f() { echo username=x-access-token; echo "password=${GITHUB_TOKEN}"; }; f'
+          if ! git -c credential.helper= -c credential.helper="$helper" \
+                 clone --quiet "${branch_args[@]}" "https://github.com/$slug" "$repo"; then
+            echo "checkout: cannot clone $slug${branch_args[1]:+ at ${branch_args[1]}}" >&2
+            exit 1
+          fi
+          echo "checkout: $slug${branch_args[1]:+ at ${branch_args[1]}}"
+        fi
+
+        commit="$(git -C "$repo" rev-parse HEAD)"
+        printf '%s' "$commit" > "$(results.commit.path)"
+        echo "checkout: commit $commit"

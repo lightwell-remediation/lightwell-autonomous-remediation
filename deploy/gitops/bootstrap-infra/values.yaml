@@ -75,9 +75,15 @@ platform:
     channel: latest
     startingCSV: ""
 
-  # MLflow tracking server (wave 0). Not wired to anything in Milestone 1, it is
-  # the Phase 4.5 and Milestone 2 target for agent tracing and the prompt
-  # registry.
+  # Console entry for OpenShift GitOps (Applications menu). The operator is
+  # installed outside GitOps (deploy/bootstrap/gitops-operator), so this only
+  # appends its console plugin to console.operator spec.plugins.
+  openshiftGitopsConsole:
+    enabled: true
+
+  # MLflow tracking server (wave 0). Receives the agents' session traces when
+  # agents.tracing.exporter is mlflow (ADR-0010); the prompt registry is a
+  # Milestone 2 target.
   mlflow:
     enabled: true
 
@@ -88,6 +94,36 @@ platform:
     channel: fast
     startingCSV: ""
 
+  # Red Hat Trusted Profile Analyzer (wave 3, ADR-0013). Operator, PostgreSQL,
+  # document storage, the trustify realm in the cluster's Keycloak and the
+  # instance with the Lightwell OSV importers. The sbom task validates against
+  # it. Credentials are never here: make secrets creates them (ADR-0007).
+  tpa:
+    enabled: true
+    namespace: trusted-profile-analyzer
+    # stable-v3 carries 3.1.x. Empty startingCSV tracks the channel, 3.1.1
+    # rejects the Lightwell Maven ecosystem (TC-7303, fixed in 3.1.2).
+    channel: stable-v3
+    startingCSV: ""
+    # s3 needs ODF (NooBaa). Use filesystem on a cluster without it.
+    storage:
+      type: s3
+    # The Keycloak that already runs on the cluster. Verify the name and the
+    # host with: oc get keycloak -A; oc get route -n <namespace>
+    keycloak:
+      namespace: keycloak
+      crName: keycloak
+      host: ""
+    # Sign in with the cluster's OpenShift users through a Keycloak identity
+    # provider. make secrets creates the OAuthClient and adds the API's CA to
+    # the Keycloak truststore (it restarts that Keycloak). Set false to skip.
+    openshiftLogin:
+      enabled: true
+    lightwellImporters:
+      javaRemediated: true
+      pythonRemediated: true
+      javaPredisclosure: false
+
 # ---------------------------------------------------------------------------
 # Agents: the namespace a remediation run happens in.
 # ---------------------------------------------------------------------------
@@ -97,6 +133,24 @@ agents:
   # Splitting build from run namespaces would need a cross namespace image
   # puller binding and buys nothing while both are ours.
   namespace: lightwell-agents
+
+  # The remediation Pipeline (deployments/agents/remediation-pipeline). Its
+  # image comes from runtimeImage.version below; anything else the chart takes
+  # goes under values, for example a cluster without the RHDP CephFS class:
+  #   values:
+  #     cache:
+  #       storageClass: ocs-storagecluster-cephfs
+  remediationPipeline:
+    enabled: true
+    values: {}
+
+  # Where the traces each agent session leaves are sent once a run ends
+  # (ADR-0010, specs/observability/agent-tracing.spec.md). The pipeline chart
+  # defaults to none; this platform opts in to mlflow because it installs the
+  # MLflow server itself (platform.mlflow). Set none to keep the traces in the
+  # run's workspace only. mlflow requires platform.mlflow.enabled.
+  tracing:
+    exporter: mlflow
 
   # How many sessions have to fit at the same time. Drives the LimitRange
   # maximum and the smoke pipeline, and it is the number to change when the
@@ -124,12 +178,12 @@ agents:
   runtimeImage:
     enabled: true
     # The agent runtime's own version, and the tag the build publishes it
-    # under: lightwell-agent-runtime:<version>. The remediation chart names
-    # the same tag, so a fresh cluster runs it with no --set. Never reused:
-    # bump it whenever agent-runtime/ or a pin below changes, with the
-    # runtime-image-version skill, which keeps every copy in step
-    # (scripts/check-image-version.sh holds them to it).
-    version: "1.0.0"
+    # under: lightwell-agent-runtime:<version>. The only place it is set:
+    # this chart hands it to the image build and to the remediation Pipeline.
+    # Never reused: bump it whenever agent-runtime/ or a pin below changes,
+    # with the runtime-image-version skill (scripts/check-image-version.sh
+    # holds it to that, and keeps a second copy out of the charts).
+    version: "2.1.0"
     # Pinned together with agent-runtime/build-image.sh. Bump in both places.
     claudeCodeVersion: "2.1.295"
     ghVersion: "2.63.2"

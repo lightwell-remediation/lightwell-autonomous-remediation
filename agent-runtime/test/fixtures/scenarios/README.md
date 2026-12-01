@@ -31,6 +31,27 @@ Used by:
 | `retry-then-regression` | Both attempts regress. The bound holds at one retry and the run fails carrying the evidence. |
 | `cannot-verify` | Verification establishes nothing. **Not** retried — a retry addresses a known cause, and this state means the cause is not known. |
 
+### Dual-agent scenarios
+
+`judged-*` replay `remediate-judged` (ADR-0014). Each holds `parent/` (the
+baseline, and the judgement and delivery where the scenario reaches them),
+`a/` and `b/` (each candidate's phase documents, assembled from the scenarios
+above) and, for a combination, `c/` (its patch and verification) — and `scripts/test-pipeline.sh` turns
+each into a ConfigMap, so the parent and every child run replay. The
+judge's gate runs on the recorded judgement against the candidates'
+replayed verification, as it would on a real one.
+
+| Directory | What it exercises |
+|---|---|
+| `judged-selected` | a verifies, b regresses after its retry; the judge selects a, which is adopted and delivered. |
+| `judged-rejected` | Both verify; the judge rejects both. No pull request, and the run **fails** with the rationale. |
+| `judged-combine` | Both verify; the judge asks for a combination. It verifies in its own run, `-c`, and is what gets delivered. |
+| `judged-combine-fallback` | The same verdict; the combination regresses after its retry, its run fails, and the judge's fallback is delivered instead. The parent **succeeds**. |
+| `judged-no-candidate` | Neither candidate verifies. The judge is never invoked. |
+| `judged-red-baseline` | The parent's baseline is red. No candidate is started. |
+| `judged-nothing-needed` | Both analyses conclude no-action-needed. No judgement, and the run **succeeds**. |
+| `judged-bad-judgement` | The recorded judgement selects b, which regressed. The gate refuses it and nothing is delivered. |
+
 ## File names
 
 The phase documents keep the names the runtime writes, so a scenario is
@@ -46,6 +67,7 @@ readable as a run:
 | `verification.json` | verify, first attempt |
 | `verification.retry.json` | verify, second attempt. Absent where the scenario never retries. |
 | `delivery.json` | deliver |
+| `judgement.json` | judge (dual-agent, in `parent/`) |
 
 A replay still runs the real gate for each document. A document can satisfy
 its schema and claim something its own fields deny, and that rejection has to

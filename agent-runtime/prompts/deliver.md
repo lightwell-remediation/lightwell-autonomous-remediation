@@ -12,6 +12,11 @@ You are done when the output document is written. Write it and stop.
 - What the testing showed: `{{VERIFICATION_PATH}}`
 - The change itself: `{{PATCH_DIFF_PATH}}`
 - The vulnerability record: `{{OSV_PATH}}`
+- Where a judge chose this change between independently produced candidates:
+  `{{JUDGEMENT_PATH}}`. Absent on most runs; when it is absent, say nothing
+  about candidates or judges. When it is present, the runtime appends the
+  verdict and its rationale to the body as a section of its own — do not
+  repeat it, and say nothing that contradicts it.
 
 Read those first. Everything a reviewer needs is already established in them.
 

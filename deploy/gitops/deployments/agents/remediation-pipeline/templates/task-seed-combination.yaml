@@ -1,0 +1,98 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-seed-combination
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Start the combination the judge asked for from the base candidate: the
+    run's checkout and baseline, the base candidate's change applied on top —
+    its demonstration test included — and the documents patching and
+    verification read (judge.spec.md — A Combination Is Verified Like Any
+    Patch). Alongside, the combination brief patch reads: out/combination.json
+    (base, other, what to take, why), the other candidate's diff and both
+    candidates' patch documents.
+
+    The base's patch and verification documents are not seeded: this run
+    writes its own, and a verification already present would read as the
+    evidence of a failed first attempt.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: seed
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        run="/handoff/$(params.parent-run)"
+        judgement="$run/judgement.json"
+        brief="$(node -e '
+          const fs = require("fs");
+          try {
+            const j = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (j.terminal_state !== "combine") process.exit(1);
+            const others = fs.readdirSync(process.argv[2], { withFileTypes: true })
+              .filter(d => d.isDirectory() && !["base", "c", j.base].includes(d.name))
+              .map(d => d.name).sort();
+            if (!j.base || others.length !== 1) process.exit(1);
+            process.stdout.write(`${j.base} ${others[0]}`);
+          } catch { process.exit(1); }
+        ' "$judgement" "$run")" || {
+          echo "seed-combination: no combine judgement naming a base and one other candidate at $judgement" >&2
+          exit 1; }
+        read -r base other <<<"$brief"
+        echo "seed-combination: base $base, taking from $other"
+
+        if [ ! -d "$run/base/repo/.git" ] || [ ! -r "$run/$base/candidate.json" ]; then
+          echo "seed-combination: the run's base or candidate $base was not handed off" >&2
+          exit 1
+        fi
+
+        rm -rf "$ws/repo"
+        cp -a "$run/base/repo" "$ws/repo"
+        cp "$run"/base/out/baseline-tests*.txt "$OUT/"
+        if [ -s "$run/$base/candidate.diff" ]; then
+          git -C "$ws/repo" apply --binary --whitespace=nowarn "$run/$base/candidate.diff" || {
+            echo "seed-combination: candidate $base's diff does not apply to the checkout" >&2
+            exit 1; }
+        fi
+
+        # What the base established before patching — the analysis, the
+        # demonstration and what was resolved for it — is still true of this
+        # tree. What it concluded about its own patch is not.
+        for f in analysis.json exploit.json exploit-intent.json api-signatures.txt \
+                 source-files.txt governed-artifacts.txt dependency-tree.txt sbom-components.txt; do
+          [ -r "$run/$base/out/$f" ] && cp "$run/$base/out/$f" "$OUT/$f"
+        done
+
+        node -e '
+          const fs = require("fs");
+          const [judgement, base, other, file] = process.argv.slice(1);
+          const j = JSON.parse(fs.readFileSync(judgement, "utf8"));
+          fs.writeFileSync(file, JSON.stringify({
+            base, other, take: j.take, fallback: j.fallback, rationale: j.rationale,
+            assessments: { [base]: (j.assessments || {})[base], [other]: (j.assessments || {})[other] },
+          }, null, 2) + "\n");
+        ' "$judgement" "$base" "$other" "$OUT/combination.json"
+        cp "$run/$other/candidate.diff" "$OUT/combination-other.diff" 2>/dev/null || : >"$OUT/combination-other.diff"
+        cp "$run/$base/out/patch.json" "$OUT/combination-base-patch.json" 2>/dev/null || echo '{}' >"$OUT/combination-base-patch.json"
+        cp "$run/$other/out/patch.json" "$OUT/combination-other-patch.json" 2>/dev/null || echo '{}' >"$OUT/combination-other-patch.json"
+
+        echo "seed-combination: $(git -C "$ws/repo" status --porcelain | wc -l) path(s) changed from the base candidate, $(wc -l <"$OUT/combination-other.diff") line(s) of the other's diff to take from"

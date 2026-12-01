@@ -1,0 +1,75 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-adopt-candidate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Make the delivered candidate the dual-agent run's own — the one the judge
+    selected, or after a combine verdict the one settle chose (the
+    combination, c, or the judge's fallback). Apply its
+    diff to the run's checkout — the commit that candidate started from — and
+    copy its phase documents into out/, so the existing inventory and delivery
+    tasks run on it unchanged (ADR-0015). A diff that does not apply cleanly
+    fails here rather than delivering something other than what was judged.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+  workspaces:
+    - name: source
+  results:
+    - name: candidate
+      description: The candidate adopted.
+  steps:
+    - name: adopt
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        # settle's decision where there is one: a combine verdict delivers the
+        # combination or the fallback, never the base as such.
+        candidate="$(node -e '
+          const fs = require("fs");
+          const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+          const j = read(process.argv[1]) || {}, s = read(process.argv[2]);
+          const c = j.terminal_state === "selected" ? j.selected
+                  : j.terminal_state === "combine" && s ? s.delivered : "";
+          if (/^[a-z0-9-]+$/.test(c || "")) process.stdout.write(c);
+        ' "$OUT/judgement.json" "$OUT/settlement.json")"
+        if [ -z "$candidate" ] || [ ! -d "$ws/candidates/$candidate" ]; then
+          echo "adopt: neither the judgement nor the settlement names a candidate that was handed off" >&2
+          exit 1
+        fi
+        src="$ws/candidates/$candidate"
+
+        if [ -s "$src/candidate.diff" ]; then
+          if ! git -C "$ws/repo" apply --binary --whitespace=nowarn "$src/candidate.diff"; then
+            echo "adopt: candidate $candidate's diff does not apply to the checkout" >&2
+            exit 1
+          fi
+          echo "adopt: applied $(wc -l <"$src/candidate.diff") diff line(s) from candidate $candidate"
+        else
+          echo "adopt: candidate $candidate's diff is empty"
+        fi
+
+        # Its documents become the run's: delivery writes the pull request
+        # from them. The judgement, the candidate list and the baseline stay
+        # the run's own.
+        for f in "$src"/out/*; do
+          base="$(basename "$f")"
+          case "$base" in
+            judgement.json|settlement.json|candidates.txt|collect.txt|baseline-tests*.txt) continue ;;
+            .attempt|.no-retry*) continue ;;
+          esac
+          cp -a "$f" "$OUT/"
+        done
+
+        printf '%s' "$candidate" > "$(results.candidate.path)"
+        echo "adopt: candidate $candidate adopted"

@@ -77,13 +77,16 @@ Tasks:
       PipelineRun tasks green in parallel** on a fresh cluster. A hello-world
       would only prove Tekton is alive (Roberto)
 - [x] Document the bootstrap for replicability ([deploy/README.md](../deploy/README.md)) (Roberto)
-- [ ] **Enable the Pipelines and GitOps console plugins in the bootstrap.**
-      `pipelines-console-plugin` and `gitops-plugin` exist on the cluster with
-      their pods running, but neither was in `console.operator.openshift.io/cluster`
-      `spec.plugins`, so no Pipelines or GitOps menu appeared and Tekton looked
-      absent while it was running fine. Enabled by hand on 2026-10-17; it is a
-      cluster-scoped object so it belongs in the bootstrap chart, or it goes
-      missing again on the next cluster (Roberto, David)
+- [x] **Enable the Pipelines and GitOps console plugins in the bootstrap.**
+      Both plugins exist with their pods running, but neither was in
+      `console.operator.openshift.io/cluster` `spec.plugins`, so no Pipelines or
+      GitOps menu appeared and Tekton looked absent while it was running fine.
+      The Console is a cluster singleton, so each plugin is appended by a
+      PostSync Job rather than owned as a manifest: Pipelines since 2026-10-27
+      in `platform/openshift-pipelines`, GitOps since 2026-11-30 in
+      `platform/openshift-gitops-console` (the GitOps operator is installed
+      outside GitOps, so it cannot hang off a Subscription chart).
+      `make validate` checks both (Roberto, David)
 - [x] Rewrite the `cluster-bootstrap` skill against the `deploy/` that this phase
       actually builds — it was inherited from agentops-example and still described
       charts (MLflow, EvalHub, TrustyAI) and a `make deploy-all` that did not exist
@@ -312,20 +315,22 @@ one Phase 2 already built.
       existed in no fresh cluster (`ImagePullBackOff` without `--set`), and
       the same commit built twice. The runtime now has its own semantic
       version (`agents.runtimeImage.version`); the cluster's build publishes
-      `lightwell-agent-runtime:<version>` and the remediation chart names the
-      same tag, so a fresh cluster needs no script and no `--set`. A version is
-      never reused, which keeps `IfNotPresent` honest: the
-      `runtime-image-version` skill bumps every copy and
-      `scripts/check-image-version.sh` fails when they disagree or the image
-      changed without a bump ([ADR-0008](adr/0008-agent-runtime-image-delivery.md)
+      `lightwell-agent-runtime:<version>` and the remediation Pipeline, now an
+      ArgoCD Application, is handed the same tag, so a fresh cluster needs no
+      script and no `--set`. A version is never reused, which keeps
+      `IfNotPresent` honest: the `runtime-image-version` skill bumps it and
+      `scripts/check-image-version.sh` fails when a chart carries a copy or the
+      image changed without a bump ([ADR-0008](adr/0008-agent-runtime-image-delivery.md)
       amendment) (David)
 - [x] **Put the BuildConfig's branch in the chart.** The runtime ref is
       `agents.runtimeImage.appRepoRef: "main"` in
       `deploy/gitops/bootstrap-infra/values.yaml` since PR #4, so ArgoCD no
       longer resets it to the bootstrap branch (David, Roberto)
-- [ ] **Move the chart under ArgoCD** once it stops changing. Deliberately
-      applied with Helm directly for now — reconciling it while it is still
-      being iterated means a commit per change (David)
+- [x] **Move the chart under ArgoCD** (2026-10-27): the
+      `agents-remediation-pipeline` Application, so the runtime's version lives
+      in one place (`agents.runtimeImage.version`). It was applied with Helm
+      directly until then — reconciling it while it was still
+      being iterated would have meant a commit per change (David)
 - [ ] **Warm the cache before the demo.** Measured in cluster on
       2026-10-17: 48m08s cold against 11m46s warm, and 37 of those 48
       minutes were `dependency:tree`. Not bandwidth or storage — every
@@ -434,7 +439,7 @@ Tasks:
 ### Phase 4: Demo Deliverables
 
 Tasks:
-- [ ] 5-minute demo overview video, following
+- [x] 5-minute demo overview video, following
       [demo-narrative.md](demo-narrative.md) — five acts, 300 seconds. Act 4
       is a recorded run, not live: a full run takes 7–11 minutes
 - [x] **An interactive web page instead of slides.** Decided on 2026-10-20:
@@ -446,26 +451,93 @@ Tasks:
       Done; moved on 2026-10-26 to the private repository
       `lightwell-remediation/lightwell-demo-page`, because it shows Lightwell
       data from real runs and this repository is going public. No Pages
-      site: the video is recorded from `make dev`
+      site: the video is recorded from `make dev`. Moved back into
+      [`demo-page/`](../demo-page/README.md) on 2026-12-01, with the CVEs
+      public, as `sites/v1` beside a new `sites/v2` (the dual-agent
+      pipeline); GitHub Pages prepared, not yet published
 - [ ] Architecture and sequence diagrams for Milestone 2 — the two full-bleed
       pages of Acts 2 and 3 (Roberto, Carlos). Architecture done
       ([`architecture-m2.png`](../assets/architecture-m2.png)); sequence pending
 - [x] Detailed README for replicability — [README](../README.md) for the
       judges, step-by-step guide in [replicate.md](replicate.md)
 - [x] Architecture diagram(s) in `assets/`
-- [ ] Make repo public, run secrets scan (`no-secrets` skill)
-- [ ] Submit via official form
+- [x] Make repo public, run secrets scan (`no-secrets` skill)
+- [x] Submit via official form
 
 ### Phase 4.5: Nice-to-have (if time permits before submission)
 
 Specs (only if implemented):
-- [ ] `specs/observability/agent-tracing.spec.md`
+- [x] [`specs/observability/agent-tracing.spec.md`](../specs/observability/agent-tracing.spec.md)
+- [x] [ADR-0010](adr/0010-agent-tracing.md): agent tracing — capture in the session,
+      export after the run, MLflow optional, OpenTelemetry later
 
 Tasks:
 - [ ] Basic observability (structured agent logs)
-- [ ] MLflow tracing (very low priority). The server is already installed by
-      Phase 0.5 and the agent namespace is already an MLflow workspace, so what
-      is left is pointing the runtime's OTLP export at it
+- [x] MLflow tracing ([ADR-0010](adr/0010-agent-tracing.md)), on
+      `feat/david/agent-tracing`: per-session capture in `out/traces`, a
+      `trace` finally task, optional MLflow exporter, runtime image 1.2.1
+      ([agent-runtime.md](agent-runtime.md) — Observability). Validated
+      2026-10-30 with real run `remediate-mtfzc`: one experiment, a session
+      per role
+- [ ] OpenTelemetry exporter for the same traces (Red Hat build of
+      OpenTelemetry → Tempo / MLflow OTLP), ADR-0010 — The OpenTelemetry path
+- [x] MLflow trace timelines are wrong: every session shows a latency of about
+      10s and the span bars sit at synthetic offsets (`tool_Read` 8.00ms), while
+      the real sessions take minutes. Seen 2026-11-13 on a trace of run
+      `remediate-hrhvs` (MLflow 3.14.0 on RHOAI 3.5, experiment 3). Not
+      investigated. **Fixed 2026-11-30 (runtime 2.0.0) and confirmed on the
+      real run `service-demo-ghsa-hfrx-6qgj-f-zhzbx`: the `deliver` trace shows
+      a latency of 1.40 min and a root span of the same length.** The transcript does carry real timestamps
+      and `process_transcript` uses them, but it ends the root span at the
+      timestamp of the *last* line, and Claude Code ends a transcript on
+      bookkeeping lines with none (`last-prompt`, `permission-mode`), so the
+      reader falls back to start + 10 s. `trace-export.py` now drops those
+      lines first; `trace-capture.test.sh` reproduces it (10 s before, 5 min
+      after). Left as is: tool bars are the gap to the next entry, not measured
+      tool time, so short bars remain (`tool_Read` 18–48 ms in that trace);
+      the tool-result timestamps would fix that if the video needs it
+      ([ADR-0010 — Validation](adr/0010-agent-tracing.md)). Matters for the
+      demo video, where the timeline is on screen
+- [x] Concurrent runs on different applications
+      ([ADR-0011](adr/0011-target-repository-run-parameter.md),
+      [spec](../specs/agents/orchestration-strategy.spec.md) — Concurrent Runs
+      on Different Applications): `repository` run parameter,
+      `run-remediation.sh --repo`, a token per application
+      (`github-secret` run parameter, `lightwell-github-<owner>-<repo>`),
+      Maven Resolver `file-lock` on the shared cache. Validated 2026-11-20
+      with two concurrent real runs on two applications, each with its own
+      token ([ADR-0011 — Validation](adr/0011-target-repository-run-parameter.md#validation));
+      more than two not yet measured
+- [x] Align the `exploit` agent role with the `demonstrate` Tekton task. The
+      MLflow session was named after the role (`<run>-exploit`) while the
+      Pipelines console shows the task (`demonstrate`), so the two views of the
+      same phase disagreed on screen. **Done in code 2026-11-30 (runtime
+      2.0.0, a MAJOR bump because the `--role` value is part of the invocation
+      contract). Confirmed 2026-11-30 on a real run
+      (`service-demo-ghsa-hfrx-6qgj-f-zhzbx`, PR #3 on
+      `document-intake-service-demo`): nine tasks green, and the MLflow session
+      is `<run>-demonstrate`.** Only the role identifier moved: `KNOWN_ROLES` and
+      the role lists in `run-agent.sh`, `prompts/demonstrate.md`,
+      `claude/settings.demonstrate.json`, the `role` param in the Pipeline and
+      the `remediation-phase` Task gate, `scripts/remediate.sh`, ADR-0010 and
+      [agent-runtime.md](agent-runtime.md). `exploit.json`, `check-exploit.js`
+      and "exploit test" name the artifact and stay. Tried and reverted on
+      2026-11-12 before the image version was versioned
+- [ ] Review Mend Renovate as a complement to the agent for `pom.xml` updates
+      (Roman is trying it, 2026-11-24, on the CXF sample application; it works
+      like GitHub Dependabot). Read the two Red Hat Developer articles it is
+      based on:
+      [Automate Lightwell updates with Mend Renovate](https://developers.redhat.com/articles/2026/11/20/automate-lightwell-updates-mend-renovate)
+      (presets and CI/CD pipelines that apply patches automatically) and
+      [Manage Java transitive dependencies with Lightwell rebuilds](https://developers.redhat.com/articles/2026/11/03/manage-java-transitive-dependencies-lightwell-rebuilds)
+      (three dependency strategies, including scripted pinning with generated
+      BOMs for auditability). Decide where it fits next to the remediation
+      pipeline (replaces the version bump, runs before the agent, or only
+      covers what needs no judgement) and whether the transitive-dependency
+      strategies change how the agent patches `cxf-rt-rs-security-oauth2`.
+      Open problem on Roman's side: Renovate does not resolve the CXF entries
+      correctly, probably a configuration issue; he is asking. Not verified
+      by us
 
 ### Out of scope for Milestone 1
 
@@ -582,7 +654,8 @@ Tasks:
       unmatchable repo credential from an SSH clone and does not validate
       `APP_REPO`; the `lightwell-lightwell` Secret (`LW_USERNAME` / `LW_PASSWORD`)
       is not created by `make secrets`; the GitOps console plugin is not enabled
-      by the chart (the Pipelines one is since 2026-10-27, a PostSync Job in
+      by the chart (done 2026-11-30: a PostSync Job in
+      `platform/openshift-gitops-console`, as the Pipelines one is in
       `platform/openshift-pipelines`); smaller doc and value drift
       (Application count in the skill, "four Secrets", dead `serviceAccount`
       value, preflight CPU off-by-one) (Roberto)
@@ -606,12 +679,32 @@ Tasks:
       the `TPA_*` values and register the baseline again
       ([workarounds](workarounds.md)). A Milestone 1 limitation stated in
       [replicate.md](replicate.md#limitations-of-milestone-1)
+      *Prepared 2026-11-26, not yet validated on a cluster:* chart
+      [`platform/tpa`](../deploy/gitops/deployments/platform/tpa/), `platform.tpa`
+      flag, credentials in `make secrets`, preflight and validate checks,
+      [ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md). Tick this
+      item and delete the workaround after a real run.
+      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
+      item stays open because TPA 3.1.2 does not read the new Lightwell records,
+      so the demo CVE is "not reported" in both inventories
+      ([workarounds](workarounds.md)). Validate again with another TPA version.*
+      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
+      item stays open because TPA 3.1.2 does not read the new Lightwell records,
+      so the demo CVE is "not reported" in both inventories
+      ([workarounds](workarounds.md)). Validate again with another TPA version.*
 
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 
 Specs:
-- [ ] `specs/agents/dual-agent.spec.md`
-- [ ] `specs/agents/judge.spec.md` — the seams it needs already exist: the
+- [x] [`specs/agents/dual-agent.spec.md`](../specs/agents/dual-agent.spec.md) —
+      two independent candidates under one claim, candidates stop before
+      delivery and hand off, at most one pull request. Specified 2026-11-30;
+      also covers what `orchestrator.spec.md` was meant to (the run above the
+      two sequences), so that file is not written
+- [x] [`specs/agents/judge.spec.md`](../specs/agents/judge.spec.md) — verdicts
+      `selected` / `combine` / `rejected`, a deterministic check on the
+      verdict, a verified fallback for a failed combination. Specified
+      2026-11-30. The seams it needs already exist: the
       model is an invocation parameter (`--model`), candidates do not share a
       workspace, and producing one is separated from delivering it, so the
       judge replaces what decides rather than how a remediation is made. What
@@ -619,7 +712,6 @@ Specs:
       its evidence goes, so a remediation proven by a failing-then-passing
       test is distinguishable from one resting on non-regression. Written here
       in full: it was never in the Milestone 1 scope.
-- [ ] `specs/agents/orchestrator.spec.md`
 - [ ] `specs/evaluation/patch-quality.spec.md`
 
 Evolution from a single agent to two independent agents plus a judge:
@@ -631,10 +723,52 @@ Evolution from a single agent to two independent agents plus a judge:
 Tasks:
 - [ ] Implement Agent B with a different harness/model than Agent A
 - [ ] Configure MaaS providers for both agents (different models)
-- [ ] Implement LLM-as-a-Judge receiving both PRs and issuing a verdict
-- [ ] Implement merge/combination logic when the judge requests it
-- [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR
+- [ ] Implement LLM-as-a-Judge receiving both PRs and issuing a verdict.
+      *Implemented 2026-11-30, not yet validated on a cluster:* runtime role
+      `judge` (read-only, `lib/check-judgement.js` gate, rationale appended
+      to the pull request), runtime 2.1.0. Validated on pmxh6 the same day
+      (ADR-0015 — Validation),
+      [ADR-0015](adr/0015-llm-as-a-judge-runtime-role.md). It reads the
+      candidates' documents and diffs, not pull requests: candidates no
+      longer open one
+- [ ] Implement merge/combination logic when the judge requests it.
+      *Implemented 2026-11-30:* a third child run, `remediate-combination`
+      (`<run>-c`), patches the base candidate with what the judge asked for
+      and verifies it; settle delivers it if it verified and the judge's
+      fallback otherwise ([ADR-0015 — Amendment](adr/0015-llm-as-a-judge-runtime-role.md#amendment-2026-11-30-the-combination-is-a-third-child-run)).
+      Replayed both ways on pmxh6 (14/14 with the rest); a real combine
+      needs the judge to choose it
+- [ ] Implement Orchestrator: trigger → (Agent A ‖ Agent B) → Judge → final PR.
+      *Implemented 2026-11-30, not yet validated on a cluster:* Pipelines
+      `remediate-judged` and `remediate-candidate` next to an unchanged
+      `remediate`, one checkout and baseline, candidates as child
+      PipelineRuns, `run-remediation.sh --judged`, seven `judged-*` replay
+      scenarios ([dual-agent-run.md](dual-agent-run.md),
+      [ADR-0014](adr/0014-dual-candidate-orchestration.md)). Same harness
+      and model for both candidates for now. *Validated 2026-11-30 on
+      pmxh6 (OpenShift Pipelines 1.24.4):* all 13 replay scenarios
+      (`test-pipeline.sh`), and SIGTERM reaches the candidate task's script,
+      so cancelling the parent cancels its candidates
+      (`scripts/test-candidate-cancel.sh`). One real run: judge selected
+      the verified candidate over one that regressed, one pull request
+      (ADR-0014 — Validation). Tick after the branch is merged and
+      deployed through ArgoCD rather than by hand
 - [ ] Validate that divergent agents produce better results than a single one
+- [ ] **Checklist de fiabilidad en prompts de agentes** (posible mejora a evaluar):
+      Añadir un checklist que el agente de `patch` lea antes de aplicar un parche,
+      con red flags de seguridad (ej: eliminar validación de input → ⛔ parar;
+      cambios en autenticación → verificar que no degrada seguridad). No incluye
+      validación de CVEs nuevos, ya que eso se hace a posteriori cuando se
+      regenera el SBOM. Inspirado en el checklist de fiabilidad de 39 items del
+      equipo de Claude Code (https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/)
+- [ ] **Tracking de misses** (posible mejora a evaluar): Trackear PRs de
+      remediación rechazados por revisores humanos, extraer patrones de fallo y
+      actualizar prompts de agentes. Registrar en MLflow (ADR-0010) con tag
+      `outcome: rejected` + motivo. Implementar proceso de "turn misses into
+      rules": si ≥2 PRs fallan por el mismo patrón y es detectable desde el diff,
+      añadirlo al checklist de fiabilidad o al prompt del agente. Inspirado en
+      la estrategia del equipo de Claude Code para mejorar verificación
+      iterativamente
 
 ### Phase 7: Developer Hub + Full Pipeline
 
@@ -644,6 +778,13 @@ Specs:
 
 Tasks:
 - [ ] Integrate with Red Hat Developer Hub (catalog entry, workflow visibility)
+- [ ] Review Red Hat Developer Hub 2.1 before writing
+      `developer-hub.spec.md`: the release announcement covers agent-ready
+      features, extended support and new plugin architectures
+      ([blog](https://www.redhat.com/en/blog/red-hat-developer-hub-21-agent-ready-extended-support-new-plugin-architectures)).
+      Not read yet. Decide what it changes for the catalog entry, the workflow
+      visibility and how our integration is packaged as a plugin, and which
+      Developer Hub version to pin (`docs/versions.md`)
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
@@ -684,7 +825,6 @@ Tasks:
 | `sandbox.spec.md` | platform | M2 | 5 |
 | `dual-agent.spec.md` | agents | M2 | 6 |
 | `judge.spec.md` | agents | M2 | 6 |
-| `orchestrator.spec.md` | agents | M2 | 6 |
 | `patch-quality.spec.md` | evaluation | M2 | 6 |
 | `developer-hub.spec.md` | devsecops | M2 | 7 |
 
@@ -734,6 +874,36 @@ Tasks:
   it. The Pipeline now exists (Phase 2), so the two shapes can be compared on
   something real whenever the question is picked up.
 - MaaS model availability and rate limits
+- Should Milestone 2 build on [fullsend](https://github.com/fullsend-ai/fullsend)
+  (Apache 2.0, from Konflux), or only borrow its patterns? Assessed on
+  2026-11-19 against v0.56.1, with no change made. It is a meta-harness for
+  agents that triage, code, review, fix and merge across a Git forge. Agents run
+  on GitHub Actions or GitLab CI runners, each in its own OpenShell sandbox.
+  Claude Code is the default runtime. Each agent's output is validated against a
+  JSON schema, and credentials come from one GitHub App per role behind an OIDC
+  token mint. Inference goes through Vertex or an OpenAI/Anthropic-compatible
+  gateway. Today it does not fit: it would replace Tekton
+  ([ADR-0009](adr/0009-tekton-pipeline-orchestration.md)) and run outside
+  OpenShift. Its [roadmap](https://github.com/fullsend-ai/fullsend/blob/main/docs/roadmap.md)
+  (September 2026) points our way, though. *Partners* plans a Lightwell
+  custom-agent PoC and a Tekton compatibility conversation. *Next* has Red Hat AI
+  inference routing. *Later* has Kubernetes and OpenShift execution. Options, in
+  order of cost:
+  - **Borrow patterns only.** Per-agent sandbox (Phase 5), schema-enforced output,
+    per-role credentials instead of a repo-scoped PAT.
+  - **Hybrid.** Tekton still opens the pull request, and fullsend's Review and Fix
+    agents run on it in the app repository. That would also cover CI on the
+    generated branch (Phase 7) and could feed the judge (Phase 6). Not verified:
+    whether MaaS fits its `gateway/<model>` route for the Claude runtime. It also
+    needs a token mint (GCP or Cloudflare), or the public `mint.fullsend.sh`
+    once that ships.
+  - **Rebuild the remediation as a fullsend custom agent.** This drops
+    Tekton/OpenShift and ties us to a fast-moving project.
+
+  Revisit at the start of Milestone 2, or when fullsend ships OpenShift execution,
+  Red Hat AI inference routing or the Lightwell PoC. Talking to the fullsend team
+  could make this project their Lightwell reference instead of duplicating it.
+  Any adoption needs an ADR.
 - ~~Does Claude Code drive a non-Claude MaaS model over `/v1/messages`?~~ → yes,
   proven on 2026-10-09 with `qwen38-27b`: catalog, `/v1/messages` and tool calling
   all work. But the ~60s MaaS request cap limits that model to ~1,300 output

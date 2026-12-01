@@ -1,0 +1,96 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-judged-outcome
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    The dual-agent run's single honest exit status
+    (orchestration-strategy.spec.md — The Run's Outcome Is a Single Honest
+    Status). Succeeds where a judged candidate was delivered, or where every
+    candidate's analysis found nothing to remediate; fails, naming why, in
+    every other case — red baseline, no candidate verified, a judgement that
+    did not stand, rejected, or a failed delivery. A combine verdict succeeds
+    whether the combination or the judge's fallback was delivered; the
+    settlement says which.
+
+    Runs in finally, so it reads task statuses, which always resolve, and the
+    workspace's documents — never a result of a task that may have been
+    skipped, which would skip this task too.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: baseline-status
+      type: string
+    - name: collect-status
+      type: string
+    - name: judge-status
+      type: string
+    - name: delivery-status
+      type: string
+  workspaces:
+    - name: source
+  steps:
+    - name: report
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        next="$(cat "$OUT/collect.txt" 2>/dev/null || true)"
+        verdict="$(state_of "$OUT/judgement.json")"
+        field() {
+          node -e '
+            try {
+              const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+              process.stdout.write(String(j[process.argv[2]] || ""));
+            } catch {}
+          ' "$OUT/judgement.json" "$1"
+        }
+
+        echo "baseline: $(params.baseline-status)"
+        echo "candidates: ${next:-not collected} ($(params.collect-status))"
+        echo "judgement: ${verdict:-none} ($(params.judge-status))"
+        echo "delivery: $(params.delivery-status)"
+
+        if [ "$(params.delivery-status)" = "Succeeded" ]; then
+          if [ "$verdict" = combine ]; then
+            delivered="$(node -e 'try { process.stdout.write(String(require(process.argv[1]).delivered || "")) } catch {}' "$OUT/settlement.json")"
+            if [ "$delivered" = c ]; then
+              echo "remediated, judged and delivered — the combination of base $(field base) with what was taken from the other candidate"
+            else
+              echo "remediated, judged and delivered — the combination did not verify, so the fallback, candidate ${delivered:-?}"
+            fi
+          else
+            echo "remediated, judged and delivered — candidate $(field selected)"
+          fi
+          exit 0
+        fi
+        if [ "$next" = "nothing-needed" ]; then
+          echo "nothing needed doing — every candidate's analysis found no action required"
+          exit 0
+        fi
+
+        if [ "$(params.baseline-status)" != "Succeeded" ]; then
+          echo "the baseline did not pass on the unmodified checkout; no candidate was started" >&2
+        elif [ "$(params.collect-status)" != "Succeeded" ]; then
+          echo "the candidates did not finish or could not be collected" >&2
+        elif [ "$next" = "no-candidate" ]; then
+          echo "no candidate reached verified; there was nothing to judge" >&2
+        elif [ "$(params.judge-status)" != "Succeeded" ]; then
+          echo "the judgement did not stand — see the judge task's gate output" >&2
+        elif [ "$verdict" = "rejected" ]; then
+          echo "the judge rejected both candidates: $(field rationale)" >&2
+        elif [ "$verdict" = "combine" ]; then
+          echo "the judge asked for a combination (base $(field base), fallback $(field fallback)), and neither it" >&2
+          echo "nor the fallback was delivered — see the combine, settle, adopt, sbom and deliver tasks" >&2
+        else
+          echo "the selected candidate was not delivered — see the adopt, sbom and deliver tasks" >&2
+        fi
+        echo "something needed doing and did not get done" >&2
+        exit 1

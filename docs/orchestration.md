@@ -6,6 +6,10 @@ Pipeline, running it, and testing it without spending anything.
 - Behaviour contract: [`orchestration-strategy.spec.md`](../specs/agents/orchestration-strategy.spec.md)
 - Decision and trade-offs: [ADR-0009](adr/0009-tekton-pipeline-orchestration.md)
 - The runtime each phase invokes: [`agent-runtime.md`](agent-runtime.md)
+- The dual-agent run, `remediate-judged`: [below](#the-dual-agent-run),
+  [`dual-agent.spec.md`](../specs/agents/dual-agent.spec.md),
+  [ADR-0014](adr/0014-dual-candidate-orchestration.md),
+  [ADR-0015](adr/0015-llm-as-a-judge-runtime-role.md)
 
 ## The sequence
 
@@ -24,6 +28,9 @@ phase's terminal state. Patching and verification are one Task with
 cap ([agent-runtime.md — Known limitations](agent-runtime.md#known-limitations))
 on a checkout the session left untouched. Every other failure leaves a
 sentinel in `out/`, and the second attempt exits without starting a session.
+The same refusal during `patch` is re-run once inside the step instead, when
+the session left the tree as it found it: the Task's own retry stays reserved
+for a regression that verification reports.
 
 `sbom` rebuilds the application's bill of materials from the remediated
 tree. After verification so it describes a tree that passed, and before
@@ -33,27 +40,52 @@ straight back. It is a plain command, so it is a Task rather than a session
 ([ADR-0005](adr/0005-determinism-boundary.md)), and it is skipped for an
 application that publishes no inventory.
 
+`trace` runs in `finally`, beside `outcome`, so a failed run is traced too.
+It sends each session's transcript to the configured tracing backend and
+never fails the run ([ADR-0010](adr/0010-agent-tracing.md)).
+
 Only `claim` and `outcome` run on the `cli` image. Everything else uses the
 agent image, including `baseline` and `sbom`, which run no session at all:
 the baseline and the post-change suite are compared against each other, and
 Syft scans the jar that verification built, so all three have to come from
 one toolchain.
 
-## Deploying
+## The dual-agent run
 
-The chart is applied with Helm directly. It is **not** under ArgoCD yet —
-putting it there while it still changes means a commit per iteration.
+`remediate-judged` is a second way to run a remediation, next to `remediate`,
+which it does not change: one checkout and baseline, two candidates in
+parallel as PipelineRuns of their own (`<run>-a`, `<run>-b`), a judge, a
+third child for a combination when the judge asks for one (`<run>-c`), and at
+most one pull request.
 
 ```bash
-helm upgrade --install remediation-pipeline \
-  deploy/gitops/deployments/agents/remediation-pipeline \
-  --namespace lightwell-agents --wait
+scripts/run-remediation.sh <record> --judged
 ```
+
+Task by task, how it ends, the handoff, reading and testing it:
+[dual-agent-run.md](dual-agent-run.md).
+
+## Deploying
+
+ArgoCD reconciles the chart, as the `agents-remediation-pipeline` Application
+of the app-of-apps (`make deploy-all`), since 2026-10-27. Until then it was a
+Helm release applied by hand, which is why the runtime's version had to be
+written in three places; now `bootstrap-infra` passes it from
+`agents.runtimeImage.version`, and the chart refuses to render without it.
 
 It creates five Tasks, the Pipeline, the dependency cache claim, and a
 service account with `get`/`list` on `pipelineruns` for the claim task alone.
-The cache claim carries `helm.sh/resource-policy: keep`, so a `helm uninstall`
-does not throw away a warm cache.
+The cache claim carries `argocd.argoproj.io/sync-options: Prune=false,Delete=false`,
+so neither a prune nor deleting the Application throws away a warm cache.
+Chart values other than the image go under
+`agents.remediationPipeline.values` in `bootstrap-infra`. To try a runtime
+change, run once on a `wip-` image rather than editing the chart:
+`scripts/run-remediation.sh <record> --image <ref>`.
+
+A cluster that installed the chart with Helm before: once ArgoCD has adopted
+the objects, drop the Helm release record without touching them,
+`oc delete secret -n lightwell-agents -l owner=helm,name=remediation-pipeline`,
+so a later `helm uninstall` cannot remove what ArgoCD now owns.
 
 ## Testing it for nothing
 
@@ -61,9 +93,10 @@ Every phase is a document in and a document out, so the whole sequence
 replays from recorded documents with no session started.
 
 ```bash
-scripts/test-pipeline.sh            # six scenarios on the cluster
+scripts/test-pipeline.sh            # every scenario on the cluster: six for remediate, eight judged-*
 scripts/test-pipeline.sh delivered  # one of them
 scripts/test-claim.sh               # one run per application, across pods
+scripts/test-candidate-cancel.sh    # cancelling a TaskRun reaches its script (judged runs stop their candidates)
 ```
 
 `test-pipeline.sh` asserts the run's status, **which tasks were skipped**, and
@@ -96,17 +129,18 @@ scripts/build-runtime-image.sh --from-dir   # try the working tree, unpushed
 ```
 
 The runtime is versioned (`agents.runtimeImage.version`), the cluster's build
-publishes it as `lightwell-agent-runtime:<version>`, and the chart names the
-same tag, so nothing needs a `--set`. A change to `agent-runtime/` bumps the
-version — the `runtime-image-version` skill does it and
-`scripts/check-image-version.sh` holds every copy to it. `--from-dir` builds
-the working tree as a `wip-` tag through a throwaway BuildConfig, so the
-version tag is never overwritten, and prints the `--set` line to try it.
+publishes it as `lightwell-agent-runtime:<version>`, and ArgoCD hands the
+Pipeline the same tag, so nothing needs a `--set`. A change to `agent-runtime/`
+bumps the version — the `runtime-image-version` skill does it and
+`scripts/check-image-version.sh` holds it to that. `--from-dir` builds the
+working tree as a `wip-` tag through a throwaway BuildConfig, so the version
+tag is never overwritten, and prints the `run-remediation.sh --image` line to
+try it on one run.
 
 ## A real run
 
 ```bash
-scripts/run-remediation.sh x_RHLW-CVE-2026-68079-4.2.2                 # path A
+scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079  # path A
 scripts/run-remediation.sh deploy/pipelineruns/osv/GHSA-hfrx-6qgj-fp6c.json  # path B
 ```
 
@@ -141,14 +175,11 @@ when something needs to be edited by hand.
 
 ## Things that cost time to find
 
-**`helm upgrade` keeps the last `--set`.** Overrides are stored on the
-release, so an upgrade that passes none still serves the previous one and
-reports `STATUS: deployed` while disagreeing with git. It bit us testing a
-`wip-` image: the chart said `main-2cc0d31`, the cluster ran the old tag,
-and nothing said so. `helm get values remediation-pipeline -n
-lightwell-agents` shows what is remembered, and `--reset-values` puts the
-chart back in charge. Worth doing on any upgrade meant to restore the
-committed state.
+**`helm upgrade` kept the last `--set`** while the chart was a Helm release:
+an upgrade that passed none still served the previous override and reported
+`STATUS: deployed` while disagreeing with git. It bit us testing a `wip-`
+image. One reason the chart moved under ArgoCD, which compares with git on
+every sync.
 
 **A reused tag is not immutable.** With `IfNotPresent` a node keeps serving
 the layer it cached first, so rebuilding under the same tag changes nothing —

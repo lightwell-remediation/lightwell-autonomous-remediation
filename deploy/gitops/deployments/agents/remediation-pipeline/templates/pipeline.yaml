@@ -36,9 +36,19 @@ spec:
     - name: application
       type: string
       description: >-
-        The repository being remediated, as owner/repo. Also the key the
-        one-run-per-application claim is taken on, so it must match the label
-        on the PipelineRun.
+        The key the one-run-per-application claim is taken on: the repository
+        as a label value (lowercase, '/' as '-'), so it must match the
+        lightwell.dev/application label on the PipelineRun. Derived from the
+        same input as repository, so the two cannot name different
+        applications.
+    - name: repository
+      type: string
+      description: >-
+        The repository every phase clones, patches and delivers to, as
+        owner/repo. A property of the request rather than of the deployment,
+        so runs against different applications can proceed at the same time
+        (ADR-0011). Empty means APP_REPO from the lightwell-github Secret.
+      default: ""
     - name: app-branch
       type: string
       description: >-
@@ -55,7 +65,7 @@ spec:
       default: ""
     - name: image
       type: string
-      default: {{ .Values.image.agent | quote }}
+      default: {{ include "remediation.agentImage" . | quote }}
     - name: cache-claim
       type: string
       description: >-
@@ -63,6 +73,13 @@ spec:
         the affinity assistant allows one PVC-backed workspace per TaskRun,
         and the run's own workspace is that one. See the chart helpers.
       default: {{ .Values.cache.claimName | quote }}
+    - name: github-secret
+      type: string
+      description: >-
+        The Secret every phase takes its GITHUB_TOKEN from. The application's
+        own, lightwell-github-<app>, scoped to its repository; or the
+        deployment's default, which then has to reach it (ADR-0011).
+      default: {{ .Values.secrets.github | quote }}
     - name: replay
       type: string
       description: >-
@@ -118,6 +135,8 @@ spec:
           value: $(params.vulnerability)
         - name: model
           value: $(params.model)
+        - name: repository
+          value: $(params.repository)
         - name: clone
           value: "true"
         - name: app-branch
@@ -126,6 +145,8 @@ spec:
           value: $(params.replay)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
         - name: fixture
           value: analysis.json
       workspaces: &phaseWorkspaces
@@ -156,6 +177,8 @@ spec:
           value: $(params.replay)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
       # Not the shared list: the baseline runs the application's own suite
       # and never reads the vulnerability record, so it is the one phase that
       # does not take the osv workspace.
@@ -187,7 +210,7 @@ spec:
         kind: Task
       params:
         - name: role
-          value: exploit
+          value: demonstrate
         - name: document
           value: exploit.json
         - name: image
@@ -196,10 +219,14 @@ spec:
           value: $(params.osv)
         - name: model
           value: $(params.model)
+        - name: repository
+          value: $(params.repository)
         - name: replay
           value: $(params.replay)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
         - name: fixture
           value: exploit.json
       workspaces: *phaseWorkspaces
@@ -227,10 +254,14 @@ spec:
           value: $(params.osv)
         - name: model
           value: $(params.model)
+        - name: repository
+          value: $(params.repository)
         - name: replay
           value: $(params.replay)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
         - name: fixture-patch
           value: patch.json
         - name: fixture-verify
@@ -267,6 +298,8 @@ spec:
           value: $(params.app-branch)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
       workspaces:
         - name: source
           workspace: source
@@ -295,10 +328,14 @@ spec:
           value: $(params.osv)
         - name: model
           value: $(params.model)
+        - name: repository
+          value: $(params.repository)
         - name: replay
           value: $(params.replay)
         - name: cache-claim
           value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
         - name: fixture
           value: delivery.json
       workspaces: *phaseWorkspaces
@@ -313,3 +350,24 @@ spec:
           value: $(tasks.analyze.results.terminal-state)
         - name: delivery-status
           value: $(tasks.deliver.status)
+
+    # ── Trace ────────────────────────────────────────────────────────────
+    # In finally because the run most worth reading is the one that stopped
+    # early. Always present, so the Pipeline is the same whichever backend is
+    # selected; with none it reports that and sends nothing (ADR-0010).
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source

@@ -150,7 +150,7 @@ replay_phase() {
 
   case "$role" in
     analyze) document=analysis.json;     gate=check-analysis.js ;;
-    exploit) document=exploit.json;      gate=check-exploit.js ;;
+    demonstrate) document=exploit.json;      gate=check-exploit.js ;;
     patch)   document=patch.json;        gate=check-patch.js ;;
     verify)  document=verification.json; gate=check-verification.js ;;
     deliver) document=delivery.json;     gate=check-delivery.js ;;
@@ -299,7 +299,7 @@ cp "$OUT/baseline-tests.txt" "$OUT/baseline-tests.original.txt"
 # Before patching, because a test written afterwards cannot show the defect
 # was ever there.
 stage "demonstrate"
-run_phase "" --role exploit --osv "$osv_arg" --no-clone
+run_phase "" --role demonstrate --osv "$osv_arg" --no-clone
 exploit_status=$?
 exploit_state="$(state_of "$OUT/exploit.json")"
 

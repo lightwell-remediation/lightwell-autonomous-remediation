@@ -1,0 +1,21 @@
+{
+  "terminal_state": "combine",
+  "base": "a",
+  "fallback": "a",
+  "take": "Candidate b's narrower manifest change: drop the unrelated property bump a made.",
+  "assessments": {
+    "a": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "A test that fails against the vulnerable code and passes after the change.",
+      "change": "Bumps an unrelated property alongside the remediation.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    },
+    "b": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "Non-regression only: the demonstration was not available, so the defect itself was never exercised.",
+      "change": "One version property in pom.xml and one added test; no source change.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    }
+  },
+  "rationale": "a has the stronger evidence, b the smaller change; the combination keeps a's test and b's diff, with a as the fallback."
+}

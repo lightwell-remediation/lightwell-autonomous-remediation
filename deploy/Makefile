@@ -1,4 +1,5 @@
-# Cluster bootstrap for Lightwell Autonomous Remediation.
+		f=""; [ -f "$$c/ci/lint-values.yaml" ] && f="-f $$c/ci/lint-values.yaml"; \
+		helm template test "$$c" $$f >/dev/null || exit 1; \# Cluster bootstrap for Lightwell Autonomous Remediation.
 #
 # Contract:   ../specs/platform/cluster-bootstrap.spec.md
 # Decisions:  ../docs/adr/0006-cluster-bootstrap-topology.md
@@ -41,6 +42,8 @@ help:
 	@echo "  make secrets        Apply credentials from ../secrets/secrets.env"
 	@echo "  make deploy         Apply the app-of-apps (PRESET=$(PRESET))"
 	@echo "  make smoke          Run the smoke pipeline only"
+	@echo "  make tpa-load       Load the Lightwell records into TPA (workaround TC-7303)"
+	@echo "  make tpa-onboard    Register the application baseline in TPA"
 	@echo "  make status         ArgoCD applications and agent namespace"
 	@echo "  make argocd         ArgoCD URL and admin password"
 	@echo "  make clean-runs     Delete old PipelineRuns and their PVCs"
@@ -83,6 +86,15 @@ deploy-all: preflight gitops secrets deploy
 	@echo "Next: make validate, once the DataScienceCluster is Ready and the"
 	@echo "runtime image has built (both start on their own, ~10 minutes)"
 
+# Workaround TC-7303 (docs/workarounds.md): TPA's importer rejects the Lightwell
+# Maven ecosystem, so the records go in through the API. Needs the TPA
+# Application healthy, and make secrets before it. Re-runnable.
+tpa-load:
+	@../scripts/tpa-load-lightwell.sh --namespace $(AGENT_NS)
+
+tpa-onboard:
+	@../scripts/tpa-onboard.sh
+
 build-image:
 	@scripts/build-image.sh --namespace $(AGENT_NS) $(if $(FORCE),--force,)
 
@@ -108,7 +120,12 @@ argocd:
 
 lint:
 	@helm lint $(CHART)
-	@for c in gitops/deployments/*/*/; do helm lint "$$c" || exit 1; done
+	@# A chart whose required values come from bootstrap-infra carries
+	@# ci/lint-values.yaml so it can be linted on its own.
+	@for c in gitops/deployments/*/*/; do \
+		f=""; [ -f "$$c/ci/lint-values.yaml" ] && f="-f $$c/ci/lint-values.yaml"; \
+		helm lint "$$c" $$f || exit 1; \
+	done
 
 template:
 	@for p in values/cluster-plain.yaml values/cluster-rhoai-existing.yaml; do \
@@ -116,7 +133,8 @@ template:
 		helm template $(RELEASE) $(CHART) -f "$$p" >/dev/null || exit 1; \
 	done
 	@for c in gitops/deployments/*/*/; do \
-		helm template test "$$c" >/dev/null || exit 1; \
+		f=""; [ -f "$$c/ci/lint-values.yaml" ] && f="-f $$c/ci/lint-values.yaml"; \
+		helm template test "$$c" $$f >/dev/null || exit 1; \
 	done
 	@echo "all charts render"
 

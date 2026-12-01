@@ -1,0 +1,99 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-export-candidate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Hand a candidate off to its dual-agent run, whatever its outcome
+    (dual-agent.spec.md — Every Candidate Is Handed Off, Whatever Its Outcome).
+    Runs in the candidate's finally. Writes /handoff/<parent-run>/<candidate>/:
+
+    candidate.json  run, model and the terminal state of each phase reached
+    candidate.diff  the whole change against the shared commit, new files
+                    included, build output excluded — applied to the parent's
+                    checkout it reproduces this candidate's tree
+    out/            the phase documents, without traces or session logs
+    analysis-state, terminal-state
+                    the same states as plain text, for the parent's
+                    candidate task, which has no JSON reader
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+    - name: candidate
+      type: string
+    - name: run-name
+      type: string
+      description: This candidate's own PipelineRun.
+    - name: model
+      type: string
+      description: The model this candidate ran with. Empty means MAAS_MODEL.
+      default: ""
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: export
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        repo="$ws/repo"
+        dest="/handoff/$(params.parent-run)/$(params.candidate)"
+        rm -rf "$dest"
+        mkdir -p "$dest/out"
+
+        # Every file the candidate added or changed, as one diff against the
+        # commit it started from. Intent-to-add makes new files part of it;
+        # ignored paths (build output) stay out, and target/ is excluded by
+        # name for repositories that do not ignore it.
+        if [ -d "$repo/.git" ]; then
+          git -C "$repo" add --intent-to-add --all >/dev/null 2>&1 || true
+          git -C "$repo" diff --binary HEAD -- . ':(exclude,glob)**/target/**' \
+            >"$dest/candidate.diff" 2>/dev/null || : >"$dest/candidate.diff"
+        else
+          : >"$dest/candidate.diff"
+        fi
+
+        # The documents, not the session's own artefacts: traces are exported
+        # by this candidate's trace task, and the parent must not re-export
+        # them; retry sentinels and results belong to this run's phases.
+        tar -C "$OUT" --exclude='./traces' --exclude='*.log' \
+            --exclude='./session.jsonl' --exclude='./result.json' \
+            --exclude='./.no-retry-*' -cf - . | tar -C "$dest/out" -xf -
+
+        analysis="$(state_of "$OUT/analysis.json")"
+        demonstration="$(state_of "$OUT/exploit.json")"
+        terminal="$(state_of "$OUT/verification.json")"
+        printf '%s' "${analysis:-none}" >"$dest/analysis-state"
+        printf '%s' "${terminal:-none}" >"$dest/terminal-state"
+
+        model="$(params.model)"
+        node -e '
+          const [file, candidate, run, parent, model, a, d, t] = process.argv.slice(1);
+          require("fs").writeFileSync(file, JSON.stringify({
+            candidate, run, parent, model,
+            analysis_state: a || "none",
+            demonstration_state: d || "none",
+            terminal_state: t || "none",
+          }, null, 2) + "\n");
+        ' "$dest/candidate.json" "$(params.candidate)" "$(params.run-name)" \
+          "$(params.parent-run)" "${model:-${MAAS_MODEL:-}}" \
+          "$analysis" "$demonstration" "$terminal"
+
+        echo "export: candidate $(params.candidate) — analysis ${analysis:-none}, verification ${terminal:-none}, diff $(wc -l <"$dest/candidate.diff") line(s)"

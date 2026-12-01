@@ -3,15 +3,13 @@ namespace: lightwell-agents
 
 image:
   # The agent runtime, through the internal registry so no external pull is
-  # needed. The tag is the runtime's version (agents.runtimeImage.version in
-  # bootstrap-infra), which the cluster's own build publishes, so a fresh
-  # cluster has it without anyone running a script. Bumped with the
-  # runtime-image-version skill and never reused; scripts/check-image-version.sh
-  # fails when the two copies disagree.
-  #
-  # A `wip-` tag passed with --set means someone built a working tree with
-  # build-runtime-image.sh --from-dir to try something; never commit one here.
-  agent: image-registry.openshift-image-registry.svc:5000/lightwell-agents/lightwell-agent-runtime:1.0.0
+  # needed. Set by the agents-remediation-pipeline Application in
+  # bootstrap-infra from agents.runtimeImage.version — the one place the
+  # runtime's version lives — so the chart has no default of its own and
+  # refuses to render without it. To try a wip- image from
+  # build-runtime-image.sh --from-dir, pass it to one run instead:
+  # scripts/run-remediation.sh … --image <ref>.
+  agent: ""
   # `oc` for the two tasks that talk to the Kubernetes API. The in-cluster
   # imagestream avoids needing a registry.redhat.io pull secret.
   cli: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
@@ -28,6 +26,11 @@ serviceAccount:
   agent: lightwell-agent
   # Runs claim-application only. Holds exactly get/list on pipelineruns.
   claim: lightwell-run-claim
+  # Runs the dual-agent run's candidate and cleanup tasks only (ADR-0014):
+  # creates its candidates' PipelineRuns, watches them, and patches one to
+  # Cancelled when the parent is cancelled. Nothing else in the namespace may
+  # create a run.
+  orchestrator: lightwell-orchestrator
 
 secrets:
   # Key names in these Secrets match the environment variables the runtime
@@ -61,6 +64,30 @@ cache:
   # against different applications queuing on the volume.
   accessMode: ReadWriteMany
   size: 20Gi
+  # Cross-process locking for the shared local repository, so concurrent runs
+  # do not corrupt each other's downloads. Needs a volume with POSIX advisory
+  # locks (CephFS has them). Maven Resolver 1.9.x, as in Maven 3.9:
+  # https://maven.apache.org/resolver-archives/resolver-1.9.22/configuration.html
+  mavenOpts: >-
+    -Daether.syncContext.named.factory=file-lock
+    -Daether.syncContext.named.nameMapper=file-gav
+
+candidates:
+  # The dual-agent handoff (ADR-0014): the parent's checkout and baseline, and
+  # each candidate's documents and diff, for the lifetime of one dual-agent
+  # run. Small — documents and diffs, never a tree or build output — and
+  # emptied by every judged run's cleanup. Same RWX requirement and class as
+  # the cache: a parent and its candidates land on different nodes.
+  claimName: lightwell-candidates
+  storageClass: ocs-external-storagecluster-cephfs
+  accessMode: ReadWriteMany
+  size: 5Gi
+  # A candidate's own time limit, enforced by Tekton on the child run, the
+  # same as a single remediate run. The parent's wait outlasts it by the
+  # margin, and the parent's own timeout covers a candidate, the judge and
+  # delivery.
+  timeout: 1h30m0s
+  waitTimeout: 1h40m0s
 
 agent:
   # The session's turn budget. Not a credential, so it does not travel in a
@@ -88,6 +115,38 @@ resources:
     limits:
       cpu: 200m
       memory: 256Mi
+  # The trace export: Python plus the MLflow client, which alone is a few
+  # hundred MiB once imported. The cli budget above is too small for it.
+  trace:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+tracing:
+  # Where the traces each session leaves in out/traces are sent once the run
+  # ends (ADR-0010). "none" sends nothing and creates no identity: the trace
+  # task still runs, says so, and the traces stay in the workspace. "mlflow"
+  # also renders the lightwell-tracer service account; run-remediation.sh and
+  # test-pipeline.sh bind the trace task to it when it exists. "otel" is the
+  # planned next exporter.
+  exporter: none
+  serviceAccount: lightwell-tracer
+  mlflow:
+    # The MLflow CR's in-cluster address (oc get mlflow mlflow
+    # -o jsonpath='{.status.address.url}'), verified with the service CA every
+    # pod has mounted.
+    uri: https://mlflow.redhat-ods-applications.svc:8443/mlflow
+    # The pod's service account token, and the namespace as MLflow workspace.
+    auth: kubernetes-namespaced
+    certPath: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+    # Shipped by the RHOAI MLflow operator: create/update experiments and
+    # traces in the workspace, nothing on the Kubernetes API.
+    clusterRole: mlflow-operator-mlflow-integration
+    maxRetries: "2"
+    requestTimeout: "30"
 
 # Replay fixtures are NOT part of this chart. They are test data, they live
 # with the tests in agent-runtime/test/fixtures/scenarios/, and

@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: openshift-gitops-console
+description: Enables the OpenShift GitOps console plugin. The operator itself is installed outside GitOps (deploy/bootstrap/gitops-operator)
+type: application
+version: 0.1.0
+appVersion: "1.0"

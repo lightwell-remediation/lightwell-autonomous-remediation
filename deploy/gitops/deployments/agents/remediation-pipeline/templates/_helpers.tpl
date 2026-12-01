@@ -17,6 +17,15 @@ envFrom:
       name: {{ .Values.secrets.lightwell }}
       optional: true
 env:
+  # Overrides the GITHUB_TOKEN envFrom brings in: each run names the Secret its
+  # token comes from, so every application can have one scoped to its own
+  # repository (ADR-0011). secretKeyRef.name is one of the fields Tekton
+  # substitutes parameters into; envFrom's name is not documented as one.
+  - name: GITHUB_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: $(params.github-secret)
+        key: GITHUB_TOKEN
   - name: WORKSPACE
     value: $(workspaces.source.path)
   # The image prepares /home/claude-agent/.m2 group-writable for an arbitrary
@@ -28,6 +37,13 @@ env:
     value: /home/claude-agent
   - name: MAX_TURNS
     value: {{ .Values.agent.maxTurns | quote }}
+  # The cache is shared by concurrent runs, and Maven Resolver's default lock
+  # (rwlock-local) only coordinates threads inside one JVM: two pods writing
+  # the same cold entry would race on a partial download. file-lock takes
+  # POSIX advisory locks on the volume itself, and file-gav is the only name
+  # mapper it works with (ADR-0011).
+  - name: MAVEN_OPTS
+    value: {{ .Values.cache.mavenOpts | quote }}
 {{- end -}}
 
 {{/*
@@ -59,6 +75,15 @@ volumeMounts:
     mountPath: /home/claude-agent/.m2
 {{- end -}}
 
+{{- define "remediation.githubSecretParam" -}}
+- name: github-secret
+  type: string
+  description: >-
+    The Secret the GITHUB_TOKEN comes from: the application's own
+    (lightwell-github-<app>) or the deployment's default (ADR-0011).
+  default: {{ .Values.secrets.github | quote }}
+{{- end -}}
+
 {{- define "remediation.cacheParam" -}}
 - name: cache-claim
   type: string
@@ -83,6 +108,14 @@ case "$osv" in
   http://*|https://*)
     [ -r "$WORKSPACE/input/osv.json" ] && osv="$WORKSPACE/input/osv.json" ;;
 esac
+{{- end -}}
+
+{{/*
+The agent runtime image. No default: bootstrap-infra passes it from
+agents.runtimeImage.version, the single place the version is set.
+*/}}
+{{- define "remediation.agentImage" -}}
+{{- required "image.agent is set by the agents-remediation-pipeline Application in bootstrap-infra (agents.runtimeImage.version)" .Values.image.agent -}}
 {{- end -}}
 
 {{- define "remediation.agentResources" -}}
@@ -121,4 +154,51 @@ state_of() {
 # when expressions compare the result verbatim, so a trailing newline here
 # would make every comparison fail.
 emit() { printf '%s' "${1:-none}"; }
+{{- end -}}
+
+{{/*
+The dual-agent handoff (ADR-0014), as a plain volume for the same reason as
+the cache: these tasks already bind the run's workspace, and the affinity
+assistant allows one PVC-backed workspace per TaskRun. RWX because a parent
+and its two candidates run on whichever nodes they land on. Mounted at
+/handoff; each dual-agent run owns /handoff/<parent-run>/.
+*/}}
+{{- define "remediation.handoffVolume" -}}
+- name: handoff
+  persistentVolumeClaim:
+    claimName: $(params.handoff-claim)
+{{- end -}}
+
+{{- define "remediation.handoffMount" -}}
+- name: handoff
+  mountPath: /handoff
+{{- end -}}
+
+{{- define "remediation.handoffParam" -}}
+- name: handoff-claim
+  type: string
+  description: >-
+    Where a dual-agent run's candidates are handed off: /handoff/<parent-run>/
+    holds the base (checkout and baseline) and one directory per candidate.
+  default: {{ .Values.candidates.claimName | quote }}
+{{- end -}}
+
+{{/*
+TRACE_CANDIDATE for the agent steps of a candidate, so its sessions are named
+<run>-<role>-<candidate> in the parent's trace grouping (ADR-0010). Appended to
+the env list agentEnv opens, so it must follow that include directly. Empty —
+the default, and what remediate passes — leaves the session name unchanged.
+*/}}
+{{- define "remediation.candidateEnv" -}}
+- name: TRACE_CANDIDATE
+  value: $(params.candidate)
+{{- end -}}
+
+{{- define "remediation.candidateParam" -}}
+- name: candidate
+  type: string
+  description: >-
+    The candidate this phase works for in a dual-agent run (a, b). Empty in a
+    single-sequence run, which is what remediate passes.
+  default: ""
 {{- end -}}

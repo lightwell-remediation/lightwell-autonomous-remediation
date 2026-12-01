@@ -40,12 +40,13 @@ log() { printf 'run-agent: %s\n' "$*" >&2; }
 
 # ── Arguments ────────────────────────────────────────────────────────────
 # Roles reserved by the invocation contract (agent-runtime.spec.md — Non-Goals).
-# Only one exists while the orchestration strategy is undecided; Milestone 2
-# adds the dual-agent and judge roles here. An unrecognised role must fail
+# judge is the dual-agent run's (specs/agents/judge.spec.md): it reads the
+# candidates handed off into this workspace and writes one judgement. An
+# unrecognised role must fail
 # rather than quietly run the default: a pipeline asking for a role that does
 # not exist and getting a green run is the same dishonesty the exit status
 # contract exists to prevent.
-readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "exploit")
+readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "demonstrate" "judge")
 
 # Roles whose prompt requires a vulnerability record. Asking for one of these
 # without --osv is a configuration error, not a session that discovers halfway
@@ -56,14 +57,14 @@ readonly KNOWN_ROLES=("default" "analyze" "patch" "verify" "deliver" "exploit")
 # failure after the change interpretable. The remediating version still comes
 # from the analysis — the record's prose recommends upstream releases, and
 # those are not the backport being applied.
-readonly OSV_ROLES=("analyze" "patch" "deliver" "exploit")
+readonly OSV_ROLES=("analyze" "patch" "deliver" "demonstrate" "judge")
 
 # Roles for which the runtime resolves the dependency tree up front. See
 # "Resolved build facts" below for why this is not the agent's job.
 readonly TREE_ROLES=("analyze")
 
 # Roles that act on a completed analysis rather than producing one.
-readonly ANALYSIS_ROLES=("patch" "verify" "deliver" "exploit")
+readonly ANALYSIS_ROLES=("patch" "verify" "deliver" "demonstrate")
 
 # Roles for which the runtime enumerates what the version declaration governs,
 # and whether each of those artifacts exists at the remediating version.
@@ -74,7 +75,7 @@ readonly POST_CHANGE_ROLES=("verify")
 
 # Roles handed an inventory of the repository's files. Every role that reads
 # source needs it: without one the agent walks the tree by guessing paths.
-readonly INVENTORY_ROLES=("analyze" "patch" "verify" "exploit")
+readonly INVENTORY_ROLES=("analyze" "patch" "verify" "demonstrate")
 
 # Roles that hand their work to a reviewer. The branch, the commit and the
 # pull request are commands, so the runtime issues them; the session only
@@ -84,7 +85,13 @@ readonly DELIVER_ROLES=("deliver")
 # Roles that write a test meant to fail. Their verdict is observed, not
 # claimed: the runtime runs the suite and reads git rather than taking the
 # session's word for it.
-readonly EXPLOIT_ROLES=("exploit")
+readonly DEMONSTRATE_ROLES=("demonstrate")
+
+# Roles that compare candidates handed off by a dual-agent run rather than
+# working on one. The candidates are placed under candidates/<name>/ in this
+# workspace before the session, so the read-only policy covers them the same
+# way it covers out/ (docs/adr/0015-llm-as-a-judge-runtime-role.md).
+readonly JUDGE_ROLES=("judge")
 
 ROLE="default"
 TASK=""
@@ -221,7 +228,7 @@ export ANTHROPIC_DEFAULT_HAIKU_MODEL="${MAAS_SMALL_MODEL:-$MAAS_MODEL}"
 # the gateway's ~60s, not a number — so this rises with the model, not on
 # principle. analyze stays at 2048 because it has never needed more.
 case "$ROLE" in
-  exploit|patch|verify|deliver) default_output_tokens=4096 ;;
+  demonstrate|patch|verify|deliver|judge) default_output_tokens=4096 ;;
   *)                            default_output_tokens=2048 ;;
 esac
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-$default_output_tokens}"
@@ -248,6 +255,8 @@ mkdir -p "$REPO_DIR" "$OUT_DIR" "$INPUT_DIR"
 readonly RESULT_FILE="$OUT_DIR/result.json"
 readonly LOG_FILE="$OUT_DIR/session.log"
 readonly TRACE_FILE="$OUT_DIR/session.jsonl"
+# One transcript per session, never overwritten (lib/capture-trace.js).
+readonly TRACES_DIR="$OUT_DIR/traces"
 readonly OSV_FILE="$INPUT_DIR/osv.json"
 readonly ANALYSIS_FILE="$OUT_DIR/analysis.json"
 readonly TREE_FILE="$OUT_DIR/dependency-tree.txt"
@@ -274,6 +283,21 @@ readonly SBOM_SUMMARY_FILE="$OUT_DIR/sbom.json"
 # What Trusted Profile Analyzer reported about that inventory, left by the
 # same task's validate step. Absent wherever no TPA is configured.
 readonly TPA_RESULT_FILE="$OUT_DIR/tpa.json"
+# The dual-agent run's handoff, as placed in this workspace: one directory per
+# candidate with candidate.json, candidate.diff and out/. The judgement is
+# written here by the judge and travels with the adopted candidate to
+# delivery, which appends it to the pull request.
+readonly CANDIDATES_DIR="$WORKSPACE/candidates"
+readonly CANDIDATES_INDEX_FILE="$OUT_DIR/candidates.txt"
+readonly JUDGEMENT_FILE="$OUT_DIR/judgement.json"
+# A combination the judge asked for (judge.spec.md — A Combination Is Verified
+# Like Any Patch), as the combination run seeds it: the brief, the other
+# candidate's diff and both candidates' patch documents. Present only in that
+# run, where patch gets prompts/patch-combination.md on top of its own.
+readonly COMBINATION_FILE="$OUT_DIR/combination.json"
+readonly COMBINATION_DIFF_FILE="$OUT_DIR/combination-other.diff"
+readonly COMBINATION_BASE_PATCH_FILE="$OUT_DIR/combination-base-patch.json"
+readonly COMBINATION_OTHER_PATCH_FILE="$OUT_DIR/combination-other-patch.json"
 
 # ── Task input ───────────────────────────────────────────────────────────
 # The vulnerability record is placed in the workspace before the session
@@ -344,6 +368,17 @@ if [[ -z "$TASK" ]]; then
   [[ -r "$role_prompt" ]] \
     || die "no prompt for role $ROLE at $role_prompt — pass --task instead"
   TASK="$(cat "$role_prompt")"
+  # Same role, same policy, same gate: a combination is a patch with more to
+  # read, not a capability of its own.
+  if [[ "$ROLE" == "patch" && -r "$COMBINATION_FILE" ]]; then
+    [[ -r "$PROMPTS_DIR/patch-combination.md" ]] \
+      || die "a combination is seeded but $PROMPTS_DIR/patch-combination.md is missing"
+    TASK+=$'\n\n'"$(cat "$PROMPTS_DIR/patch-combination.md")"
+    log "patching a combination ($(node -e '
+      try { const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            process.stdout.write(`base ${c.base}, taking from ${c.other}`); } catch {}
+    ' "$COMBINATION_FILE"))"
+  fi
 fi
 
 
@@ -598,9 +633,40 @@ fi
 # Written before the session, because a test that exercises a defect has to
 # construct the types the flawed class works with, and those are in a jar.
 # Without them the session hunts for the dependency on disk and finds nothing.
-if [[ " ${EXPLOIT_ROLES[*]} " == *" $ROLE "* ]] && [[ -r "$ANALYSIS_FILE" ]]; then
+if [[ " ${DEMONSTRATE_ROLES[*]} " == *" $ROLE "* ]] && [[ -r "$ANALYSIS_FILE" ]]; then
   "${API_SIGNATURES:-$SCRIPT_DIR/lib/api-signatures.sh}" \
     "$REPO_DIR" "$ANALYSIS_FILE" "$API_FILE" || true
+fi
+
+# ── Candidates to judge ──────────────────────────────────────────────────
+# Listed by the runtime so the session starts from a fact rather than walking
+# a directory: which candidates exist, how far each got, where its documents
+# are. Verification states are read from the documents, not asserted.
+if [[ " ${JUDGE_ROLES[*]} " == *" $ROLE "* ]]; then
+  compgen -G "$CANDIDATES_DIR/*/" >/dev/null \
+    || die "role $ROLE needs candidates handed off under $CANDIDATES_DIR"
+  node -e '
+    const fs = require("fs"), path = require("path");
+    const dir = process.argv[1];
+    const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+    const lines = fs.readdirSync(dir, { withFileTypes: true })
+      .filter(d => d.isDirectory()).map(d => d.name).sort()
+      .map(n => {
+        const c = path.join(dir, n);
+        const v = read(path.join(c, "out", "verification.json"));
+        const a = read(path.join(c, "out", "analysis.json"));
+        return [
+          n,
+          "analysis=" + ((a && a.terminal_state) || "none"),
+          "verification=" + ((v && v.terminal_state) || "not reached"),
+          "documents=" + path.join(c, "out"),
+          "diff=" + path.join(c, "candidate.diff"),
+        ].join("  ");
+      });
+    fs.writeFileSync(process.argv[2], lines.join("\n") + "\n");
+  ' "$CANDIDATES_DIR" "$CANDIDATES_INDEX_FILE" \
+    || die "cannot list the candidates in $CANDIDATES_DIR"
+  log "candidates: $(wc -l <"$CANDIDATES_INDEX_FILE")"
 fi
 
 # Paths are substituted rather than written into the prompt so the same prompt
@@ -631,6 +697,13 @@ TASK="${TASK//\{\{SBOM_SUMMARY_PATH\}\}/$SBOM_SUMMARY_FILE}"
 TASK="${TASK//\{\{EXPLOIT_PATH\}\}/$EXPLOIT_INTENT_FILE}"
 TASK="${TASK//\{\{DEMONSTRATION_PATH\}\}/$EXPLOIT_FILE}"
 TASK="${TASK//\{\{API_PATH\}\}/$API_FILE}"
+TASK="${TASK//\{\{CANDIDATES_PATH\}\}/$CANDIDATES_DIR}"
+TASK="${TASK//\{\{CANDIDATES_INDEX_PATH\}\}/$CANDIDATES_INDEX_FILE}"
+TASK="${TASK//\{\{JUDGEMENT_PATH\}\}/$JUDGEMENT_FILE}"
+TASK="${TASK//\{\{COMBINATION_PATH\}\}/$COMBINATION_FILE}"
+TASK="${TASK//\{\{COMBINATION_DIFF_PATH\}\}/$COMBINATION_DIFF_FILE}"
+TASK="${TASK//\{\{COMBINATION_BASE_PATCH_PATH\}\}/$COMBINATION_BASE_PATCH_FILE}"
+TASK="${TASK//\{\{COMBINATION_OTHER_PATCH_PATH\}\}/$COMBINATION_OTHER_PATCH_FILE}"
 
 # ── Launch ───────────────────────────────────────────────────────────────
 # --bare keeps the run reproducible: no CLAUDE.md, hooks, plugins or MCP
@@ -675,6 +748,18 @@ claude --bare -p "$TASK" \
 harness_status=$?
 set -e
 
+# Kept on the way out, whatever the way out is: the failing session is the one
+# somebody will want to read, and by then the exit status and the role's
+# document say how it ended. Best effort — capture never changes the status
+# (agent-tracing.spec.md — Capturing a Trace Never Decides a Run).
+capture_trace() {
+  local status=$?
+  node "${CAPTURE_TRACE:-$SCRIPT_DIR/lib/capture-trace.js}" \
+    "$TRACE_FILE" "$TRACES_DIR" "$ROLE" "$status" "${output_doc:-}" || true
+  return "$status"
+}
+trap capture_trace EXIT
+
 [[ -s "$TRACE_FILE" ]] || {
   log "harness produced no output (exit $harness_status)"
   tail -20 "$LOG_FILE" >&2 || true
@@ -709,7 +794,8 @@ case "$ROLE" in
   patch)   output_gate="${CHECK_PATCH:-$SCRIPT_DIR/lib/check-patch.js}";           output_doc="$PATCH_FILE" ;;
   verify)  output_gate="${CHECK_VERIFICATION:-$SCRIPT_DIR/lib/check-verification.js}"; output_doc="$VERIFICATION_FILE" ;;
   deliver) output_gate="${CHECK_DELIVERY:-$SCRIPT_DIR/lib/check-delivery.js}";     output_doc="$DELIVERY_FILE" ;;
-  exploit) output_gate="${CHECK_EXPLOIT:-$SCRIPT_DIR/lib/check-exploit.js}";       output_doc="$EXPLOIT_FILE" ;;
+  demonstrate) output_gate="${CHECK_EXPLOIT:-$SCRIPT_DIR/lib/check-exploit.js}";       output_doc="$EXPLOIT_FILE" ;;
+  judge)   output_gate="${CHECK_JUDGEMENT:-$SCRIPT_DIR/lib/check-judgement.js}";   output_doc="$JUDGEMENT_FILE" ;;
   *)       output_gate="" ;;
 esac
 
@@ -735,7 +821,7 @@ fi
 # A session able to write its own verdict would eventually write
 # "demonstrated" for a test that passes, and that test then travels onward as
 # evidence.
-if [[ " ${EXPLOIT_ROLES[*]} " == *" $ROLE "* ]]; then
+if [[ " ${DEMONSTRATE_ROLES[*]} " == *" $ROLE "* ]]; then
   if git -C "$REPO_DIR" status --porcelain >"$CHANGED_FILES_FILE" 2>/dev/null; then
     log "changed by generation: $(wc -l <"$CHANGED_FILES_FILE") file(s)"
   else
@@ -830,10 +916,20 @@ if [[ " ${DELIVER_ROLES[*]} " == *" $ROLE "* ]]; then
       # What TPA said about the regenerated inventory is appended here rather
       # than handed to the session: it is a service's answer, not something
       # to phrase (ADR-0005). Absent document, nothing appended.
-      if [[ -s "$TPA_RESULT_FILE" ]]; then
+      # The judgement of a dual-agent run is appended the same way: the
+      # reviewer sees the verdict, the rationale and the models whatever the
+      # narrative says (specs/agents/judge.spec.md — The Rationale Reaches
+      # the Reviewer). Absent on a single-sequence run.
+      if [[ -s "$TPA_RESULT_FILE" || -s "$JUDGEMENT_FILE" ]]; then
         body_file="$OUT_DIR/pr-body.delivered.md"
         { cat "$BODY_FILE"
-          node "${TPA_SECTION:-$SCRIPT_DIR/lib/tpa-section.js}" "$TPA_RESULT_FILE"
+          if [[ -s "$JUDGEMENT_FILE" ]]; then
+            node "${JUDGEMENT_SECTION:-$SCRIPT_DIR/lib/judgement-section.js}" \
+                 "$JUDGEMENT_FILE" "$CANDIDATES_DIR"
+          fi
+          if [[ -s "$TPA_RESULT_FILE" ]]; then
+            node "${TPA_SECTION:-$SCRIPT_DIR/lib/tpa-section.js}" "$TPA_RESULT_FILE"
+          fi
         } >"$body_file" 2>/dev/null || body_file="$BODY_FILE"
       fi
       if pr_url="$(cd "$REPO_DIR" && gh pr create --base "$base_branch" \
@@ -860,10 +956,37 @@ if [[ " ${DELIVER_ROLES[*]} " == *" $ROLE "* ]]; then
   fi
 fi
 
+# ── Judgement ────────────────────────────────────────────────────────────
+# Which models were involved is a fact the runtime has and the session does
+# not, so it is stamped here rather than asked for: each candidate's from the
+# candidate.json its run left, the judge's from this session.
+if [[ " ${JUDGE_ROLES[*]} " == *" $ROLE "* ]] && [[ -s "$JUDGEMENT_FILE" ]]; then
+  node -e '
+    const fs = require("fs"), path = require("path");
+    const [file, dir, judge] = process.argv.slice(1);
+    let j;
+    try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { process.exit(0); }
+    const models = { judge };
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      try {
+        const c = JSON.parse(fs.readFileSync(path.join(dir, d.name, "candidate.json"), "utf8"));
+        models[d.name] = c.model || "";
+      } catch { models[d.name] = ""; }
+    }
+    j.models = models;
+    fs.writeFileSync(file, JSON.stringify(j, null, 2) + "\n");
+  ' "$JUDGEMENT_FILE" "$CANDIDATES_DIR" "$ANTHROPIC_MODEL" || true
+fi
+
 if [[ -n "$output_gate" ]]; then
-  # Only the analysis gate reads it: the phases after it take the vulnerability
-  # from the analysis, not from the run.
-  if ! EXPECTED_VULNERABILITY="$CLI_VULNERABILITY" node "$output_gate" "$output_doc"; then
+  # Only the analysis gate reads EXPECTED_VULNERABILITY: the phases after it
+  # take the vulnerability from the analysis, not from the run. Only the
+  # judgement gate reads CANDIDATES_DIR. Through env(1), not a prefix
+  # assignment: CANDIDATES_DIR is readonly here, and bash refuses to assign a
+  # readonly variable even for one command — which failed every role's gate.
+  if ! env EXPECTED_VULNERABILITY="$CLI_VULNERABILITY" CANDIDATES_DIR="$CANDIDATES_DIR" \
+       node "$output_gate" "$output_doc"; then
     log "artifacts: $RESULT_FILE $LOG_FILE"
     exit 1
   fi

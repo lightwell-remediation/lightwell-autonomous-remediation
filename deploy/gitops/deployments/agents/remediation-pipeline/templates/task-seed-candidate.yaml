@@ -1,0 +1,47 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-seed-candidate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Start a candidate from its dual-agent run's base: copy the checkout and the
+    baseline the parent published into this candidate's own workspace. No
+    clone and no suite run — both candidates work on the commit the baseline
+    measured, and are verified against that one baseline (ADR-0014).
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+      description: The dual-agent run this candidate belongs to.
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: seed
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        base="/handoff/$(params.parent-run)/base"
+        if [ ! -d "$base/repo/.git" ] || [ ! -r "$base/out/baseline-tests.txt" ]; then
+          echo "seed: no base published at $base — the parent's baseline did not hand off" >&2
+          exit 1
+        fi
+
+        rm -rf "$ws/repo"
+        cp -a "$base/repo" "$ws/repo"
+        cp "$base"/out/baseline-tests*.txt "$OUT/"
+        echo "seed: $(git -C "$ws/repo" rev-parse HEAD) and $(wc -l <"$OUT/baseline-tests.txt") baseline test(s) from $base"

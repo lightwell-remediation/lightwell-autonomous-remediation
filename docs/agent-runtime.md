@@ -15,26 +15,92 @@ agent-runtime/
 ├── build-image.sh                  # builds both images at pinned versions
 ├── run-agent.sh                    # same entrypoint locally and in the container
 ├── run-suite.sh                    # the test suite, run the same way every time
-├── claude/
+├── generate-sbom.sh                # rebuild the inventory after a remediation
+├── validate-sbom.sh                # send it to Trusted Profile Analyzer, record the verdict
+├── tpa.sh                          # the few TPA calls this project makes, in one place
+├── trace-export.py                 # sends out/traces to a backend after the run
+├── claude/                         # one permission policy per role
 │   ├── settings.json               # default role
 │   ├── settings.analyze.json       # read-only: concludes, changes nothing
+│   ├── settings.demonstrate.json  # writes only under src/test and its intent file; runs mvn test
 │   ├── settings.patch.json         # the only role that may modify the app
-│   └── settings.verify.json        # measures; no shell, no writes to the repo
-├── prompts/
-│   ├── analyze.md                  # all three are application-agnostic
+│   ├── settings.verify.json        # measures; no shell, no writes to the repo
+│   ├── settings.deliver.json       # writes the PR narrative only; no shell
+│   └── settings.judge.json         # reads the candidates; writes the judgement only
+├── prompts/                        # one prompt per role, all application-agnostic
+│   ├── analyze.md
+│   ├── demonstrate.md
 │   ├── patch.md
-│   └── verify.md
+│   ├── verify.md
+│   ├── deliver.md
+│   ├── judge.md                    # dual-agent run: compare two candidates
+│   └── patch-combination.md        # appended to patch.md when a combination is seeded
 ├── lib/
 │   ├── check-result.js             # did the session act freely?
-│   ├── check-{analysis,patch,verification}.js   # did it produce usable output?
+│   ├── check-{analysis,exploit,patch,verification,delivery}.js
+│   │                               # did it produce usable output?
+│   ├── check-judgement.js          # does the verdict contradict the candidates' evidence?
+│   ├── judgement-section.js        # the judgement as a section of the PR body
+│   ├── assess-exploit.js           # does the generated test demonstrate anything?
 │   ├── governed-artifacts.js       # what does this version declaration move?
+│   ├── api-signatures.sh           # public API of the classes a defect names
 │   ├── test-results.js             # a test run, as a comparable list
-│   └── trace-summary.js            # what did it spend its turns on?
-└── test/
-    ├── check-analysis.test.sh      # the gates, without spending inference
+│   ├── tpa-verdict.js              # what TPA says about the vulnerability, before and after
+│   ├── tpa-section.js              # that verdict as a section of the PR body
+│   ├── trace-summary.js            # what did it spend its turns on?
+│   └── capture-trace.js            # keep each session's transcript in out/traces
+└── test/                           # gates and branches, without spending inference
+    ├── check-analysis.test.sh
     ├── check-gates.test.sh
-    └── fixtures/                   # a green analysis document, for later stages
+    ├── check-judgement.test.sh     # the judgement gate and its PR section
+    ├── run-agent-judge.test.sh     # run-agent.sh around judge and combination sessions, harness stubbed
+    ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
+    ├── check-result.test.sh        # what a session result means
+    ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
+    ├── tpa.test.sh                 # conclusions drawn from TPA's answers
+    ├── trace-capture.test.sh       # trace capture and export
+    ├── fixtures.test.sh            # branches the demo app never takes (one session each)
+    └── fixtures/                   # one document per stage, and the replay scenarios
 ```
+
+Each role that runs the agent has its own prompt and permission policy. The
+steps of the Pipeline that do not run the agent (claim-application, baseline,
+sbom, outcome, trace) are scripts and have neither:
+
+| Role | Pipeline step | Policy in short |
+|---|---|---|
+| `analyze` | analyze | Read only |
+| `demonstrate` | exploit test | Writes tests only; may run `mvn test` |
+| `patch` | patch-and-verify | The only role that edits application code |
+| `verify` | patch-and-verify | No shell, no writes to the repository |
+| `deliver` | deliver | Writes the PR narrative only |
+| `judge` | judge (`remediate-judged` only) | Reads the candidates; writes the judgement only |
+
+### What runs around each session
+
+`run-agent.sh` surrounds every session with the programs in `lib/`. Columns follow
+the order of execution. A check that is not "—" for a role is part of that role's
+contract: the run exits non-zero if it fails.
+
+| Role (Pipeline step) | `governed-artifacts` | `api-signatures` | Model session | `trace-summary` | `check-result` | `assess-exploit` | Delivery (branch, commit, PR) | Role gate | `capture-trace` (on exit) |
+|---|---|---|---|---|---|---|---|---|---|
+| `analyze` (analyze) | — | — | ✓ | ✓ | ✓ | — | — | `check-analysis` | ✓ |
+| `demonstrate` | — | ✓ (if an analysis exists) | ✓ | ✓ | ✓ | ✓ | — | `check-exploit` | ✓ |
+| `patch` (patch-and-verify) | ✓ (if there is a `pom.xml`) | — | ✓ | ✓ | ✓ | — | — | `check-patch` | ✓ |
+| `verify` (patch-and-verify) | — | — | ✓ | ✓ | ✓ | — | — | `check-verification` | ✓ |
+| `deliver` (deliver) | — | — | ✓ | ✓ | ✓ | — | ✓ (by the runtime, not the model) | `check-delivery` | ✓ |
+| `judge` (judge) | — | — | ✓ | ✓ | ✓ | — | — | `check-judgement` | ✓ |
+| `default` (manual use) | — | — | ✓ | ✓ | ✓ | — | — | — | ✓ |
+
+- `trace-summary`, `check-result` and `capture-trace` run for every role.
+  `capture-trace` is an `EXIT` trap, so a failing session is captured too.
+- Where a role has a gate, `check-result` runs with `--gated`: a permission denial
+  is reported and left to the gate, which asks whether the work got done. The
+  `default` role has no gate, so a denial fails the run there.
+- The role gate runs last, after assessment and delivery.
+- `patch-and-verify` is two sessions, `patch` then `verify`. Its Task also calls
+  `check-patch` and `check-verification` itself.
+
 
 ## Configure
 
@@ -49,11 +115,15 @@ chmod 600 secrets/secrets.env
 | `MAAS_API_KEY` | yes | Sent as `x-api-key` |
 | `MAAS_MODEL` | yes | Must exist in the MaaS catalog |
 | `MAAS_SMALL_MODEL` | no | Falls back to `MAAS_MODEL` when empty |
-| `GITHUB_TOKEN` | for PRs | Fine-grained PAT, scoped to `APP_REPO` only |
-| `APP_REPO` | for PRs | `owner/repo` of the application to remediate |
+| `GITHUB_TOKEN` | for PRs | Token scoped to `APP_REPO`: a one-hour GitHub App token from `scripts/provision-app-repo.sh` (skill `provision-app-repo`), or a fine-grained PAT scoped to `APP_REPO`. In-cluster runs naming another application take it from that application's Secret, `lightwell-github-<owner>-<repo>`, when it exists ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |
+| `APP_REPO` | for PRs | Default `owner/repo` of the application to remediate; `--repo` overrides it, and in-cluster runs pass it per run ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |
 | `LW_USERNAME` / `LW_PASSWORD` | for builds | Resolve the dependency repositories, and fetch an `--osv` URL. Never reach the agent |
 | `LW_MAVEN_REPO_URL` | for builds | The Lightwell remediated repository. The application's `settings.xml` reads it as `${env.LW_MAVEN_REPO_URL}`, so the URL is in no repository |
 | `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Validate the regenerated inventory in Trusted Profile Analyzer (`validate-sbom.sh`, `tpa-onboard.sh`). Read only by the `sbom` task's `validate` step; never reach the agent |
+| `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | for PRs | Commit identity the agent uses. `push-secrets.sh` requires both |
+| `LW_OSV_BASE_URL` | path A | Directory of the Lightwell OSV records. With it, a Lightwell id such as `RHLW-2026-<hash>` is fetched by the pipeline itself |
+| `LW_REMEDIATED_VERSION` | no | The Lightwell rebuild that fixes the demo CVE. Read only by `test/fixtures.test.sh` and `scripts/verify-backport-resolves.sh` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_PROTOCOL` | no | OpenTelemetry export, opt-in. Leave unset to disable ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md)) |
 | `MAX_TURNS` | no | Default 25 |
 | `TOLERATE_DENIALS` | no | `1` stops denials from failing the run |
 
@@ -110,6 +180,58 @@ podman run --rm --user 61000:0 \
 Artifacts land in `$WORKSPACE/out/` (`.workspace/out/` by default):
 `result.json` and `session.log`, plus whatever the role is contracted to write.
 
+
+Flags of `run-agent.sh`. Anything the command line sets wins over the
+environment and `secrets.env`:
+
+| Flag | Meaning |
+|---|---|
+| `--task <prompt\|@file>` | The prompt, or a file holding it. Without it the role supplies `prompts/<role>.md` |
+| `--role <name>` | `analyze`, `demonstrate`, `patch`, `verify` or `deliver`. An unknown role fails rather than running the default |
+| `--osv <path\|url>` | The vulnerability record. A URL is fetched by the runtime, with `LW_*` credentials, before the session starts |
+| `--vulnerability <id>` | Hold the run to one vulnerability when the record bundles several (Lightwell advisories do) |
+| `--analysis <file>` | The analysis document the roles after `analyze` read. Without it they need an earlier `analyze` in the same workspace |
+| `--repo <owner/repo>` | The application to remediate. Overrides `APP_REPO` |
+| `--branch <name>` | Branch to remediate, and the one the pull request targets. Default: the repository's own |
+| `--model <id>` | Model alias. Overrides `MAAS_MODEL` |
+| `--workspace <dir>` | Working directory for the checkout and `out/`. Overrides `WORKSPACE` |
+| `--no-clone` | Use the checkout already in the workspace instead of cloning `APP_REPO` |
+
+## How a session is launched
+
+Every role ends in the same call, at the end of `run-agent.sh`:
+
+```bash
+claude --bare -p "$TASK" \
+  --settings "$SETTINGS_FILE" \
+  --output-format stream-json --verbose \
+  --permission-mode dontAsk \
+  --permission-prompts none \
+  --max-turns "${MAX_TURNS:-25}"
+```
+
+The rationale is a comment in the script, repeated here so it can be read
+without opening it.
+
+| Flag | What it does | Why |
+|---|---|---|
+| `-p "$TASK"` | Non-interactive: one prompt in, one result out | The prompt is the role's `prompts/<role>.md` with the `{{…}}` paths filled in, or `--task` |
+| `--bare` | Skips CLAUDE.md, hooks, plugins and MCP servers, from the host and from the cloned repository (per `claude --help`) | The run is reproducible, and the repository being patched is untrusted input: its CLAUDE.md, hooks or MCP servers never shape the session. The same call skips the starter kit's hook-based MLflow tracing, which is why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--settings <file>` | The role's permission policy, `claude/settings.<role>.json`, or `claude/settings.json` when the role has none | The only configuration the session gets. A permission change is a reviewable diff ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md), Option 6) |
+| `--permission-mode dontAsk` and `--permission-prompts none` | Whatever the allowlist does not cover is denied | Nobody is there to answer. A denial is immediate and recorded in `permission_denials`, instead of the session waiting. See [agent-runtime.spec.md](../specs/platform/agent-runtime.spec.md) |
+| `--output-format stream-json --verbose` | One event per line, the result as the last one | `result.json` is extracted from that last event, so the gates are unchanged, and the stream is the transcript kept in `out/traces/` (see Seeing what a session did) |
+| `--max-turns` | Turn budget, `MAX_TURNS`, default 25 | A run that exhausts it exits 1 (`error_max_turns`) |
+
+Before the call, the script also unsets every provider switch (Vertex, Bedrock,
+Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` at MaaS,
+pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, and disables vendor
+telemetry. The launch flags above need Claude Code 2.1.2xx or later — see Known
+limitations.
+
+Because `dontAsk` makes a denial a result rather than a stop, the harness exits
+0 for a session that was denied everything. That is why the exit status is
+computed from the result, not taken from the harness (see Exit status, below).
+
 ## Roles
 
 A role bundles three things: the prompt, the permission policy, and the output
@@ -120,12 +242,33 @@ the policy.
 |---|---|---|---|
 | `default` | `--task` required | `claude/settings.json` | — |
 | `analyze` | `prompts/analyze.md` | `claude/settings.analyze.json` | `out/analysis.json` |
-| `exploit` | `prompts/exploit.md` | `claude/settings.exploit.json` | `out/exploit.json` |
+| `demonstrate` | `prompts/demonstrate.md` | `claude/settings.demonstrate.json` | `out/exploit.json` |
 | `patch` | `prompts/patch.md` | `claude/settings.patch.json` | `out/patch.json` |
 | `verify` | `prompts/verify.md` | `claude/settings.verify.json` | `out/verification.json` |
 | `deliver` | `prompts/deliver.md` | `claude/settings.deliver.json` | `out/delivery.json` |
+| `judge` | `prompts/judge.md` | `claude/settings.judge.json` | `out/judgement.json` |
 
-`exploit` writes one test meant to fail, between the baseline and patching.
+`judge` belongs to the dual-agent run (`specs/agents/judge.spec.md`,
+ADR-0015). Before the session the run places each candidate's handoff under
+`candidates/<name>/` in the workspace — `candidate.json` (its run and model),
+`candidate.diff` (its whole change against the shared checkout) and `out/`
+(its phase documents) — and the runtime lists them in `out/candidates.txt`.
+The working directory is the shared checkout, so the session reads the
+starting point and each change against it. After the session the runtime
+stamps the models into the judgement, and `check-judgement` refuses a verdict
+that selects, or falls back to, a candidate whose own verification did not
+reach `verified`. A `combine` or `rejected` verdict is a judgement that
+stands; whether the run delivers is the pipeline's decision. When a judged
+candidate is delivered, `deliver` appends `lib/judgement-section.js` to the
+body the same way it appends the TPA section.
+
+A combination the judge asks for is patched by the ordinary `patch` role.
+Where the workspace holds `out/combination.json` — which only the combination
+run seeds — `run-agent.sh` appends `prompts/patch-combination.md` to the
+prompt, with the brief, the other candidate's diff and both candidates'
+patch documents as extra inputs. Same policy and same gate.
+
+`demonstrate` writes one test meant to fail, between the baseline and patching.
 Its verdict is **not its own to give**: it says what it wrote, and the runtime
 runs the suite and reads `git` to decide whether that test actually fails and
 whether anything else was touched. A session able to write "demonstrated"
@@ -189,7 +332,7 @@ Before the session starts the runtime prepares, into `out/`:
 | `baseline-tests.txt` | the suite on the unmodified checkout, written by the sequencer before any edit |
 | `post-tests.txt`, `post-tree.txt` | the suite and the resolved tree after the change (`verify`) |
 | `changed-files.txt`, `patch.diff` | what the patch touched, by status and in full (`verify`) |
-| `api-signatures.txt` | `javap` over the classes the defect names and their neighbours (`exploit`) |
+| `api-signatures.txt` | `javap` over the classes the defect names and their neighbours (`demonstrate`) |
 
 The prompt is also told the exact build invocation to use. Left to choose, a
 measured run picked `mvn -B package` — denied, and the run ended red having
@@ -279,6 +422,8 @@ Both gates are unit-tested without an agent:
 ```bash
 ./agent-runtime/test/check-analysis.test.sh   # 8 cases
 ./agent-runtime/test/check-gates.test.sh      # 23 cases
+./agent-runtime/test/check-judgement.test.sh  # 30 cases
+./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end: judge, and patch with a combination
 ```
 
 The branches the demo application never takes need an agent, so they live
@@ -316,6 +461,22 @@ blocked, looping, or paging through a large file. Every diagnosis made from that
 summary alone turned out wrong; the worst offender — an agent reading directories
 and guessing package paths — was found within one run of the trace existing.
 
+Every session also leaves its harness transcript in `out/traces/`, numbered
+so that no role and no retry overwrites another (`out/session.jsonl` is
+rewritten by each role):
+
+```
+out/traces/01-analyze.jsonl       out/traces/01-analyze.meta.json
+out/traces/02-demonstrate.jsonl       out/traces/02-demonstrate.meta.json
+out/traces/03-patch.jsonl         out/traces/03-patch.meta.json   # attempt 1
+out/traces/04-patch.jsonl         out/traces/04-patch.meta.json   # attempt 2
+```
+
+The metadata names the harness and its version, the transcript format, role,
+attempt, model, turns, cost, exit status and the role document's terminal
+state. Capture runs from an `EXIT` trap, so failed sessions are kept too, and
+it never changes the exit status. See Observability for where these go.
+
 Repeated targets are listed separately: `Read ×40` of one file is a file being
 paged through, while forty different files is an agent that does not know where
 to look.
@@ -333,6 +494,57 @@ for l in open(".workspace/out/session.jsonl"):
 
 ## Observability
 
+### Agent traces in MLflow
+
+Contract: [`agent-tracing.spec.md`](../specs/observability/agent-tracing.spec.md).
+Decision: [ADR-0010](adr/0010-agent-tracing.md).
+
+The traces in `out/traces/` are sent to a backend by the Pipeline's `trace`
+task, which runs in `finally` (so failed runs are traced too) and always exits 0.
+The backend is `tracing.exporter` in the pipeline chart: `none` by default,
+`mlflow` on the platform bootstrap (`agents.tracing.exporter` in
+`deploy/gitops/bootstrap-infra/values.yaml`, which requires `platform.mlflow`).
+
+| In MLflow | Value |
+|---|---|
+| Workspace | the agent namespace, `lightwell-agents` |
+| Experiment | `lightwell/<pipelinerun>` |
+| Session | `<pipelinerun>-<role>` (`-<candidate>` when a role has several) |
+| Trace | one per session attempt, with `lightwell.*` tags: role, attempt, harness, model, turns, cost, exit status, terminal state |
+
+How it works, and why not the starter kit's way: the starter kit traces with
+`mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here run with
+`claude --bare`, which skips hooks. `trace-export.py` calls the same function
+that hook calls, `mlflow.claude_code.tracing.process_transcript`, on the kept
+transcript, with our session id. Before it does, it drops the transcript's
+untimed bookkeeping lines (`last-prompt`, `permission-mode`): MLflow ends the
+root span at the last line's timestamp and, finding none, reports every
+session as 10 s long. Readers are keyed by transcript format, so a
+second harness is one more reader, and an OpenTelemetry backend is one more
+exporter.
+
+Identity: the `trace` task runs as `lightwell-tracer`, bound to the RHOAI
+ClusterRole `mlflow-operator-mlflow-integration` (MLflow pseudo-resources
+only). `run-remediation.sh` and `test-pipeline.sh` bind it with
+`taskRunSpecs` when the account exists. No `MLFLOW_*` variable is set on agent
+steps, and the agent's account still holds no Role.
+
+To export by hand, for example from a workstation against the route:
+
+```bash
+export MLFLOW_TRACKING_URI=https://<mlflow-route>/mlflow
+export MLFLOW_TRACKING_TOKEN=$(oc create token lightwell-tracer -n lightwell-agents)
+export MLFLOW_WORKSPACE=lightwell-agents
+.venv/bin/python agent-runtime/trace-export.py --exporter mlflow \
+  --traces .workspace/out/traces --run local-$(date +%Y%m%d%H%M)
+```
+
+The client is the one in the base image (MLflow 3.12.0). `process_transcript`
+is part of MLflow's Claude Code integration rather than a stable API, so a
+base image bump that moves the client re-runs `agent-runtime/test/trace-capture.test.sh`.
+
+### Harness telemetry
+
 Two telemetry channels, often confused:
 
 | Channel | Destination | Controlled by | State |
@@ -340,17 +552,13 @@ Two telemetry channels, often confused:
 | Vendor telemetry | Harness vendor | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`, `DISABLE_ERROR_REPORTING` | Disabled |
 | OpenTelemetry export | Your collector | `CLAUDE_CODE_ENABLE_TELEMETRY=1` + `OTEL_*` | Opt-in, unset |
 
-Disabling the first is not documented to disable the second, and the vendor
-docs describe OTel events still reaching your collector while vendor-bound
-traffic is blocked. This has **not been verified on this project yet** — see
-ADR-0003 Validation.
-
-Useful once wired: `claude_code.cost.usage`, `claude_code.token.usage`,
-`claude_code.pull_request.count`, `claude_code.commit.count` — directly the
-"what does remediating a CVE cost" demo metric. MLflow accepts OTLP at
-`/v1/traces` (HTTP only, SQL backend required), so the intended shape is
-Claude Code → Red Hat build of OpenTelemetry → MLflow / Tempo / Prometheus.
-Designed in `specs/observability/agent-tracing.spec.md` (ROADMAP Phase 4.5).
+Disabling the first is not documented to disable the second. This has **not
+been verified on this project yet** — see ADR-0003 Validation. Claude Code's
+OTel traces (as opposed to metrics) need `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1`
+and are beta ([monitoring-usage](https://code.claude.com/docs/en/monitoring-usage)).
+Metrics such as `claude_code.cost.usage` and `claude_code.token.usage` remain a
+candidate for the future OpenTelemetry exporter path (Red Hat build of
+OpenTelemetry → Tempo / Prometheus), ADR-0010.
 
 ## Troubleshooting
 
@@ -434,14 +642,17 @@ therefore `throughput × 60s`:
 | `gpt-oss-120b` | cut before first token | unusable |
 
 The runtime therefore pins `CLAUDE_CODE_MAX_OUTPUT_TOKENS`: 2048 for `analyze`,
-4096 for the roles that write code (`exploit`, `patch`, `verify`, `deliver`),
+4096 for the roles that write code (`demonstrate`, `patch`, `verify`, `deliver`),
 because a test class does not fit in 2048 and 4096 was measured to finish
 inside the window on `claude-sonnet-4-6`. A reply past the cap is refused, not
 truncated: the session stops with `api_error` and the phase fails. The prompts
 ask for files to be written in pieces, which the model does not always do —
 one `demonstrate` failure in two path B runs on 2026-10-27. The Pipeline
 therefore retries `demonstrate` once, only after that refusal and only on an
-untouched checkout ([orchestration.md](orchestration.md)). Left alone,
+untouched checkout, and re-runs the `patch` session once on the same terms
+(seen on a path A run on 2026-10-27, after the demonstrate retry existed). The
+`patch` prompt also asks for existing files to be changed with Edit, a few
+lines at a time, rather than rewritten ([orchestration.md](orchestration.md)). Left alone,
 Claude Code asks for 32,000 and every long reply dies on the wall, surfacing as
 a retry storm rather than a clear error. Raise it only after measuring the model
 you pinned. Model choice is likewise a throughput decision, not a price one.

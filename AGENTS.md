@@ -32,7 +32,7 @@ three were cut on 2026-10-20 and live in Milestone 2
 ├─────────────────────────────────────────────────────────────────────┤
 │  REMEDIATION PIPELINE (Tekton)                                       │
 │  analyze → baseline → demonstrate → patch-and-verify → sbom →       │
-│  deliver → outcome                                                   │
+│  deliver → outcome + trace (finally)                                 │
 ├─────────────────────────────────────────────────────────────────────┤
 │  SINGLE REMEDIATION AGENT                                            │
 │  analyze → generate-exploit-test → patch → verify-fix → create-PR   │
@@ -93,8 +93,9 @@ and Developer Hub integration.
 | Model Serving | External MaaS | LLM inference |
 | Remediation Agent | Claude Code + Red Hat MaaS ([ADR-0002](docs/adr/0002-claude-code-maas-harness.md)) | Vulnerability analysis, patching, PR creation |
 | Pipeline | Tekton (OpenShift Pipelines) ([ADR-0009](docs/adr/0009-tekton-pipeline-orchestration.md)) | One Task per phase, from the vulnerability record to the pull request |
-| Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer | Regenerate the SBOM from the remediated build and validate it before merge |
+| Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer ([ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md)) | Regenerate the SBOM from the remediated build and validate it before merge |
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
+| Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
 
 ### Milestone 2 (Post-selection — additions)
 
@@ -135,6 +136,7 @@ Project-level skills live in `.agents/skills/` (read natively by Codex and Curso
 | `cluster-bootstrap` | Deploy the platform on OpenShift (`deploy/`) |
 | `secrets-setup` | Create/validate `secrets/secrets.env` before deploy |
 | `openshift-mcp` | Any OpenShift/Kubernetes cluster operation — prefer MCP over `oc`/`kubectl` |
+| `provision-app-repo` | New deployment: private app repo from the template + repo-scoped GitHub token; renew an expired token |
 | `no-secrets` | Scan for credentials before commit or PR |
 | `adr` | Create or update an Architecture Decision Record |
 | `create-pr` | Create pull requests with Summary/Details/Test plan |
@@ -166,6 +168,7 @@ lightwell-autonomous-remediation/
 │   ├── lib/                 # Exit-status gates (session freedom, output contract)
 │   └── test/                # Gate tests that need no inference
 ├── assets/                  # Diagrams
+├── demo-page/               # The demo web pages: sites/v1 (submission video), sites/v2 (dual-agent)
 ├── deploy/                  # Cluster bootstrap (GitOps app-of-apps + Makefile)
 │   ├── Makefile             # make preflight / deploy-all / build-image / validate
 │   ├── bootstrap/           # Pre-GitOps: operator Subscription, ArgoCD patches
@@ -178,6 +181,8 @@ lightwell-autonomous-remediation/
 ├── docs/
 │   ├── ROADMAP.md           # Phased task list (two milestones)
 │   ├── agent-runtime.md     # How to configure and run the harness
+│   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
+│   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs
@@ -320,6 +325,7 @@ Run the **`sync-repo-docs`** skill in the **same session** when you:
 | User asks to audit or align documentation | "revisa la documentacion", "align docs with repo" |
 | Add, remove, or rename top-level paths | New directory, removed directory |
 | Add or remove an agent skill | New `.agents/skills/<name>/` |
+| Add, remove or rename a file under `agent-runtime/`, a role, a `run-agent.sh` flag or a `secrets.template.env` variable | New `prompts/<role>.md`, a new `--flag` |
 
 #### Required checks
 
@@ -327,6 +333,7 @@ Run the **`sync-repo-docs`** skill in the **same session** when you:
 2. **Skills** — Every folder under `.agents/skills/` appears in `AGENTS.md` § Agent Skills.
 3. **ROADMAP links** — Completed `[x]` items link to real files.
 4. **Cross-links** — `README.md` § Documentation lists primary guides; broken relative links are fixed.
+5. **Agent runtime** — `scripts/check-docs-sync.sh` reports no drift: `docs/agent-runtime.md` names every file, role and flag of `agent-runtime/`.
 
 #### Do not
 

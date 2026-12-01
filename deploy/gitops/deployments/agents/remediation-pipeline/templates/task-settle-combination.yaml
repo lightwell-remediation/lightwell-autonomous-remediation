@@ -1,0 +1,74 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-settle-combination
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Decide what a combine verdict delivers: the combination where its
+    verification reached verified, the judge's fallback otherwise. A rule,
+    not a second judgement (judge.spec.md — A Combination Is Verified Like
+    Any Patch). Brings the combination's handoff into candidates/c/ and
+    writes out/settlement.json, which adopt reads for what to apply and the
+    pull request's judgement section reads for what to say.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  results:
+    - name: delivered
+      description: c for the combination, or the fallback candidate's letter.
+  steps:
+    - name: settle
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        src="/handoff/$(params.parent-run)/c"
+        rm -rf "$ws/candidates/c"
+        [ -r "$src/candidate.json" ] && cp -a "$src" "$ws/candidates/c"
+
+        node -e '
+          const fs = require("fs"), path = require("path");
+          const [judgementFile, cDir, out] = process.argv.slice(1);
+          const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+          const j = read(judgementFile) || {};
+          const v = read(path.join(cDir, "out", "verification.json"));
+          const p = read(path.join(cDir, "out", "patch.json"));
+          const state = v ? v.terminal_state : p ? p.terminal_state : "none";
+          const combined = state === "verified";
+          const reason = combined ? "" : (v && v.reason) || (p && p.reason) || "the combination run left no verification";
+          fs.writeFileSync(out, JSON.stringify({
+            verdict: "combine",
+            delivered: combined ? "c" : j.fallback,
+            combination_state: state || "none",
+            combination_reason: reason,
+          }, null, 2) + "\n");
+        ' "$OUT/judgement.json" "$ws/candidates/c" "$OUT/settlement.json"
+
+        delivered="$(node -e 'process.stdout.write(String(require(process.argv[1]).delivered || ""))' "$OUT/settlement.json")"
+        if [ -z "$delivered" ]; then
+          echo "settle: the judgement names no fallback" >&2
+          exit 1
+        fi
+        emit "$delivered" > "$(results.delivered.path)"
+        if [ "$delivered" = c ]; then
+          echo "settle: the combination verified — it is delivered"
+        else
+          echo "settle: the combination did not verify — delivering the fallback, candidate $delivered"
+        fi

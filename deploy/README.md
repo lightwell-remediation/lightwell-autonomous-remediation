@@ -21,6 +21,7 @@ reconciles the platform, the Makefile does the three things GitOps cannot own.
 | `lightwell-agents` namespace | ServiceAccount, container budget, credentials, builds and runs |
 | Agent runtime image | Two chained BuildConfigs into the internal registry |
 | Smoke pipeline | Two agent shaped tasks in parallel, plus a MaaS credential check |
+| Trusted Profile Analyzer | `trusted-profile-analyzer` namespace: operator (`stable-v3`), PostgreSQL, a NooBaa bucket, the `trustify` realm in the cluster's Keycloak and the instance with the Lightwell OSV importers ([ADR-0013](../docs/adr/0013-trusted-profile-analyzer-in-cluster.md)). Needs `platform.tpa.keycloak.host`, about 1.2 CPU and 5 GiB, see [its README](gitops/deployments/platform/tpa/README.md) |
 
 Developer Hub is scaffolded and off. See
 [its README](gitops/deployments/platform/developer-hub/README.md).
@@ -58,6 +59,8 @@ make preflight      # read only, tells you which preset matches this cluster
 make deploy-all     # preflight + gitops + secrets + deploy, then waits
 make build-image    # usually has nothing to start, the chain fires itself
 make validate
+make tpa-load       # path A: Lightwell records into TPA (TC-7303, docs/workarounds.md)
+make tpa-onboard    # baseline of the application in TPA, once per application
 ```
 
 `make deploy-all` is re-runnable. If it stops halfway, run it again.
@@ -90,7 +93,7 @@ make deploy PRESET=values/cluster-rhoai-existing.yaml
 |---|---|
 | `make gitops` | It installs the reconciler. It cannot reconcile itself into existence |
 | `make secrets` | Nothing secret goes in git or into an Application spec |
-| the smoke PipelineRun | One shot and immutable, so under GitOps it is permanent drift |
+| the smoke PipelineRun, and every remediation run | One shot and immutable, so under GitOps it is permanent drift. The remediation Pipeline itself is reconciled (`agents-remediation-pipeline`) |
 
 Everything else is reconciled. Delete a Deployment and it comes back.
 

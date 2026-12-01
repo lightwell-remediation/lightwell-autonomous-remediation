@@ -15,6 +15,12 @@ This directory contains all Architecture Decision Records (ADRs) for the Lightwe
 | [0007](0007-in-cluster-credential-delivery.md) | In-cluster Credential Delivery | Accepted | Platform | 2026-10-15 |
 | [0008](0008-agent-runtime-image-delivery.md) | Agent Runtime Image Delivery | Accepted | Platform | 2026-10-15 |
 | [0009](0009-tekton-pipeline-orchestration.md) | Orchestrate the Remediation Sequence as a Tekton Pipeline | Accepted | Agents | 2026-10-17 |
+| [0010](0010-agent-tracing.md) | Capture Agent Traces in the Session, Export Them After the Run | Accepted | Observability | 2026-10-30 |
+| [0011](0011-target-repository-run-parameter.md) | The Target Repository Is a Run Parameter | Accepted | Agents | 2026-11-03 |
+| [0012](0012-per-deployment-app-repo-and-github-app-token.md) | One Private Repository Per Deployment, Token From a GitHub App | Proposed | Platform | 2026-11-18 |
+| [0013](0013-trusted-profile-analyzer-in-cluster.md) | Install Trusted Profile Analyzer in the Pipeline's Cluster | Proposed | Platform | 2026-11-26 |
+| [0014](0014-dual-candidate-orchestration.md) | Run Two Candidates as Child PipelineRuns of a Judged Parent | Accepted | Agents | 2026-11-30 |
+| [0015](0015-llm-as-a-judge-runtime-role.md) | The Judge Is a Read-Only Role of the Agent Runtime, Checked by a Gate | Accepted | Agents | 2026-11-30 |
 
 ## Process
 

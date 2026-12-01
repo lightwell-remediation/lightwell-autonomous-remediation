@@ -1,0 +1,75 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-collect-candidates
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Bring a dual-agent run's candidates into its workspace, under
+    candidates/<name>/, where the judge's read-only policy covers them, and
+    decide whether there is anything to judge (dual-agent.spec.md — The Judge
+    Decides Only When There Is Something to Decide):
+
+    judge           at least one candidate verified
+    nothing-needed  every analysis concluded no-action-needed
+    no-candidate    otherwise — nothing verified, and something needed doing
+
+    A computed decision, so it is a result here rather than a question for a
+    session (ADR-0005). Also written to out/collect.txt for the outcome, which
+    runs in finally and cannot read a result from a task that may be skipped.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  results:
+    - name: next
+      description: judge, nothing-needed or no-candidate.
+  steps:
+    - name: collect
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        src="/handoff/$(params.parent-run)"
+        rm -rf "$ws/candidates"
+        mkdir -p "$ws/candidates"
+
+        verified=0 total=0 needed=0
+        for dir in "$src"/*/; do
+          name="$(basename "$dir")"
+          [ "$name" = base ] && continue
+          [ -r "$dir/candidate.json" ] || { echo "collect: $name left no handoff — skipped"; continue; }
+          cp -a "$dir" "$ws/candidates/$name"
+          total=$((total + 1))
+          analysis="$(cat "$dir/analysis-state" 2>/dev/null)"
+          terminal="$(cat "$dir/terminal-state" 2>/dev/null)"
+          [ "$terminal" = verified ] && verified=$((verified + 1))
+          [ "$analysis" = no-action-needed ] || needed=1
+          echo "collect: candidate $name — analysis ${analysis:-none}, verification ${terminal:-none}"
+        done
+
+        if [ "$verified" -gt 0 ]; then
+          next=judge
+        elif [ "$total" -gt 0 ] && [ "$needed" -eq 0 ]; then
+          next=nothing-needed
+        else
+          next=no-candidate
+        fi
+        emit "$next" > "$(results.next.path)"
+        printf '%s\n' "$next" > "$OUT/collect.txt"
+        echo "collect: $verified of $total verified — next: $next"

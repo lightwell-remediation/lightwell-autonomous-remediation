@@ -1,0 +1,18 @@
+{
+  "terminal_state": "rejected",
+  "assessments": {
+    "a": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "Its demonstration asserts that a redeemed code can be redeemed again: it encodes the defect, not its absence, and passed for the wrong reason.",
+      "change": "One version property in pom.xml and one added test; no source change.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    },
+    "b": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "Same flaw: the added test asserts the vulnerable behaviour.",
+      "change": "One version property in pom.xml and one added test; no source change.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    }
+  },
+  "rationale": "Both demonstrations assert the vulnerable behaviour rather than its absence, so neither candidate's evidence shows the defect gone."
+}

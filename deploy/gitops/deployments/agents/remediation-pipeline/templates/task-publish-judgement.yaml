@@ -1,0 +1,42 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-publish-judgement
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Hand a combine judgement to the combination run: copy out/judgement.json
+    to /handoff/<parent-run>/judgement.json, where remediation-seed-combination
+    reads the base, the other candidate and what to take. The judgement stays
+    the parent's document; this is a copy for a run that has no other way to
+    read the parent's workspace.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: parent-run
+      type: string
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  steps:
+    - name: publish
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        if [ "$(state_of "$OUT/judgement.json")" != combine ]; then
+          echo "publish-judgement: the judgement is not a combine" >&2
+          exit 1
+        fi
+        cp "$OUT/judgement.json" "/handoff/$(params.parent-run)/judgement.json"
+        echo "publish-judgement: combine judgement handed to the combination run"

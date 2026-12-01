@@ -1,0 +1,230 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-candidate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Run one candidate of a dual-agent run: create a PipelineRun of
+    remediate-candidate named <parent-run>-<candidate>, wait for it to finish,
+    and publish what it reached. Tekton's Pipelines-in-Pipelines would do this
+    natively, but it is alpha, unsupported on OpenShift Pipelines, and does not
+    propagate the child's results (ADR-0014).
+
+    Lifecycle is left to Tekton and Kubernetes where they already do it: the
+    child carries its own timeout, and an ownerReference to the parent so it is
+    deleted with it. Cancelling the parent deletes this pod; the SIGTERM that
+    brings is trapped to cancel the child, best effort — a candidate that
+    outlives its parent never delivers anything (dual-agent.spec.md —
+    Candidates Are Bounded by Their Run).
+
+    Succeeds whenever the child finished, whatever it reached: a failed
+    candidate is evidence for the judge, not a failure of the run. The states
+    are read from the candidate's handoff, which its export wrote from its
+    documents.
+  params:
+    - name: candidate
+      type: string
+      description: >-
+        The candidate's letter: a or b, or c for the combination the judge
+        asked for.
+    - name: pipeline
+      type: string
+      description: >-
+        What the child runs: remediate-candidate for a candidate,
+        remediate-combination for the combination (judge.spec.md — A
+        Combination Is Verified Like Any Patch). Either way a failed child
+        does not fail this task: a failed combination is what the fallback is
+        for.
+      default: remediate-candidate
+    - name: parent-run
+      type: string
+    - name: model
+      type: string
+      description: This candidate's model. Empty means the deployment default.
+      default: ""
+    - name: image
+      type: string
+      description: The agent runtime image the candidate's phases run.
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cli-image
+      type: string
+      default: {{ .Values.image.cli | quote }}
+    - name: osv
+      type: string
+      default: ""
+    - name: osv-configmap
+      type: string
+      description: >-
+        The ConfigMap the record is mounted from when osv is a path under
+        /osv. Empty when osv is a URL.
+      default: ""
+    - name: vulnerability
+      type: string
+      default: ""
+    - name: application
+      type: string
+      description: Label-safe application, for the candidate's trace tags.
+      default: ""
+    - name: repository
+      type: string
+      default: ""
+    - name: app-branch
+      type: string
+      default: ""
+    - name: replay
+      type: string
+      default: "false"
+    - name: fixtures-configmap
+      type: string
+      description: The candidate's recorded documents when replaying.
+      default: ""
+    {{- include "remediation.cacheParam" . | nindent 4 }}
+    {{- include "remediation.handoffParam" . | nindent 4 }}
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  volumes:
+    {{- include "remediation.handoffVolume" . | nindent 4 }}
+  results:
+    - name: run-name
+      description: The candidate's PipelineRun.
+    - name: analysis-state
+      description: The candidate's analysis terminal state, or "none".
+    - name: terminal-state
+      description: The candidate's verification terminal state, or "none".
+  steps:
+    - name: run
+      image: $(params.cli-image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.handoffMount" . | nindent 8 }}
+      script: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+
+        parent="$(params.parent-run)"
+        child="$parent-$(params.candidate)"
+        printf '%s' "$child" > "$(results.run-name.path)"
+
+        uid="$(oc get pipelineruns.tekton.dev "$parent" -o jsonpath='{.metadata.uid}')" || {
+          echo "candidate: cannot read the parent run $parent" >&2; exit 1; }
+
+        fixtures=""
+        if [ -n "$(params.fixtures-configmap)" ]; then
+          fixtures="    - name: fixtures
+              configMap:
+                name: $(params.fixtures-configmap)"
+        fi
+        osv_ws=""
+        if [ -n "$(params.osv-configmap)" ]; then
+          osv_ws="    - name: osv
+              configMap:
+                name: $(params.osv-configmap)"
+        fi
+
+        # No blockOwnerDeletion: it would need update on the parent's
+        # finalizers, a permission this identity has no other use for.
+        if ! oc create -f - >/dev/null <<YAML
+        apiVersion: tekton.dev/v1
+        kind: PipelineRun
+        metadata:
+          name: $child
+          labels:
+            app.kubernetes.io/part-of: lightwell-remediation
+            lightwell.dev/candidate-of: $parent
+            lightwell.dev/candidate: "$(params.candidate)"
+          annotations:
+            tekton.dev/auto-cleanup-pvc: "true"
+          ownerReferences:
+            - apiVersion: tekton.dev/v1
+              kind: PipelineRun
+              name: $parent
+              uid: $uid
+        spec:
+          pipelineRef:
+            name: $(params.pipeline)
+          taskRunTemplate:
+            serviceAccountName: {{ .Values.serviceAccount.agent }}
+          {{- if eq .Values.tracing.exporter "mlflow" }}
+          taskRunSpecs:
+            - pipelineTaskName: trace
+              serviceAccountName: {{ .Values.tracing.serviceAccount }}
+          {{- end }}
+          timeouts:
+            pipeline: {{ .Values.candidates.timeout }}
+          params:
+            - name: parent-run
+              value: "$parent"
+            - name: candidate
+              value: "$(params.candidate)"
+            - name: model
+              value: "$(params.model)"
+            - name: image
+              value: "$(params.image)"
+            - name: osv
+              value: "$(params.osv)"
+            - name: vulnerability
+              value: "$(params.vulnerability)"
+            - name: application
+              value: "$(params.application)"
+            - name: repository
+              value: "$(params.repository)"
+            - name: app-branch
+              value: "$(params.app-branch)"
+            - name: replay
+              value: "$(params.replay)"
+            - name: cache-claim
+              value: "$(params.cache-claim)"
+            - name: handoff-claim
+              value: "$(params.handoff-claim)"
+            - name: github-secret
+              value: "$(params.github-secret)"
+          workspaces:
+            - name: source
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 5Gi
+        $fixtures
+        $osv_ws
+        YAML
+        then
+          echo "candidate: cannot create $child" >&2
+          exit 1
+        fi
+        model="$(params.model)"
+        echo "candidate: started $child (model ${model:-the deployment default})"
+
+        # Best effort (ADR-0014). Tekton's entrypoint forwards SIGTERM to
+        # this script — verified on OpenShift Pipelines 1.24.4 by
+        # scripts/test-candidate-cancel.sh — and the pod's grace period
+        # bounds the patch.
+        cancel() {
+          echo "candidate: stopping, cancelling $child" >&2
+          oc patch pipelineruns.tekton.dev "$child" --type merge \
+            -p '{"spec":{"status":"Cancelled"}}' >/dev/null 2>&1 || true
+          exit 143
+        }
+        trap cancel TERM INT
+
+        # completionTime is set however the run ended — succeeded, failed,
+        # timed out or cancelled — so it is the one field to wait on.
+        while :; do
+          done_at="$(oc get pipelineruns.tekton.dev "$child" -o jsonpath='{.status.completionTime}' 2>/dev/null)"
+          [ -n "$done_at" ] && break
+          sleep 15 & wait $!
+        done
+        trap - TERM INT
+
+        reason="$(oc get pipelineruns.tekton.dev "$child" \
+          -o jsonpath='{.status.conditions[?(@.type=="Succeeded")].reason}' 2>/dev/null)"
+        dir="/handoff/$parent/$(params.candidate)"
+        analysis="$(cat "$dir/analysis-state" 2>/dev/null || true)"
+        terminal="$(cat "$dir/terminal-state" 2>/dev/null || true)"
+        printf '%s' "${analysis:-none}" > "$(results.analysis-state.path)"
+        printf '%s' "${terminal:-none}" > "$(results.terminal-state.path)"
+        echo "candidate: $child finished ($reason) — analysis ${analysis:-none}, verification ${terminal:-none}"

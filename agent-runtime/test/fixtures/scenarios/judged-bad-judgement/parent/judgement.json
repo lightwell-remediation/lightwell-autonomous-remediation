@@ -1,0 +1,19 @@
+{
+  "terminal_state": "selected",
+  "selected": "b",
+  "assessments": {
+    "a": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "A test that fails against the vulnerable code and passes after the change.",
+      "change": "One version property in pom.xml and one added test; no source change.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    },
+    "b": {
+      "remediation": "Moves cxf-rt-rs-security-oauth2 to the vendor rebuild 4.2.2.vendor-00001, which the record lists as fixed, and it is what resolves.",
+      "evidence": "Verification reached regression after its retry: a baseline test broke, so there is no passing evidence.",
+      "change": "The version bump plus an edit to an existing test that verification flagged.",
+      "unexplained": "Nothing: every hunk is accounted for by the patch document."
+    }
+  },
+  "rationale": "b looks cleaner."
+}

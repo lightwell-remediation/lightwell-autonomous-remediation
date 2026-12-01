@@ -133,6 +133,11 @@ repository is least equipped to make. And re-capturing on a retry lets a
 regression introduced by the first attempt become the standard the second is
 measured against.
 
+A dual-agent run is the one exception to *after the analysis*: it takes the
+baseline once, before its candidates analyse, so that two candidates do not
+pay for it twice ([`dual-agent.spec.md`](dual-agent.spec.md) — The Baseline
+Is Taken Once, by the Run). The other three obligations hold unchanged.
+
 #### Scenario: Retry Measured Against the Starting State
 
 - GIVEN a regression returned to patching
@@ -212,7 +217,9 @@ merging either invalidates the other's verification.
 The dual-agent arrangement is not an exception. Several candidates of the same
 application, produced deliberately with a judge delivering one, is **one run
 with several candidates** rather than several runs; it takes this lock once
-and manages its candidates underneath.
+and manages its candidates underneath
+([`dual-agent.spec.md`](dual-agent.spec.md) — One Request, One Run, One
+Claim).
 
 #### Scenario: A Second Run on the Same Application Is Refused
 
@@ -220,6 +227,71 @@ and manages its candidates underneath.
 - WHEN another is started against that application in a different workspace
 - THEN it is refused before doing anything
 - AND the run in progress is unaffected
+
+### Requirement: Concurrent Runs on Different Applications
+
+The orchestration SHALL let runs against different applications proceed at
+the same time, and each run SHALL clone, patch and deliver against the
+repository named in its own request — never against a value shared by every
+run of the deployment.
+
+The lock above is per application, and that is the point of it: one
+vulnerability usually reaches many applications at once, and remediating them
+one after another turns a fix that takes minutes per repository into hours for
+the estate. A deployment-wide repository would let the lock admit two runs
+that then work on the same repository, which is exactly the collision the lock
+exists to prevent, without it noticing.
+
+The repository a run works on and the key it locks on SHALL be derived from
+the same input, so they cannot name different applications.
+
+Where to take the repository from is a decision recorded in
+[ADR-0011](../../docs/adr/0011-target-repository-run-parameter.md).
+
+#### Scenario: Two Applications With the Same Vulnerability
+
+- GIVEN two applications with different code, affected by the same
+  vulnerability
+- WHEN a run is started against each at the same time
+- THEN neither is refused by the other's lock
+- AND each clones only its own repository
+- AND each delivers at most one pull request, to its own repository
+
+#### Scenario: The Request Names the Repository, Not the Deployment
+
+- GIVEN a deployment whose credentials also carry a default repository
+- WHEN a run is started naming a different repository
+- THEN the run clones, patches and delivers against the repository it names
+- AND the default is not touched
+
+Each run SHALL be able to use a credential of its own application. A
+credential scoped to one repository is the narrowest one that works, and
+runs against different applications must not need one that reaches all of
+them. A deployment MAY still use one credential for every application, as a
+default for applications that have none of their own.
+
+#### Scenario: Each Application Uses Its Own Credential
+
+- GIVEN two applications, each with a credential that reaches only its own
+  repository
+- WHEN a run is started against each at the same time
+- THEN each run clones, pushes and opens its pull request with its own
+  application's credential
+- AND neither run's sessions can reach the other application's repository
+
+#### Scenario: An Application Without a Credential of Its Own
+
+- GIVEN an application with no credential of its own
+- WHEN a run is started against it
+- THEN the run uses the deployment's default credential
+- AND says so before it starts
+
+#### Scenario: A Repository the Credentials Cannot Reach
+
+- GIVEN a run naming a repository the deployment's token has no access to
+- WHEN the run clones
+- THEN it fails before any session starts, naming the repository
+- AND no other run is affected
 
 ### Requirement: Two Lifetimes, Two Volumes
 
@@ -248,7 +320,17 @@ worth doing before anyone is watching rather than during a demonstration.
 Because the cache is shared across runs — and, where different applications
 run concurrently, across applications — an implementation SHALL NOT assume
 exclusive use of it. Concurrent reads of a warm cache are safe; two runs
-populating the same cold entry can race on a partial download.
+populating the same cold entry can race on a partial download, so writes to
+the cache SHALL be serialised across runs, not only within one.
+
+#### Scenario: Two Runs Populate a Cold Cache Together
+
+- GIVEN an empty dependency cache
+- WHEN two runs against different applications sharing dependencies build at
+  the same time
+- THEN each dependency is downloaded and written once, under a lock both runs
+  respect
+- AND neither build fails on a partially written file
 
 #### Scenario: The Workspace Starts Empty
 
@@ -275,7 +357,11 @@ Milestone 2 runs this sequence more than once with different models and has a
 judge pick between the results, combine them, or reject both; delivery then
 belongs to the judge rather than to any one sequence. That is a change to what
 decides, not to how a remediation is produced, and the separation is what
-keeps it that way.
+keeps it that way. The arrangement is specified in
+[`dual-agent.spec.md`](dual-agent.spec.md) and the judge in
+[`judge.spec.md`](judge.spec.md): a sequence running as a candidate ends after
+verification, hands its candidate off, and leaves the inventory and delivery
+to the run above it.
 
 It costs nothing today. A candidate is already what the sequence leaves
 behind: the analysis, the demonstration, the patch and the verification, each
@@ -399,3 +485,9 @@ nothing above depends on how it went.
 - Pipeline tasks versus a coordinating agent:
   [ADR-0009](../../docs/adr/0009-tekton-pipeline-orchestration.md), which also
   records why RHOAI AI Pipelines and Argo Workflows were set aside
+- Where a run takes its target repository from, so that runs against different
+  applications can proceed concurrently:
+  [ADR-0011](../../docs/adr/0011-target-repository-run-parameter.md)
+- Several candidates of one application under one claim, and the judge that
+  delivers one: [`dual-agent.spec.md`](dual-agent.spec.md),
+  [`judge.spec.md`](judge.spec.md)

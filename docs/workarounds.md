@@ -10,6 +10,13 @@ Active workarounds applied in this project. Each entry documents a known issue a
   [ROADMAP — Phase 3](ROADMAP.md#phase-3-inventory-validation-tpa)
 - **Expected resolution**: Milestone 2 (RH One 2027) — TPA on the pipeline's
   own cluster
+- **Status (2026-11-30)**: the in-cluster install is written
+  ([ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md),
+  `deploy/gitops/deployments/platform/tpa/`, `platform.tpa`) and validated on
+  two clusters, the second from scratch. What stays blocked is the Lightwell
+  data in TPA (TC-7303 entry below): with TPA 3.1.2 the pull request's TPA
+  section reports `CVE-2026-68079` as "not reported" in both inventories. Delete
+  this entry when the comparison can be shown.
 
 ### Problem
 
@@ -54,3 +61,98 @@ loaded: point the four `TPA_*` values in `secrets/secrets.env` at it, run
 The pull request's *Inventory validated in Trusted Profile Analyzer* section
 should show the vulnerability affected in the baseline and gone on the branch.
 Then delete this entry. No code changes — the instance is configuration.
+
+## TPA 3.1.1 refuses Lightwell credentials mounted from a Secret
+
+- **Date**: 2026-11-27 (applied in the `tpa` chart, verified on a cluster)
+- **Affected version**: Red Hat Trusted Profile Analyzer 3.1.1 and 3.1.2
+- **Bug/Issue**: [TC-7588](https://redhat.atlassian.net/browse/TC-7588)
+- **Expected resolution**: not announced
+
+### Problem
+
+The importer logs `file credential source is disabled; set
+IMPORTER_CREDENTIAL_PATHS to allow one or more paths` and never reads the
+Lightwell repositories.
+
+### Workaround
+
+Set `IMPORTER_CREDENTIAL_PATHS` on the `importer` Deployment to the directory
+the `rhtpa-rhlw-creds` Secret is mounted at. The operator's chart has no value
+for it: `modules.importer.credentialPaths` and `extraEnv` are accepted by the CR
+and ignored (checked on 3.1.2), so a PostSync Job
+(`templates/importer-credential-paths.yaml`) runs `oc set env` once the
+operator has created the Deployment. Found in
+[rmarting/rhtpa-openshift-demo](https://github.com/rmarting/rhtpa-openshift-demo#unable-to-authenticate-to-lightwell-network-repositories).
+
+### How to verify the fix
+
+Remove the Job and check that the importer logs no `file credential source is
+disabled` error. Then delete this entry.
+
+## TPA 3.1.1 rejects the Lightwell Maven ecosystem
+
+- **Date**: 2026-11-27 (workaround applied and run on a cluster)
+- **Affected version**: Red Hat Trusted Profile Analyzer 3.1.1 and **3.1.2**
+  (`stable-v3` resolves to 3.1.2; the importer still logs the error there)
+- **Bug/Issue**: [TC-7303](https://redhat.atlassian.net/browse/TC-7303)
+- **Expected resolution**: the issue says 3.1.2, which did not fix it. Unknown.
+
+### Problem
+
+The importer rejects every record whose ecosystem is `Red Hat Lightwell:Maven`
+(`unknown variant ... expected Ecosystem`), so the Java remediation records
+never reach the instance.
+
+### Workaround
+
+Load the records through the API with the ecosystem rewritten from
+`Red Hat Lightwell:Maven` to `Maven`: `scripts/tpa-load-lightwell.sh`. TPA
+accepts them that way (HTTP 201; 303 of 303 records loaded on 2026-11-27) and
+matches on the purl, the affected range and the fixed version, which are
+untouched. The cost is that a record no longer says it came from Lightwell.
+Run it after `make secrets` and before the first run; rerun it to pick up new
+records. The Roman's reference deployment
+([rmarting/rhtpa-openshift-demo](https://github.com/rmarting/rhtpa-openshift-demo))
+has no workaround, only the note that 3.1.2 would fix it, which it did not.
+
+### Checked on a fresh cluster, 2026-11-30: the demo CVE cannot be shown
+
+`CVE-2026-68079` exists only in the hash-named records, so with TPA 3.1.2:
+
+- the importer rejects those records (about 1,460 `unknown variant` errors in
+  one pass) and ingests only the older `x_RHLW-CVE-*` ones, which link their CVE
+  through the id, and the repository has none for this CVE;
+- the 317 records `make tpa-load` uploads are accepted but carry no
+  vulnerability (the CVEs are in `upstream`);
+- result: the baseline of the demo application shows 0 vulnerabilities and the
+  pull request's TPA section says "not reported" for both inventories. The
+  agent's patch itself is correct (`cxf.version` 4.2.2 -> 4.2.2.rhlw-00006).
+
+Validate again with a TPA that reads the Lightwell ecosystem (or `upstream`).
+Not worked around on purpose: it would mean rewriting Lightwell's records
+beyond the ecosystem name. Roman's reference deployment has the same open issue
+and has started importing the Lightwell VEX repository
+(`redhat-lightwell-vex-java-remediated`, disabled in his repo); untested here.
+
+### What the workaround does not solve (seen 2026-11-27, not fixed here on purpose)
+
+The loader changes one thing in a record, the ecosystem, and nothing else. Two
+effects of leaving the rest as Lightwell publishes it, to report to whoever owns
+TC-7303:
+
+- **A hash-named record has no CVE for TPA.** The CVEs it fixes are in
+  `upstream`, and TPA links vulnerabilities by `id` and `aliases`: the advisory
+  loads with no vulnerability and matches nothing. The older
+  `x_RHLW-CVE-<cve>-<version>` records carry the CVE in the id and do link.
+  Whether copying `upstream` into `aliases` works is not verified.
+- **One advisory per release line, all `introduced: "0"`.** TPA reads the range,
+  not `versions`, so a fixed version can still count as affected by the advisory
+  of a higher line (1.5.38.rhlw-00006 against the 1.6.1 line's fix). The
+  `x_RHLW-*` records the importer loads untouched behave the same.
+
+### How to verify the fix
+
+The importer log shows no `Red Hat Lightwell:Maven` error. Then delete this
+entry and `scripts/tpa-load-lightwell.sh`. Still to check: a CVE fixed by a
+Lightwell rebuild shows as fixed in the pull request's TPA section.

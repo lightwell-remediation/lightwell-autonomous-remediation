@@ -43,10 +43,10 @@ fi
 # The commands the runtime hands out are ones the policies allow, in both forms.
 for command in "mvn -B test -Dtest=" "mvn -s settings.xml -B test -Dtest=" \
                "mvn -B test-compile" "mvn -s settings.xml -B test-compile"; do
-  if grep -qF "\"Bash($command" "$SCRIPT_DIR/../claude/settings.exploit.json"; then
-    ok "exploit policy allows '$command…'"
+  if grep -qF "\"Bash($command" "$SCRIPT_DIR/../claude/settings.demonstrate.json"; then
+    ok "demonstrate policy allows '$command…'"
   else
-    nok "exploit policy does not allow '$command…'"
+    nok "demonstrate policy does not allow '$command…'"
   fi
 done
 

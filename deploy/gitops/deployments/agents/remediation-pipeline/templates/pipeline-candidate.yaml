@@ -1,0 +1,241 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-candidate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    One candidate of a dual-agent run: seed from the parent's base → analyse →
+    remediable? → demonstrate → patch → verify, with the same bounded retry as
+    remediate, then hand everything off. No clone and no baseline — the parent
+    took both once — and no inventory or delivery: those belong to the parent,
+    after the judge.
+
+    Started by the parent's remediation-candidate task, never on its own in
+    normal use; it may be, for debugging, against a base already published.
+    remediate is untouched and remains the single-sequence way to run.
+
+    Behaviour contract: specs/agents/dual-agent.spec.md
+    Decision:           docs/adr/0014-dual-candidate-orchestration.md
+  params:
+    - name: parent-run
+      type: string
+      description: The dual-agent run, which owns the handoff and the trace grouping.
+    - name: candidate
+      type: string
+      description: This candidate's letter. Suffixes its trace sessions.
+    - name: model
+      type: string
+      default: ""
+    - name: osv
+      type: string
+      default: ""
+    - name: vulnerability
+      type: string
+      default: ""
+    - name: application
+      type: string
+      description: Label-safe application, for the trace tags only. Candidates take no claim.
+      default: ""
+    - name: repository
+      type: string
+      default: ""
+    - name: app-branch
+      type: string
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: handoff-claim
+      type: string
+      default: {{ .Values.candidates.claimName | quote }}
+    - name: github-secret
+      type: string
+      default: {{ .Values.secrets.github | quote }}
+    - name: replay
+      type: string
+      default: "false"
+  workspaces:
+    - name: source
+      description: This candidate's own checkout and documents. Discarded with the run.
+    - name: fixtures
+      description: This candidate's recorded documents. Bound only when replaying.
+      optional: true
+    - name: osv
+      description: The vulnerability record, mounted. Unbound when osv is a URL.
+      optional: true
+
+  tasks:
+    - name: seed
+      taskRef:
+        name: remediation-seed-candidate
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(params.parent-run)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: analyze
+      runAfter: [seed]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: analyze
+        - name: document
+          value: analysis.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: candidate
+          value: $(params.candidate)
+        - name: fixture
+          value: analysis.json
+      workspaces: &phaseWorkspaces
+        - name: source
+          workspace: source
+        - name: fixtures
+          workspace: fixtures
+        - name: osv
+          workspace: osv
+
+    # The parent's baseline was green, or this run would not exist; so the
+    # analysis alone gates the demonstration.
+    - name: demonstrate
+      runAfter: [analyze]
+      retries: 1
+      when:
+        - input: $(tasks.analyze.results.terminal-state)
+          operator: in
+          values: ["remediable"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: demonstrate
+        - name: document
+          value: exploit.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: candidate
+          value: $(params.candidate)
+        - name: fixture
+          value: exploit.json
+      workspaces: *phaseWorkspaces
+
+    - name: patch-and-verify
+      runAfter: [demonstrate]
+      retries: 1
+      when:
+        - input: $(tasks.demonstrate.results.terminal-state)
+          operator: in
+          values: ["demonstrated", "not-demonstrable"]
+      taskRef:
+        name: remediation-patch-and-verify
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: replay
+          value: $(params.replay)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+        - name: candidate
+          value: $(params.candidate)
+        - name: fixture-patch
+          value: patch.json
+        - name: fixture-verify
+          value: verification.json
+        - name: fixture-verify-retry
+          value: verification.retry.json
+      workspaces: *phaseWorkspaces
+
+  finally:
+    # Whatever happened above: a failed candidate is evidence for the judge.
+    - name: export
+      taskRef:
+        name: remediation-export-candidate
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(params.parent-run)
+        - name: candidate
+          value: $(params.candidate)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.model)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # Into the parent's grouping, so one dual-agent run is one experiment;
+    # the candidate letter tells the sessions apart (ADR-0010).
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(params.parent-run)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source

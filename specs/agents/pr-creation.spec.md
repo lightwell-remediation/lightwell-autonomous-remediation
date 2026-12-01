@@ -24,6 +24,26 @@ above still holds, and nothing else about this capability changes
 ([orchestration-strategy.spec.md](orchestration-strategy.spec.md) —
 Producing a Candidate Is Separable From Delivering It).
 
+### Requirement: A Judged Candidate Carries Its Judgement
+
+Where the candidate delivered was chosen by a judge
+([`judge.spec.md`](judge.spec.md)), the judgement SHALL be part of the
+evidence the body is written from: the verdict, why the delivered change was
+preferred, a summary of what was not delivered, the models of both candidates
+and of the judge, and — where a combination was attempted and the fallback
+delivered instead — what the combination was and the evidence that it failed.
+At most one pull request SHALL be opened per judged run.
+
+The rest of this spec applies unchanged: the judgement is one more document,
+and the body still claims nothing the documents do not establish.
+
+#### Scenario: Body of a Judged Delivery
+
+- GIVEN a judgement selecting candidate a over candidate b
+- WHEN the pull request is written
+- THEN its body states the verdict and the rationale
+- AND summarises candidate b and why it was not delivered
+
 Delivery is the point at which a machine's work starts asking for a human's
 attention, and a pull request is a claim that something is ready to merge. A
 remediation that regressed behaviour, or whose evidence could not be
@@ -200,5 +220,7 @@ the working tree and does not build anything.
   [ADR-0005](../../docs/adr/0005-determinism-boundary.md). Branching, committing
   and opening the request are commands; the body is not, and it is the only
   part of this capability a model is needed for.
-- Orchestration strategy: pending
-  [orchestration-strategy.spec.md](orchestration-strategy.spec.md)
+- Orchestration strategy:
+  [orchestration-strategy.spec.md](orchestration-strategy.spec.md),
+  [ADR-0009](../../docs/adr/0009-tekton-pipeline-orchestration.md)
+- Delivery owned by the dual-agent run: [dual-agent.spec.md](dual-agent.spec.md)
