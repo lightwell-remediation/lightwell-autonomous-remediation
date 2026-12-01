@@ -41,6 +41,7 @@ agent-runtime/
 │   │                               # did it produce usable output?
 │   ├── check-judgement.js          # does the verdict contradict the candidates' evidence?
 │   ├── judgement-section.js        # the judgement as a section of the PR body
+│   ├── retry-brief.js              # patch's second attempt: what verification found
 │   ├── assess-exploit.js           # does the generated test demonstrate anything?
 │   ├── governed-artifacts.js       # what does this version declaration move?
 │   ├── api-signatures.sh           # public API of the classes a defect names
@@ -261,6 +262,14 @@ reach `verified`. A `combine` or `rejected` verdict is a judgement that
 stands; whether the run delivers is the pipeline's decision. When a judged
 candidate is delivered, `deliver` appends `lib/judgement-section.js` to the
 body the same way it appends the TPA section.
+
+A second attempt at `patch` — after verification returned a regression —
+starts from what that verification found. Where `out/verification.json`
+reached `regression`, `run-agent.sh` appends `lib/retry-brief.js`'s section to
+the prompt: why it did not verify, the exploit test that still fails (named,
+with what it asserts and exercises, from `exploit.json`), the tests the change
+broke, and what was not established. A first attempt gets no such section;
+both get the demonstration document as an input.
 
 A combination the judge asks for is patched by the ordinary `patch` role.
 Where the workspace holds `out/combination.json` — which only the combination

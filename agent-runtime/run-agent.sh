@@ -370,6 +370,18 @@ if [[ -z "$TASK" ]]; then
   TASK="$(cat "$role_prompt")"
   # Same role, same policy, same gate: a combination is a patch with more to
   # read, not a capability of its own.
+  # A second attempt starts from what the first one's verification found,
+  # stated by the runtime rather than left for the session to discover: the
+  # retry is for the cause the first attempt missed (code-patching.spec.md —
+  # A Returned Regression Is Addressed at Its Cause). Nothing is appended
+  # unless the previous verification reached `regression`.
+  if [[ "$ROLE" == "patch" && -r "$VERIFICATION_FILE" ]]; then
+    retry_brief="$(node "${RETRY_BRIEF:-$SCRIPT_DIR/lib/retry-brief.js}" "$VERIFICATION_FILE" "$EXPLOIT_FILE" 2>/dev/null || true)"
+    if [[ -n "$retry_brief" ]]; then
+      TASK+="$retry_brief"
+      log "second attempt: the previous verification's findings are in the prompt"
+    fi
+  fi
   if [[ "$ROLE" == "patch" && -r "$COMBINATION_FILE" ]]; then
     [[ -r "$PROMPTS_DIR/patch-combination.md" ]] \
       || die "a combination is seeded but $PROMPTS_DIR/patch-combination.md is missing"

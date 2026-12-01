@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# run-agent-judge.test.sh — run-agent.sh end to end for the dual-agent run's
-# sessions — the judge, and patch seeded with a combination — with a stub in
+# run-agent-judge.test.sh — run-agent.sh end to end for the judge, patch
+# seeded with a combination, and patch's second attempt — with a stub in
 # place of the harness. No model, no network.
 #
 # The gate tests call lib/check-judgement.js directly, and the replay
@@ -121,6 +121,39 @@ grep -qF "$ws/out/combination-other.diff" "$ws/prompt.txt" 2>/dev/null && ! grep
 patch no
 ! grep -q '## This is a combination' "$TMP/patch-no/prompt.txt" 2>/dev/null \
   && ok "an ordinary patch gets no combination brief" || nok "an ordinary patch gets no combination brief"
+
+printf '\nrun-agent.sh --role patch, second attempt\n'
+
+# retry <verification-state> → prompt kept in $ws/prompt.txt
+retry() {
+  local ws="$TMP/retry-$1"
+  mkdir -p "$ws/repo" "$ws/out"
+  git -C "$ws/repo" init -q 2>/dev/null
+  git -C "$ws/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+  echo '{"id":"GHSA-test"}' >"$ws/record.json"
+  echo '{"terminal_state":"remediable","remediating_version":"2"}' >"$ws/out/analysis.json"
+  echo '{"terminal_state":"demonstrated","test":"com.example.ReplayTest#codeIsSingleUse","file":"src/test/java/com/example/ReplayTest.java","asserts":"a redeemed code is rejected","exercises":"CodeProvider#removeCodeGrant"}' >"$ws/out/exploit.json"
+  if [ "$1" != none ]; then
+    printf '{"terminal_state":"%s","reason":"the exploit test still fails","exploit_test":{"available":true,"failed_before":true,"passed_after":false},"regressions":[],"missing_or_altered":[],"not_established":"the replay defect is not corrected"}\n' "$1" >"$ws/out/verification.json"
+  fi
+  ( export PATH="$TMP/bin:$PATH" STUB_ROLE=patch WORKSPACE="$ws" SECRETS_FILE=/dev/null \
+           MAAS_BASE_URL=http://maas.invalid MAAS_API_KEY=stub MAAS_MODEL=m GITHUB_TOKEN=
+    "$RUNTIME" --role patch --no-clone --osv "$ws/record.json" ) >"$ws.log" 2>&1
+}
+
+retry regression
+grep -q '## This is the second attempt' "$TMP/retry-regression/prompt.txt" 2>/dev/null \
+  && ok "after a regression, the findings are in the prompt" || nok "after a regression, the findings are in the prompt"
+grep -q 'com.example.ReplayTest#codeIsSingleUse' "$TMP/retry-regression/prompt.txt" 2>/dev/null \
+  && grep -q 'The defect is still there' "$TMP/retry-regression/prompt.txt" \
+  && ok "it names the exploit test that still fails" || nok "it names the exploit test that still fails"
+retry verified
+! grep -q '## This is the second attempt' "$TMP/retry-verified/prompt.txt" 2>/dev/null \
+  && ok "a verified previous attempt adds nothing" || nok "a verified previous attempt adds nothing"
+retry none
+! grep -q '## This is the second attempt' "$TMP/retry-none/prompt.txt" 2>/dev/null \
+  && grep -qF "$TMP/retry-none/out/exploit.json" "$TMP/retry-none/prompt.txt" \
+  && ok "a first attempt gets no brief, but the demonstration as an input" || nok "a first attempt gets no brief, but the demonstration as an input"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

@@ -80,6 +80,7 @@ ENV SECRETS_FILE=/dev/null \
     TPA_VERDICT=/opt/agent-runtime/lib/tpa-verdict.js \
     TPA_SECTION=/opt/agent-runtime/lib/tpa-section.js \
     JUDGEMENT_SECTION=/opt/agent-runtime/lib/judgement-section.js \
+    RETRY_BRIEF=/opt/agent-runtime/lib/retry-brief.js \
     WORKSPACE=/workspace
 
 # Maven writes its local repository under HOME; under an arbitrary UID that

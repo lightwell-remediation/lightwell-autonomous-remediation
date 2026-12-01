@@ -11,6 +11,9 @@ You are done when the output document is written. Write it and stop.
 - What the version declaration governs, and whether each of those is published
   at the remediating version: `{{GOVERNED_PATH}}`
 - Every file the repository tracks: `{{SOURCES_PATH}}`
+- The test written to demonstrate the defect — which test, what it asserts and
+  what it exercises: `{{DEMONSTRATION_PATH}}`. Your change has to make that
+  test pass without editing it
 - The application: your working directory
 
 Read those files first. They tell you what exists, so you never have to go
