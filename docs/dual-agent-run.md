@@ -25,7 +25,7 @@ unchanged and still valid on its own ([orchestration.md](orchestration.md)).
 | PipelineRuns | One | The parent plus `<run>-a`, `<run>-b` and, on `combine`, `<run>-c` |
 | Models | `--model` | `--model-a`, `--model-b`, `--judge-model`, `--combine-model` |
 | Launch | `scripts/run-remediation.sh <record>` | `scripts/run-remediation.sh <record> --judged` |
-| Measured duration | 7–11 min | 19m33s (one real run, path A) |
+| Measured duration | 7–11 min | 19m33s and 23m25s (two real runs, path A) |
 
 Both candidates use the same harness and, by default, the same model.
 Different models are a parameter away; a different harness waits for a
@@ -225,8 +225,19 @@ this branch:
   deliver 1m38s. One pull request,
   [lw-apache-cxf-demo-pmxh6#2](https://github.com/lightwell-remediation/lw-apache-cxf-demo-pmxh6/pull/2).
 
-Not yet seen in a real run: `combine`, `rejected`, and a choice between two
-verified candidates — each needs the judge to arrive there on its own.
+2026-12-01, same cluster, a freshly provisioned application repository
+(`provision-app-repo.sh pmxh6-b --no-push`, run with `--repo`):
+
+- Real run `demo-pmxh6-b-cve-2026-68079-wtpl9`: 23m25s. **Both candidates
+  verified** (14m16s and 14m32s, each after its retry); the judge (~$0.21)
+  selected a over b for a plain unit test against b's full Spring context,
+  with the same fix in both.
+  [lw-apache-cxf-demo-pmxh6-b#1](https://github.com/lightwell-remediation/lw-apache-cxf-demo-pmxh6-b/pull/1).
+  Tekton reports such a run `Completed` rather than `Succeeded`, because the
+  combination tasks were skipped; both mean success.
+
+Not yet seen in a real run: `combine` and `rejected` — each needs the judge to
+arrive there on its own.
 
 ## Troubleshooting
 

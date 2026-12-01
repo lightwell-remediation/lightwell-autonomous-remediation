@@ -270,8 +270,14 @@ seen in a real run — that needs the judge to choose `combine` on its own.
   alone did not remediate. The rationale, the table of candidates and the
   shared-model disclosure reached the pull request
   ([lw-apache-cxf-demo-pmxh6#2](https://github.com/lightwell-remediation/lw-apache-cxf-demo-pmxh6/pull/2)).
-- **Not yet exercised for real:** a choice between two *verified* candidates,
-  `rejected` and `combine` — only replayed.
+- **Two verified candidates, real run** `demo-pmxh6-b-cve-2026-68079-wtpl9`
+  (2026-12-01, a fresh application repository): both applied the same
+  version and the same source fix; the judge (~$0.21) selected a for its
+  exploit test — a plain unit test, where b's loaded the whole Spring context
+  to exercise one method. A difference of quality, not of correctness, which
+  is what the judge exists to weigh
+  ([lw-apache-cxf-demo-pmxh6-b#1](https://github.com/lightwell-remediation/lw-apache-cxf-demo-pmxh6-b/pull/1)).
+- **Not yet exercised for real:** `rejected` and `combine` — only replayed.
 
 ## Related Decisions
 - [ADR-0014](0014-dual-candidate-orchestration.md): where the judge runs and
