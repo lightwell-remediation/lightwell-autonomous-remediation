@@ -53,57 +53,17 @@ one toolchain.
 ## The dual-agent run
 
 `remediate-judged` is a second way to run a remediation, next to `remediate`,
-which it does not change. Two candidates remediate the same vulnerability
-independently and a judge decides which one, if any, reaches a reviewer.
-
-```
-claim → checkout → baseline → green? → candidate-a ‖ candidate-b → collect → judge ─┬ selected ─────────────────────────────────────────┬→ adopt → sbom → deliver
-                               │ no      (each a PipelineRun of      │                ├ combine → publish-judgement → combine (<run>-c) → settle ┘   (c if verified,
-                               ↓          remediate-candidate)       │                │                                                             else the fallback)
-                     no candidate started                            │                └ rejected → run fails, no pull request
-                                                                     ├ nothing verified → no judgement, run fails
-                                                                     └ every analysis no-action-needed → run succeeds
-finally: outcome · trace · cleanup
-```
-
-- **One checkout and one baseline**, taken by the parent before either
-  candidate starts and published to the `lightwell-candidates` volume. Each
-  candidate seeds its workspace from it, so both work on the same commit and
-  are verified against the same baseline.
-- **Each candidate is a PipelineRun of its own**, `<run>-a` and `<run>-b`, of
-  the Pipeline `remediate-candidate`: seed → analyse → demonstrate →
-  patch+verify, with the same retries as `remediate`, and no inventory or
-  delivery. Its `finally` hands its documents and its diff off to the parent,
-  and exports its traces into the parent's MLflow experiment with the
-  candidate letter as the session suffix. The parent's `candidate-a` and
-  `candidate-b` tasks create these runs with `oc` and wait for them.
-  Tekton's Pipelines-in-Pipelines would do it natively but is alpha,
-  unsupported, and does not return the child's results (ADR-0014).
-- **A failed candidate does not fail its task** in the parent: it is evidence
-  for the judge. Its own run shows the failure.
-- **`collect`** brings the candidates into the parent's workspace and decides
-  whether there is anything to judge. **`judge`** is the runtime's read-only
-  `judge` role; its gate refuses a verdict that selects a candidate whose
-  verification did not reach `verified`. **`adopt`** applies the selected
-  candidate's diff to the parent's checkout with `git apply`, and the existing
-  `sbom` and `deliver` run on it. The pull request carries the judgement.
-- **`combine`** starts a third child, `<run>-c` of `remediate-combination`:
-  the base candidate's change applied to the checkout, then patch — with the
-  combination brief appended to its prompt — and verify, with the usual
-  retry. `settle` delivers it if it verified and the judge's fallback
-  otherwise; a failed combination fails only its own run.
-- **Lifecycle.** A candidate has its own timeout and is deleted with its
-  parent (an `ownerReference`). Cancelling the parent cancels its candidates
-  on a best-effort basis; one that keeps running never delivers anything.
-  `cleanup` removes the parent's handoff and any left by runs that have
-  finished — including cancelled runs, whose `finally` never ran.
+which it does not change: one checkout and baseline, two candidates in
+parallel as PipelineRuns of their own (`<run>-a`, `<run>-b`), a judge, a
+third child for a combination when the judge asks for one (`<run>-c`), and at
+most one pull request.
 
 ```bash
-scripts/run-remediation.sh <record> --judged [--model-a M] [--model-b M] [--judge-model M] [--combine-model M]
+scripts/run-remediation.sh <record> --judged
 ```
 
-Eight replay scenarios cover it (`judged-*`, run by `test-pipeline.sh` with
-the rest).
+Task by task, how it ends, the handoff, reading and testing it:
+[dual-agent-run.md](dual-agent-run.md).
 
 ## Deploying
 

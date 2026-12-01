@@ -740,7 +740,7 @@ Tasks:
       `remediate-judged` and `remediate-candidate` next to an unchanged
       `remediate`, one checkout and baseline, candidates as child
       PipelineRuns, `run-remediation.sh --judged`, seven `judged-*` replay
-      scenarios ([orchestration.md](orchestration.md#the-dual-agent-run),
+      scenarios ([dual-agent-run.md](dual-agent-run.md),
       [ADR-0014](adr/0014-dual-candidate-orchestration.md)). Same harness
       and model for both candidates for now. *Validated 2026-11-30 on
       pmxh6 (OpenShift Pipelines 1.24.4):* all 13 replay scenarios

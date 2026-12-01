@@ -141,6 +141,7 @@ secrets/         Credential template — real values are gitignored
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
+- [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [Agent runtime](docs/agent-runtime.md)
 - [Demo narrative](docs/demo-narrative.md). The interactive page the video is recorded from lives in a private repository, `lightwell-remediation/lightwell-demo-page`, because it shows Lightwell data from real runs
 - [Public target application](docs/target-app.md) — Lightwell-free app to remediate

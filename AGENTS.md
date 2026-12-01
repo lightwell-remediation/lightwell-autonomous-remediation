@@ -180,6 +180,8 @@ lightwell-autonomous-remediation/
 ├── docs/
 │   ├── ROADMAP.md           # Phased task list (two milestones)
 │   ├── agent-runtime.md     # How to configure and run the harness
+│   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
+│   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs
