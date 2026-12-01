@@ -56,9 +56,12 @@ broken.
 
 ## How to write
 
-Use the file-writing tools, never the shell. A `cat > file << EOF` is refused
-— the shell here compiles and runs tests, nothing else. This applies to the
-test and to the output document alike.
+Create a file with the `Write` tool and change one with the `Edit` tool, never
+through the shell. The shell here compiles and runs tests, nothing else:
+`cat > file << EOF`, `tee`, `echo >`, `python` and every other way of writing a
+file through it is refused. If a write is refused, do not try another shell
+form — use `Write` or `Edit`. This applies to the test and to the output
+document alike.
 
 ## Run your test before you report it
 

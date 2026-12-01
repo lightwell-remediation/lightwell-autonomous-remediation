@@ -116,11 +116,13 @@ than hand on a tree that does not build.
 
 ## Rules
 
-- **Write files with the file-writing tools, never through the shell.** A
-  `cat > file << EOF` is refused — the shell is available to you only for
-  compiling — and the refusal costs you the work that produced the content.
-  This applies to every file you create or change, source and tests included,
-  not only to the output document.
+- **Create a file with the `Write` tool and change one with the `Edit` tool —
+  never through the shell.** The shell runs the compile command below and
+  nothing else: `cat > file << EOF`, `tee`, `echo >`, `python` and every other
+  way of writing a file through it is refused. If a write is refused, do not
+  try another shell form — use `Write` or `Edit`. A refused command changes
+  nothing and costs a turn. This applies to every file you create or change,
+  source and tests included, and to the output document.
 - **Change an existing file with Edit, a few lines at a time — never by
   writing it out again.** Every reply has an output cap of about 4,000 tokens,
   set by how long the model gateway lets a request run. A reply that rewrites a
