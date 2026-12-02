@@ -157,23 +157,6 @@ detects it and leaves the operator alone. It adds the cluster-admin lines to
 the ArgoCD RBAC policy without replacing it, and `make validate` judges only
 the Applications this bootstrap created.
 
-```bash
-oc login ...
-cd deploy
-make preflight      # read only: names what is missing and which preset fits
-make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
-make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
-make tpa-load       # path A only: Lightwell records into TPA (workaround TC-7303)
-make tpa-onboard    # the application's baseline in TPA, once per application
-cd ..
-```
-
-`tpa-load` and `tpa-onboard` come last because they need the Trusted Profile
-Analyzer instance up (`make validate` checks it) and, for path A, the `LW_*`
-credentials. TPA's own importer cannot load the Lightwell records yet: it
-rejects their `Red Hat Lightwell:Maven` ecosystem ([workarounds](workarounds.md)),
-so `tpa-load` sends them through the API. Skip both on path B without TPA.
-
 **Cluster values — `deploy/values/local.yaml`** (gitignored, no credentials). Create
 it before `make deploy-all`; it is applied last and wins over the preset. On
 every cluster set at least the domain and the Keycloak host; add
@@ -181,6 +164,7 @@ every cluster set at least the domain and the Keycloak host; add
 `bootstrap.targetRevision` only to follow a branch (the default is `main`):
 
 ```bash
+oc login ...
 cp deploy/values/local.example.yaml deploy/values/local.yaml
 oc get ingresses.config cluster -o jsonpath='{.spec.domain}'   # -> cluster.domain
 make -C deploy preflight    # prints the Keycloak it found: namespace/name and host
@@ -200,6 +184,22 @@ platform:
       crName: keycloak
       host: sso.apps.cluster-<guid>.dyn.redhatworkshops.io   # public host, no scheme
 ```
+
+```bash
+cd deploy
+make preflight      # read only: names what is missing and which preset fits
+make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
+make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
+make tpa-load       # path A only: Lightwell records into TPA (workaround TC-7303)
+make tpa-onboard    # the application's baseline in TPA, once per application
+cd ..
+```
+
+`tpa-load` and `tpa-onboard` come last because they need the Trusted Profile
+Analyzer instance up (`make validate` checks it) and, for path A, the `LW_*`
+credentials. TPA's own importer cannot load the Lightwell records yet: it
+rejects their `Red Hat Lightwell:Maven` ecosystem ([workarounds](workarounds.md)),
+so `tpa-load` sends them through the API. Skip both on path B without TPA.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
