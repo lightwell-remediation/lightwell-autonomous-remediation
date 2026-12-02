@@ -80,6 +80,13 @@ gh repo create <you>/<app> --private --template lightwell-remediation/document-i
 
 **Automated:** the `provision-app-repo` skill does this step and mints the token for it (`scripts/provision-app-repo.sh <name>`, add `--template document-intake-service` for path B; [ADR-0012](adr/0012-per-deployment-app-repo-and-github-app-token.md)). The commands above are what it runs.
 
+On a **fresh cluster, run it before `make deploy-all` (step 3)** and expect its
+last line to be `FAIL  lightwell-github could not be applied`: the script also
+tries to write the `lightwell-github` Secret, and the `lightwell-agents`
+namespace does not exist yet. That is harmless. `APP_REPO` and `GITHUB_TOKEN`
+are already in `secrets/secrets.env`, and `make deploy-all` creates the Secret
+from that file. Run it after step 3 instead and it updates the Secret directly.
+
 Note `<you>/<app>`: it is `APP_REPO` in the next step, and the repository the
 GitHub token is scoped to.
 
@@ -137,7 +144,15 @@ Content – OpenShift Base**:
   presets in [deploy/README.md](../deploy/README.md#cluster-presets).
 - *Existing GitOps Repo*: unchecked. The steps below drive the bootstrap.
 
-That item comes with OpenShift GitOps already installed. `make deploy-all`
+Other catalog items work too, validated 2026-12-02 on **OpenShift Container
+Platform Cluster (Multi-Cloud)** (OpenShift 4.22.22, one node, 31 CPU / 124 GiB,
+external ODF, RHBK operator and cert-manager preinstalled, **no** OpenShift
+GitOps). What the bootstrap needs from whichever one you pick: ODF with a
+`cephfs` StorageClass (the dependency cache) and NooBaa (TPA's bucket), and the
+RHBK operator with a `Keycloak` custom resource (TPA signs in against it, see
+`platform.tpa.keycloak.host` below). `make preflight` checks every one.
+
+The *Field Sourced Content* item comes with OpenShift GitOps already installed. `make deploy-all`
 detects it and leaves the operator alone. It adds the cluster-admin lines to
 the ArgoCD RBAC policy without replacing it, and `make validate` judges only
 the Applications this bootstrap created.
@@ -159,21 +174,39 @@ credentials. TPA's own importer cannot load the Lightwell records yet: it
 rejects their `Red Hat Lightwell:Maven` ecosystem ([workarounds](workarounds.md)),
 so `tpa-load` sends them through the API. Skip both on path B without TPA.
 
-If you forked this repository, point ArgoCD at the fork first, because it
-reconciles from git and not from your laptop:
+**Cluster values — `deploy/values/local.yaml`** (gitignored, no credentials). Create
+it before `make deploy-all`; it is applied last and wins over the preset. On
+every cluster set at least the domain and the Keycloak host; add
+`bootstrap.repoURL` only if you forked the repository, and
+`bootstrap.targetRevision` only to follow a branch (the default is `main`):
 
 ```bash
 cp deploy/values/local.example.yaml deploy/values/local.yaml
-# set bootstrap.repoURL, and cluster.domain from:
-oc get ingresses.config cluster -o jsonpath='{.spec.domain}'
+oc get ingresses.config cluster -o jsonpath='{.spec.domain}'   # -> cluster.domain
+make -C deploy preflight    # prints the Keycloak it found: namespace/name and host
+```
+
+```yaml
+# deploy/values/local.yaml
+bootstrap:
+  targetRevision: main                  # a branch while a change is in review; ArgoCD
+                                        # reads git, so push it first
+cluster:
+  domain: apps.cluster-<guid>.dyn.redhatworkshops.io
+platform:
+  tpa:
+    keycloak:                           # skip the block with platform.tpa.enabled: false
+      namespace: keycloak               # oc get keycloak -A
+      crName: keycloak
+      host: sso.apps.cluster-<guid>.dyn.redhatworkshops.io   # public host, no scheme
 ```
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
 minutes later (11.5 minutes in total on Field Sourced Content, 2026-10-27).
 `make validate` before then reports what is still missing rather than a broken
-install — run it again. `make deploy-all` is re-runnable. `make validate` is green when ten ArgoCD
-Applications are Synced and Healthy, the DataScienceCluster is Ready, the
+install — run it again. `make deploy-all` is re-runnable. `make validate` is green when the twelve ArgoCD
+Applications are Synced and Healthy (thirteen with Developer Hub, which is off), the DataScienceCluster is Ready, the
 runtime image is built in the internal registry, and two agent-shaped tasks
 run in parallel against MaaS. Details, presets for a cluster that already has
 RHOAI, and what is deliberately not GitOps: [deploy/README.md](../deploy/README.md).
@@ -253,6 +286,18 @@ The committed file is mounted, so the run needs no network to get it. If the
 file is not on disk, or you pass only the id (`GHSA-hfrx-6qgj-fp6c`), the
 script fetches it from osv.dev instead, with no credentials.
 
+**The dual-agent run.** The same record, with two candidates and an LLM judge
+that selects one, combines both, or rejects, and a pull request only when one
+stands ([dual-agent-run.md](dual-agent-run.md)). Validated 2026-12-02 on a fresh
+cluster, 17 minutes, candidate a (`claude-sonnet-4-6`) verified and selected over
+candidate b (`claude-haiku-4-5`) that did not:
+
+```bash
+scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079 --judged \
+  --model-a claude-sonnet-4-6 --model-b claude-haiku-4-5 \
+  --judge-model claude-sonnet-4-6 --combine-model claude-sonnet-4-6
+```
+
 Watch it in the console under **Pipelines** in `lightwell-agents`. The
 phases: claim → analyse → baseline → demonstrate → patch and verify (one
 bounded retry) → regenerate the SBOM → deliver → outcome.
@@ -310,10 +355,11 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 
 ## Limitations of Milestone 1
 
-- **Single agent, no judge.** A test can assert the defect instead of the
-  contract and every deterministic gate passes. The pull request names the
-  test it rests on so a reviewer can read the assertion; an LLM-as-a-Judge is
-  the Milestone 2 answer ([ROADMAP](ROADMAP.md)).
+- **`remediate` is a single agent with no judge.** A test can assert the defect
+  instead of the contract and every deterministic gate passes. The pull request
+  names the test it rests on so a reviewer can read the assertion. The answer
+  is `remediate-judged` (two candidates and an LLM judge, [dual-agent-run.md](dual-agent-run.md)),
+  run with `--judged` in step 6.
 - **Runs start as a PipelineRun**, not from a Lightwell webhook, and there is
   no CI on the generated branch. Both are Milestone 2.
 - **No Agent Sandbox / OpenShell yet.** The agent's isolation is the pod plus

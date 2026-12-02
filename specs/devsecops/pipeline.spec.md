@@ -308,7 +308,7 @@ changing.
 | The pull request is built where the credentials are | **OpenShift Pipelines**, and the **internal registry** with `BuildConfig` | In use for the agent image |
 | The inventory is regenerated and validated | **Red Hat Trusted Profile Analyzer** | Installed by the bootstrap (`platform.tpa`, ADR-0013, pending validation); Milestone 1 used an instance on a separate RHDP cluster |
 | A run is legible | **OpenShift Pipelines** console; **MLflow** (RHOAI) for session traces | Pipelines in use; MLflow receives session traces (ADR-0010) |
-| What the cluster runs is in git | **OpenShift GitOps** | In use, 10 Applications, the remediation Pipeline among them since 2026-10-27 |
+| What the cluster runs is in git | **OpenShift GitOps** | In use, 12 Applications, the remediation Pipeline among them since 2026-10-27 |
 | Storage for the two workspaces | **OpenShift Data Foundation** | In use — ceph-rbd and cephfs |
 | Inference | **MaaS**, served through **KServe** (RHOAI) | In use |
 

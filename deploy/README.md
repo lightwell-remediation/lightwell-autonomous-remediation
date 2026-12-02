@@ -73,8 +73,18 @@ does not exist for the cluster. While a branch is in review, point at it:
 bootstrap:
   targetRevision: feat/roberto/cluster-bootstrap
 cluster:
-  domain: apps.cluster-xxxxx.dyn.redhatworkshops.io
+  domain: apps.cluster-xxxxx.dyn.redhatworkshops.io   # oc get ingresses.config cluster -o jsonpath='{.spec.domain}'
+platform:
+  tpa:
+    keycloak:                       # the Keycloak TPA signs in against; `make preflight` prints it
+      namespace: keycloak
+      crName: keycloak              # oc get keycloak -A
+      host: sso.apps.cluster-xxxxx.dyn.redhatworkshops.io   # no scheme. Or platform.tpa.enabled: false
 ```
+
+`cluster.domain` and `platform.tpa.keycloak.host` are needed on every cluster
+(`targetRevision` only to follow a branch, `main` by default). Create the file
+before `make deploy-all`.
 
 ### Cluster presets
 
