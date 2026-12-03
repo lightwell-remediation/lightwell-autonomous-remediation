@@ -58,9 +58,14 @@ $EDITOR secrets/github-app.env      # GH_APP_ID, GH_APP_INSTALLATION_ID, GH_APP_
 ## 2. Per deployment
 
 ```bash
-# cluster already logged in (the Secret is updated too)
+# cluster already logged in (the Secret is updated too, once the namespace exists)
 scripts/provision-app-repo.sh <cluster-guid>
 ```
+
+On a **fresh cluster run it before `make deploy-all`**: it ends with
+`FAIL  lightwell-github could not be applied` because the `lightwell-agents`
+namespace does not exist yet. That is expected; `secrets.env` is already
+updated and `make deploy-all` creates the Secret from it.
 
 Creates `lightwell-remediation/lw-apache-cxf-demo-<guid>` (private) from
 `lw-apache-cxf-demo-template`, mints the token, writes `APP_REPO` and

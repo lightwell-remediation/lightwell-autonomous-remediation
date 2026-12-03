@@ -114,9 +114,10 @@ Every step, with the command, what success looks like and how long it takes:
 
 ## Limitations
 
-Milestone 1 is a single agent with no judge: a test can assert the defect
+The single-agent run (`remediate`) has no judge: a test can assert the defect
 instead of the contract and still pass every deterministic gate, so the pull
-request names the test it rests on for the reviewer. Runs start from a
+request names the test it rests on for the reviewer. `remediate-judged` adds a
+second candidate and an LLM judge ([docs/dual-agent-run.md](docs/dual-agent-run.md)). Runs start from a
 PipelineRun rather than a webhook, there is no sandbox beyond the pod and the
 permission policy yet, and path A needs Lightwell credentials. Trusted
 Profile Analyzer is left out of the replication until the bootstrap installs

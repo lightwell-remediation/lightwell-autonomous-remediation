@@ -19,6 +19,15 @@ cluster:
   # oc get ingresses.config cluster -o jsonpath='{.spec.domain}'
   domain: apps.cluster-example.dyn.redhatworkshops.io
 
+platform:
+  tpa:
+    # Needed on every cluster, or set platform.tpa.enabled: false. make preflight
+    # prints the Keycloak it finds (oc get keycloak -A).
+    keycloak:
+      namespace: keycloak
+      crName: keycloak
+      host: sso.apps.cluster-example.dyn.redhatworkshops.io   # public host, no scheme
+
 # platform:
 #   openshiftAiOperator:
 #     # Pin for a reproducible event instead of tracking the channel.
