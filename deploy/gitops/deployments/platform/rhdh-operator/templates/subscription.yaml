@@ -3,7 +3,9 @@ apiVersion: operators.coreos.com/v1alpha1
 kind: Subscription
 metadata:
   name: {{ .Values.operator.name }}
-  namespace: {{ .Values.operator.namespace }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhdh-operator.labels" . | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "2"
 spec:

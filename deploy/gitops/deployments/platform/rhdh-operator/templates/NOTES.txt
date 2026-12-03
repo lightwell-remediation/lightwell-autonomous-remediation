@@ -1,0 +1,3 @@
+Red Hat Developer Hub operator subscribed in {{ .Values.namespace }} on channel {{ .Values.operator.channel }}.
+The OperatorGroup has an empty spec, so the operator watches every namespace.
+The instance is a separate chart, deployed into rhdh-idp.

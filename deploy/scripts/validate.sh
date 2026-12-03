@@ -132,6 +132,25 @@ if oc get ns redhat-ods-operator >/dev/null 2>&1; then
 else
   log_skip "no redhat-ods-operator namespace, RHOAI is not part of this install"
 fi
+# Red Hat Developer Hub (ADR-0016). The operator and the instance are separate
+# namespaces; either can be turned off, and a missing namespace means it was.
+RHDH_OPERATOR_NS="${RHDH_OPERATOR_NS:-rhdh-operator}"
+RHDH_NS="${RHDH_NS:-rhdh-idp}"
+if oc get ns "$RHDH_OPERATOR_NS" >/dev/null 2>&1; then
+  check_csv "$RHDH_OPERATOR_NS" rhdh "Red Hat Developer Hub"
+else
+  log_skip "no namespace $RHDH_OPERATOR_NS, Developer Hub is not part of this install"
+fi
+if oc get ns "$RHDH_NS" >/dev/null 2>&1; then
+  if oc get crd backstages.rhdh.redhat.com >/dev/null 2>&1; then
+    rhdh_name="$(oc get backstages.rhdh.redhat.com -n "$RHDH_NS" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
+    [[ -n "$rhdh_name" ]] && log_ok "Backstage $rhdh_name in $RHDH_NS" || fail "no Backstage in $RHDH_NS"
+  else
+    fail "no Backstage CRD, the Developer Hub operator has not installed it"
+  fi
+else
+  log_skip "no namespace $RHDH_NS, the Developer Hub instance is not part of this install"
+fi
 
 log_step "DataScienceCluster"
 if oc get datasciencecluster >/dev/null 2>&1 && [[ -n "$(oc get datasciencecluster -o name 2>/dev/null)" ]]; then

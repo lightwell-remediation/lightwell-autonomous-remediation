@@ -1,0 +1,8 @@
+---
+apiVersion: v2
+name: rhdh-operator
+description: Red Hat Developer Hub 2.1 operator, cluster-wide, in the rhdh-operator namespace
+type: application
+version: 0.1.0
+# Channel fast-2.1. The catalog resolves it to rhdh-operator.v2.1.0.
+appVersion: "2.1.0"
