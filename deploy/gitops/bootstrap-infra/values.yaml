@@ -98,7 +98,7 @@ platform:
   # Red Hat Developer Hub instance (wave 6). One Backstage CR in rhdh-idp.
   # The chart carries the app config; this parent only chooses the namespace.
   rhdh:
-    enabled: false
+    enabled: true
     namespace: rhdh-idp
 
   # Red Hat Trusted Profile Analyzer (wave 3, ADR-0013). Operator, PostgreSQL,

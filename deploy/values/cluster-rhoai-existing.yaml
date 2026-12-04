@@ -30,7 +30,7 @@ platform:
   rhdhOperator:
     enabled: true
   rhdh:
-    enabled: false    
+    enabled: true
   # Needs platform.tpa.keycloak.host (deploy/values/local.yaml), see
   # gitops/deployments/platform/tpa/README.md. Set false to skip TPA.
   tpa:
