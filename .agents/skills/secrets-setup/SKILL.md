@@ -55,8 +55,17 @@ and exits 2 rather than running green against an empty directory:
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | Fine-grained PAT scoped to `APP_REPO`: Contents RW, Pull requests RW, Metadata R. Other applications named with `--repo` take theirs from `lightwell-github-<owner>-<repo>` when it exists, and this one otherwise |
+| `GITHUB_TOKEN` | Fine-grained PAT scoped to `APP_REPO`: Contents RW, Pull requests RW, Metadata R. Other applications named with `--repo` take theirs from `lightwell-github-<owner>-<repo>` when it exists, and this one otherwise. Developer Hub uses the same token |
 | `APP_REPO` | Default application repository to remediate, as `owner/repo` ([ADR-0011](../../../docs/adr/0011-target-repository-run-parameter.md)) |
+
+Required before the Developer Hub instance. Create both applications first
+([share credentials with GitHub](https://docs.redhat.com/en/documentation/red_hat_developer_hub/2.1/get_started-proc_share_secrets_with_github)).
+`make secrets` writes them to `rhdh-github`. Quote `GITHUB_APP_PRIVATE_KEY`:
+
+| Variable | Application |
+|---|---|
+| `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH` | OAuth app, authentication |
+| `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` | GitHub App, organization import, discovery and publish |
 
 Not consumed yet — Lightwell credentials, for the Phase 3 trigger. Kept empty in
 the template so the placeholder check below stays meaningful; nothing fails
