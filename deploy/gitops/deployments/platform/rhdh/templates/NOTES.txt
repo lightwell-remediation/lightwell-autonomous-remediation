@@ -1,0 +1,8 @@
+Red Hat Developer Hub instance {{ .Values.instance.name }} in {{ .Values.namespace }}.
+
+The operator creates the route once the Backstage CR is reconciled.
+
+Replace backend.secret before anyone signs in. The committed value is a placeholder.
+Sign-in, organization import and template publish read {{ .Values.github.secretName }}.
+That secret is created by make secrets from two GitHub applications, not by this chart.
+The instance stays unready until the secret exists.

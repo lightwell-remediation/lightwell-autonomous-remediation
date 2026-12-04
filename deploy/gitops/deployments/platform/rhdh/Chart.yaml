@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: rhdh
+description: Red Hat Developer Hub instance (Backstage CR) in the rhdh-idp namespace
+type: application
+version: 0.1.0
+appVersion: "2.1.0"

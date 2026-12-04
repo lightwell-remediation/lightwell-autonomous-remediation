@@ -1,0 +1,107 @@
+---
+# One Developer Hub instance. The operator that serves the Backstage CRD is the
+# sibling chart deploy/gitops/deployments/platform/rhdh-operator (ADR-0016).
+#
+# The app config, the dynamic plugins and the Backstage CR are the manifests
+# that were already in this directory, rendered as a chart. The backend secret
+# value is a placeholder: a real credential does not belong in git (ADR-0007).
+
+# Instance namespace. The operator stays in rhdh-operator.
+namespace: rhdh-idp
+
+instance:
+  name: developer-hub
+  replicas: 1
+  # Local PostgreSQL, the development default in the 2.1 operator procedure.
+  localDatabase: true
+  route:
+    enabled: true
+
+# ConfigMap referenced by spec.application.appConfig.configMaps.
+appConfig:
+  name: rhdh-app-config
+  # Key inside the ConfigMap. The operator reads app-config-rhdh.yaml.
+  key: app-config-rhdh.yaml
+  title: DemoJam Red Hat One 2027 - Red Hat Developer Hub
+
+# ConfigMap referenced by spec.application.dynamicPluginsConfigMapName.
+# {{inherit}} is the operator's plugin-version token. It is written here, in
+# values, so Helm does not treat it as a template action.
+dynamicPlugins:
+  name: rhdh-dynamic-plugins
+  includes:
+    - dynamic-plugins.default.yaml
+  plugins:
+    - package: "oci://quay.io/rhdh/backstage-plugin-auth-backend-module-guest-provider:{{inherit}}"
+      enabled: true
+    # GitHub provider for authentication.
+    - package: oci://quay.io/rhdh/backstage-plugin-auth-backend-module-github-provider:{{inherit}}
+      enabled: true      
+    # GitHub plugins for repository discovery and software template publishing.
+    - package: ref://backstage-plugin-catalog-backend-module-github-org
+      enabled: false    
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-catalog-backend-module-github:bs_1.54.9__0.13.5
+      enabled: false
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-scaffolder-backend-module-github:bs_1.54.9__0.9.13
+      enabled: true
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-github-issues:bs_1.54.9__1.4.0
+      enabled: true
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-github-pull-requests-board:bs_1.54.9__1.4.0
+      enabled: false
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/roadiehq-backstage-plugin-github-pull-requests:bs_1.54.9__3.9.0
+      enabled: true
+    # OpenShift workloads on this cluster. Topology and Tekton read this plugin.
+    - package: ref://backstage-plugin-kubernetes
+      enabled: true
+    - package: ref://backstage-plugin-kubernetes-backend
+      enabled: true
+    - package: ref://backstage-community-plugin-topology
+      enabled: true
+    # Not in the 2.1 catalog index. Digest from the 2.1 community plugins
+    # reference: Tekton 4.0.5, Backstage 1.54.9. The image already mounts the
+    # CI card, so this entry only turns the plugin on.
+    - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-tekton:bs_1.54.9__4.0.5
+      enabled: true
+
+# GitHub organization discovery and the initial catalog. Credentials are not
+# chart values. make secrets writes them to secretName (ADR-0007).
+github:
+  secretName: rhdh-github
+  host: github.com
+  organization: lightwell-remediation
+  schedule:
+    frequencyMinutes: 30
+    initialDelaySeconds: 15
+    timeoutMinutes: 15
+
+# catalog-info.yaml that registers the portal's domains, systems, groups,
+# users and software templates.
+catalog:
+  location: https://github.com/lightwell-remediation/rhdh-catalog/blob/main/catalog-info.yaml
+
+# Replaces the operator's emptyDir so installed dynamic plugins survive a
+# restart. The Backstage CR patches the volume named dynamic-plugins-root.
+pluginsCache:
+  name: dynamic-plugins-root
+  size: 5Gi
+
+# The Kubernetes plugin talks to the cluster this instance runs on.
+# name and url are written into the app config. The token is the `token` key
+# of tokenSecret, injected by the operator as the env var `token`.
+cluster:
+  name: openshift
+  url: https://kubernetes.default.svc
+  serviceAccount: rhdh
+  tokenSecret: rhdh-k8s-token
+
+# Secret referenced by spec.application.extraEnvs.secrets. The key name is the
+# one the app config interpolates as ${BACKEND_SECRET}.
+backend:
+  secretName: rhdh-secrets
+  secret: CHANGE_ME
+
+# Extra environment on the Backstage deployment, from the original instance
+# manifest. Disabling TLS verification is what that manifest set.
+extraEnv:
+  - name: NODE_TLS_REJECT_UNAUTHORIZED
+    value: "0"

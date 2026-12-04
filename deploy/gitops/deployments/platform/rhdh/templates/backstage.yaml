@@ -1,0 +1,47 @@
+---
+apiVersion: rhdh.redhat.com/v1alpha5
+kind: Backstage
+metadata:
+  name: {{ .Values.instance.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhdh.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  deployment:
+    patch:
+      spec:
+        replicas: {{ .Values.instance.replicas }}
+        template:
+          spec:
+            serviceAccountName: {{ .Values.cluster.serviceAccount }}
+            volumes:
+              - $patch: replace
+                name: dynamic-plugins-root
+                persistentVolumeClaim:
+                  claimName: {{ .Values.pluginsCache.name }}
+  application:
+    dynamicPluginsConfigMapName: {{ .Values.dynamicPlugins.name }}
+    appConfig:
+      mountPath: /opt/app-root/src
+      configMaps:
+        - name: {{ .Values.appConfig.name }}
+    extraFiles:
+      mountPath: /opt/app-root/src
+    extraEnvs:
+      envs:
+        {{- range .Values.extraEnv }}
+        - name: {{ .name }}
+          value: {{ .value | quote }}
+        {{- end }}
+      secrets:
+        - name: {{ .Values.backend.secretName }}
+        - name: {{ .Values.github.secretName }}
+        - name: {{ .Values.cluster.tokenSecret }}
+          key: token
+    route:
+      enabled: {{ .Values.instance.route.enabled }}
+  database:
+    enableLocalDb: {{ .Values.instance.localDatabase }}
