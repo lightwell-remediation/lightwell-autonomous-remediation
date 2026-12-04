@@ -21,8 +21,10 @@ platform:
     enabled: true
   mlflow:
     enabled: true
-  developerHub:
-    enabled: false
+  rhdhOperator:
+    enabled: true
+  rhdh:
+    enabled: true
   # Needs platform.tpa.keycloak.host (deploy/values/local.yaml), see
   # gitops/deployments/platform/tpa/README.md. Set false to skip TPA.
   tpa:

@@ -21,6 +21,7 @@ This directory contains all Architecture Decision Records (ADRs) for the Lightwe
 | [0013](0013-trusted-profile-analyzer-in-cluster.md) | Install Trusted Profile Analyzer in the Pipeline's Cluster | Proposed | Platform | 2026-11-26 |
 | [0014](0014-dual-candidate-orchestration.md) | Run Two Candidates as Child PipelineRuns of a Judged Parent | Accepted | Agents | 2026-11-30 |
 | [0015](0015-llm-as-a-judge-runtime-role.md) | The Judge Is a Read-Only Role of the Agent Runtime, Checked by a Gate | Accepted | Agents | 2026-11-30 |
+| [0016](0016-red-hat-developer-hub.md) | Red Hat Developer Hub Is The Portal, Installed As Operator Plus Instance | Accepted | Platform | 2026-12-03 |
 
 ## Process
 

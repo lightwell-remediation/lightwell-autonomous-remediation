@@ -84,6 +84,7 @@ The variable names in the cluster are **identical** to the local ones, so
 | `lightwell-git-source` | `username`, `password`, type `kubernetes.io/basic-auth` | the image build, to clone this repository while it is private |
 | `lightwell-repo` | `type`, `url`, `username`, `password`, in `openshift-gitops` | ArgoCD, to read this repository while it is private |
 | `lightwell-lightwell` | `LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`, `LW_OSV_BASE_URL` | the runtime, before the session: Maven resolving the Lightwell repositories, and fetching the vulnerability record. Never the agent. Created only when the values are set (path A) |
+| `rhdh-github` | `GITHUB_TOKEN`, `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH`, `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` | Developer Hub, in `rhdh-idp`. The OAuth application signs users in. The GitHub App imports the organization, discovers repositories and publishes templates. Created only when both applications are set |
 
 Since 2026-11-03 `APP_REPO` is the default repository only: a run names its
 own with the `repository` parameter, so runs against different applications

@@ -121,7 +121,8 @@ parallel.
 | 1 | Runtime image builds |
 | 2 | Smoke pipeline |
 | 3 | Trusted Profile Analyzer ([ADR-0013](0013-trusted-profile-analyzer-in-cluster.md)) |
-| 5 | Developer Hub (off) |
+| 5 | Red Hat Developer Hub operator ([ADR-0016](0016-red-hat-developer-hub.md)) |
+| 6 | Red Hat Developer Hub instance ([ADR-0016](0016-red-hat-developer-hub.md)) |
 
 ## Consequences
 
@@ -160,7 +161,7 @@ parallel.
 | OpenShift GitOps operator | channel `latest` | `deploy/bootstrap/gitops-operator/subscription.yaml` |
 | RHOAI operator | channel `stable-3.5` | `platform.openshiftAiOperator.channel` |
 | OpenShift Pipelines operator | channel `latest` | `platform.openshiftPipelines.channel` |
-| Developer Hub operator | channel `fast`, disabled | `platform.developerHub.channel` |
+| Red Hat Developer Hub operator | channel `fast-2.1`, namespace `rhdh-operator` | superseded for this component by [ADR-0016](0016-red-hat-developer-hub.md). Was channel `fast`, disabled |
 
 Channels are values, and preflight fails when the cluster catalog does not offer
 the one configured. Pin `startingCSV` for a reproducible event.
@@ -199,6 +200,7 @@ Still not verified:
 - [ADR-0003: Agent Runtime Packaging and Credential Model](./0003-agent-runtime-packaging-and-credentials.md)
 - [ADR-0007: In-cluster Credential Delivery](./0007-in-cluster-credential-delivery.md)
 - [ADR-0008: Agent Runtime Image Delivery](./0008-agent-runtime-image-delivery.md)
+- [ADR-0016: Red Hat Developer Hub Is The Portal, Installed As Operator Plus Instance](./0016-red-hat-developer-hub.md) — supersedes the Developer Hub row above
 
 ## References
 

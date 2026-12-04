@@ -115,9 +115,47 @@ if [[ -n "${GITHUB_TOKEN:-}" && "${GITHUB_TOKEN}" != "CHANGE_ME" ]]; then
   else
     log_skip "no ArgoCD namespace or no git remote, skipping the ArgoCD repository credential"
   fi
+
 else
   log_skip "no GITHUB_TOKEN, skipping lightwell-github and lightwell-git-source"
   log_skip "the runtime image build cannot clone a private repository without it"
+fi
+
+# Developer Hub. The chart references rhdh-github and does not create it
+# (ADR-0007), the same way the TPA chart references rhtpa-rhlw-creds.
+# Two GitHub applications, created before install:
+#   OAuth app        GITHUB_APP_CLIENT_ID_AUTH, GITHUB_APP_CLIENT_SECRET_AUTH
+#   integration app  GITHUB_APP_APP_ID_INTEGRATION, GITHUB_APP_CLIENT_ID_INTEGRATION,
+#                    GITHUB_APP_CLIENT_SECRET_INTEGRATION, GITHUB_APP_PRIVATE_KEY
+# GITHUB_TOKEN is the agents' PAT, also used by the integration.
+RHDH_NS="${RHDH_NS:-rhdh-idp}"
+rhdh_missing=()
+for key in GITHUB_APP_CLIENT_ID_AUTH GITHUB_APP_CLIENT_SECRET_AUTH GITHUB_APP_APP_ID_INTEGRATION \
+           GITHUB_APP_CLIENT_ID_INTEGRATION GITHUB_APP_CLIENT_SECRET_INTEGRATION \
+           GITHUB_APP_PRIVATE_KEY; do
+  if [[ -z "${!key:-}" || "${!key}" == "CHANGE_ME" ]]; then
+    rhdh_missing+=("$key")
+  fi
+done
+if ((${#rhdh_missing[@]})); then
+  log_skip "rhdh-github: set ${rhdh_missing[*]} (two GitHub applications, see secrets.template.env)"
+elif [[ -z "${GITHUB_TOKEN:-}" || "${GITHUB_TOKEN}" == "CHANGE_ME" ]]; then
+  log_skip "rhdh-github: GITHUB_TOKEN is not set"
+else
+  oc get namespace "$RHDH_NS" >/dev/null 2>&1 || {
+    log_info "creating namespace $RHDH_NS"
+    oc create namespace "$RHDH_NS" >/dev/null
+  }
+  oc create secret generic rhdh-github -n "$RHDH_NS" \
+    --from-literal="GITHUB_TOKEN=$GITHUB_TOKEN" \
+    --from-literal="GITHUB_APP_CLIENT_ID_AUTH=$GITHUB_APP_CLIENT_ID_AUTH" \
+    --from-literal="GITHUB_APP_CLIENT_SECRET_AUTH=$GITHUB_APP_CLIENT_SECRET_AUTH" \
+    --from-literal="GITHUB_APP_APP_ID_INTEGRATION=$GITHUB_APP_APP_ID_INTEGRATION" \
+    --from-literal="GITHUB_APP_CLIENT_ID_INTEGRATION=$GITHUB_APP_CLIENT_ID_INTEGRATION" \
+    --from-literal="GITHUB_APP_CLIENT_SECRET_INTEGRATION=$GITHUB_APP_CLIENT_SECRET_INTEGRATION" \
+    --from-literal="GITHUB_APP_PRIVATE_KEY=$GITHUB_APP_PRIVATE_KEY" \
+    --dry-run=client -o yaml | oc apply -f - >/dev/null
+  log_ok "rhdh-github in $RHDH_NS (Developer Hub sign-in, discovery and template publish)"
 fi
 
 if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:-}" ]]; then

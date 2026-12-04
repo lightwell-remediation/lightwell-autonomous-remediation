@@ -96,6 +96,7 @@ and Developer Hub integration.
 | Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer ([ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md)) | Regenerate the SBOM from the remediated build and validate it before merge |
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
+| Developer portal | Red Hat Developer Hub 2.1 ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | Operator in `rhdh-operator`, instance in `rhdh-idp` |
 
 ### Milestone 2 (Post-selection — additions)
 
@@ -108,7 +109,7 @@ and Developer Hub integration.
 | Sandbox | Agent Sandbox + OpenShell | Agent execution isolation, zero-trust sandboxing |
 | Observability | MLflow (tracing + evaluation metrics) | Full agent execution tracing |
 | Evaluation | EvalHub | Automated evaluation of patch quality |
-| Developer Portal | Red Hat Developer Hub | Workflow catalog, status tracking |
+| Developer Portal | Red Hat Developer Hub | Software templates and per-application pipeline views on the portal installed with the bootstrap |
 
 ## Team
 
@@ -174,7 +175,7 @@ lightwell-autonomous-remediation/
 │   ├── bootstrap/           # Pre-GitOps: operator Subscription, ArgoCD patches
 │   ├── gitops/              # bootstrap-infra parent + deployments/{platform,agents}
 │   │                        # platform: RHOAI operator, DSC, dashboard flags,
-│   │                        # hardware profile, Pipelines, MLflow, Developer Hub
+│   │                        # hardware profile, Pipelines, MLflow, rhdh-operator, rhdh
 │   ├── scripts/             # preflight, install-gitops, secrets, build-image, validate
 │   └── values/              # cluster-plain, cluster-rhoai-existing, local.example
 ├── secrets/                 # secrets.template.env (real values gitignored)

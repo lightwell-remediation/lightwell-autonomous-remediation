@@ -1,0 +1,26 @@
+---
+# Red Hat Developer Hub operator only. The Backstage instance is the sibling
+# chart deploy/gitops/deployments/platform/rhdh (ADR-0016).
+#
+# Matches the 2.1 install procedure: update channel fast-2.1, installation
+# mode "All namespaces on the cluster", installed namespace rhdh-operator.
+# https://docs.redhat.com/en/documentation/red_hat_developer_hub/2.1/install-proc_install_the_operator_for_install
+
+# Operator recommended namespace. Do not colocate another operator here: they
+# would share one update approval.
+namespace: rhdh-operator
+
+operator:
+  # Package name in the cluster catalog (packagemanifest rhdh).
+  name: rhdh
+  # The 2.1 line. fast and fast-1.10 still track 1.10; 2.1 is fast-2.1.
+  # Observed CSV: rhdh-operator.v2.1.0. Empty startingCSV tracks the channel.
+  channel: fast-2.1
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic
+  startingCSV: ""
+  # Empty OperatorGroup spec is "All namespaces". A single target namespace is
+  # not supported for this operator.
+  operatorGroup:
+    enabled: true
