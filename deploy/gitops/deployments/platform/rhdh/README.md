@@ -15,6 +15,7 @@ is [`../rhdh-operator`](../rhdh-operator). Decision:
 | Secret | `rhdh-k8s-token` | Token for that service account. The API fills it in |
 | ClusterRole | `rhdh-reader` | Pods, routes, Tekton pipeline runs, and the other reads the plugins make |
 | Backstage | `developer-hub` | `rhdh.redhat.com/v1alpha5`, local database, route enabled |
+| ConsoleLink | `red-hat-developer-hub` | Application launcher entry, when `clusterDomain` is set |
 
 `BACKEND_SECRET` is a placeholder. A real value does not go in this chart
 ([ADR-0007](../../../../../docs/adr/0007-in-cluster-credential-delivery.md)).
@@ -63,6 +64,14 @@ An application shows its workloads and pipeline runs when its
 `backstage.io/kubernetes-namespace`. That file is catalog content, not a
 resource in this chart. The software template itself is not in this chart
 either.
+
+## Console
+
+When the bootstrap passes `cluster.domain`, the chart adds a `ConsoleLink` in
+the application launcher section `OpenShift Self Managed Services`. The link
+is the route the operator creates, `backstage-<instance>-<namespace>.<domain>`.
+The icon is the same PNG as the `icon` field of this chart and of the operator
+chart.
 
 Turn the instance off with `platform.rhdh.enabled: false`.
 

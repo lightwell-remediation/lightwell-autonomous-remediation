@@ -110,7 +110,7 @@ Every step, with the command, what success looks like and how long it takes:
 | Red Hat OpenShift AI | Platform for Milestone 2 (MLflow, TrustyAI, EvalHub) | 3.5 |
 | Red Hat MaaS | Model inference | — |
 | Red Hat Trusted Profile Analyzer | Validates the regenerated inventory (installed by the bootstrap, [ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md); pending validation) | 3.1 |
-| Red Hat Developer Hub | Milestone 2 (scaffolded, off) | — |
+| Red Hat Developer Hub | Internal developer portal. Operator plus instance, installed by the bootstrap ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | 2.1 (`fast-2.1`) |
 
 ## Limitations
 

@@ -274,7 +274,8 @@ agent runs, SHALL be a value with a default, not a literal in a template.
   agent workloads, in parallel, with the image and credentials in place. The
   pipeline is `specs/devsecops/pipeline.spec.md` (ROADMAP Phase 3).
 - Milestone 2 platform components (Agent Sandbox, OpenShell, EvalHub,
-  NeMo Guardrails) and Developer Hub. Scaffolded off, decided later.
+  NeMo Guardrails). Developer Hub is installed with the bootstrap; what the
+  portal shows is [`developer-hub.spec.md`](../devsecops/developer-hub.spec.md).
 - Identity. The cluster brings its own authentication. Nothing in Milestone 1
   needs an identity provider of its own.
 
@@ -285,3 +286,4 @@ agent runs, SHALL be a value with a default, not a literal in a template.
 - Runtime image build and registry: see [ADR-0008](../../docs/adr/0008-agent-runtime-image-delivery.md)
 - Image layering, permissions and the local credential contract: see [ADR-0003](../../docs/adr/0003-agent-runtime-packaging-and-credentials.md)
 - Harness and inference routing: see [ADR-0002](../../docs/adr/0002-claude-code-maas-harness.md)
+- Developer Hub operator and instance: see [ADR-0016](../../docs/adr/0016-red-hat-developer-hub.md)
