@@ -145,6 +145,9 @@ if oc get ns "$RHDH_NS" >/dev/null 2>&1; then
   if oc get crd backstages.rhdh.redhat.com >/dev/null 2>&1; then
     rhdh_name="$(oc get backstages.rhdh.redhat.com -n "$RHDH_NS" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)"
     [[ -n "$rhdh_name" ]] && log_ok "Backstage $rhdh_name in $RHDH_NS" || fail "no Backstage in $RHDH_NS"
+    oc get secret rhdh-github -n "$RHDH_NS" >/dev/null 2>&1 \
+      && log_ok "secret rhdh-github" \
+      || fail "no secret rhdh-github in $RHDH_NS, run make secrets"
   else
     fail "no Backstage CRD, the Developer Hub operator has not installed it"
   fi
