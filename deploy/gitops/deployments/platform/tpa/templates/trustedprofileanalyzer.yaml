@@ -150,3 +150,10 @@ spec:
                   type: file
                   value: {{ $creds }}/RH_LW_PASSWORD
         {{- end }}
+        redhat-lightwell-osv-dev:
+          osv:
+            description: Red Hat Lightwell Security Data on osv.dev
+            period: 1d
+            source: https://github.com/project-lightwell/lightwell-osv
+            path: advisories
+            disabled: false          
