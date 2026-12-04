@@ -23,6 +23,7 @@ spec:
     helm:
       valuesObject:
         namespace: {{ .Values.platform.rhdh.namespace }}
+        clusterDomain: {{ .Values.cluster.domain | quote }}
   syncPolicy:
     automated:
       prune: false

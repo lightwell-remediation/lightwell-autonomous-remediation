@@ -1,6 +1,7 @@
 Red Hat Developer Hub instance {{ .Values.instance.name }} in {{ .Values.namespace }}.
 
 The operator creates the route once the Backstage CR is reconciled.
+With clusterDomain set, the route is also an application launcher entry.
 
 Replace backend.secret before anyone signs in. The committed value is a placeholder.
 Sign-in, organization import and template publish read {{ .Values.github.secretName }}.
