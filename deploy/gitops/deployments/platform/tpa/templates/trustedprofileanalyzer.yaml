@@ -156,4 +156,4 @@ spec:
             period: 1d
             source: https://github.com/project-lightwell/lightwell-osv
             path: advisories
-            disabled: true          
+            disabled: false          
