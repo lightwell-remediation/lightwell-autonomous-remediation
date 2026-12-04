@@ -40,10 +40,10 @@ dynamicPlugins:
       enabled: true
     # GitHub provider for authentication.
     - package: oci://quay.io/rhdh/backstage-plugin-auth-backend-module-github-provider:{{inherit}}
-      enabled: true      
+      enabled: true
     # GitHub plugins for repository discovery and software template publishing.
     - package: ref://backstage-plugin-catalog-backend-module-github-org
-      enabled: false    
+      enabled: false
     - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-catalog-backend-module-github:bs_1.54.9__0.13.5
       enabled: false
     - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-scaffolder-backend-module-github:bs_1.54.9__0.9.13
