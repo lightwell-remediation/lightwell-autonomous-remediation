@@ -22,9 +22,7 @@ reconciles the platform, the Makefile does the three things GitOps cannot own.
 | Agent runtime image | Two chained BuildConfigs into the internal registry |
 | Smoke pipeline | Two agent shaped tasks in parallel, plus a MaaS credential check |
 | Trusted Profile Analyzer | `trusted-profile-analyzer` namespace: operator (`stable-v3`), PostgreSQL, a NooBaa bucket, the `trustify` realm in the cluster's Keycloak and the instance with the Lightwell OSV importers ([ADR-0013](../docs/adr/0013-trusted-profile-analyzer-in-cluster.md)). Needs `platform.tpa.keycloak.host`, about 1.2 CPU and 5 GiB, see [its README](gitops/deployments/platform/tpa/README.md) |
-
-Developer Hub is scaffolded and off. See
-[its README](gitops/deployments/platform/developer-hub/README.md).
+| Red Hat Developer Hub | Operator in `rhdh-operator`, cluster-wide, channel `fast-2.1` ([ADR-0016](../docs/adr/0016-red-hat-developer-hub.md)). The instance is a Backstage CR in `rhdh-idp`. See [the operator chart](gitops/deployments/platform/rhdh-operator/README.md) and [the instance chart](gitops/deployments/platform/rhdh/README.md) |
 
 Three RHOAI components stay off, each for a reason written next to it in
 [`openshift-ai/values.yaml`](gitops/deployments/platform/openshift-ai/values.yaml):
@@ -109,14 +107,15 @@ Everything else is reconciled. Delete a Deployment and it comes back.
 
 ## Credentials
 
-`make secrets` reads `../secrets/secrets.env` and applies four Secrets. Same
-variable names as the local runtime, so `run-agent.sh` behaves the same on a
-laptop and in a pod. It prints no values and writes nothing to git.
+`make secrets` reads `../secrets/secrets.env` and applies the Secrets below.
+Same variable names as the local runtime, so `run-agent.sh` behaves the same on
+a laptop and in a pod. It prints no values and writes nothing to git.
 
 | Secret | Namespace | Used by |
 |---|---|---|
 | `lightwell-maas` | `lightwell-agents` | the agent session |
 | `lightwell-github` | `lightwell-agents` | clone, push and the pull request |
+| `rhdh-github` | `rhdh-idp` | Developer Hub sign-in (`GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH`), organization import and publish (`GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY`), plus `GITHUB_TOKEN`. Both GitHub applications are created before install. The script creates the namespace when they are set |
 | `lightwell-git-source` | `lightwell-agents` | the image build, while this repo is private |
 | `lightwell-repo` | `openshift-gitops` | ArgoCD read access, while this repo is private |
 | `lightwell-lightwell` | `lightwell-agents` | nothing yet, Phase 3 trigger |
@@ -150,7 +149,7 @@ GiB of requests to 18.1 CPU and 48.4 GiB after the bootstrap:
 | MLflow | 0.5 | 1 GiB, plus a 20Gi PVC |
 | Agent session, times two in parallel | 2 x 0.5 (limit 2) | 2 x 1 GiB (limit 4) |
 | Image build, while it runs | 1 | 2 GiB |
-| Developer Hub, if enabled | 1.5 | 5 GiB, plus a 10Gi PVC |
+| Developer Hub, on by default | 1.5 | 5 GiB, plus a 10Gi PVC |
 
 Measured end to end on the validation cluster: 10.9 CPU and 37.8 GiB of
 requests before, 20.5 CPU and 51.7 GiB after, so the whole bootstrap costs about
@@ -186,7 +185,7 @@ deploy/
 ├── gitops/
 │   ├── bootstrap-infra/      # app of apps parent, one Application per component
 │   └── deployments/
-│       ├── platform/         # openshift-ai-operator, openshift-ai, openshift-pipelines, mlflow, developer-hub
+│       ├── platform/         # openshift-ai-operator, openshift-ai, openshift-pipelines, mlflow, rhdh-operator, rhdh
 │       └── agents/           # agent-workspace, agent-runtime-image, smoke
 ├── scripts/                  # preflight, install-gitops, setup-secrets, build-image, validate
 └── values/                   # the two presets plus local.example.yaml
@@ -205,7 +204,8 @@ the tree can move without touching every Application.
 | 0 | MLflow, agent namespace |
 | 1 | Image builds |
 | 2 | Smoke pipeline |
-| 5 | Developer Hub (off) |
+| 5 | Red Hat Developer Hub operator |
+| 6 | Red Hat Developer Hub instance |
 
 Waves order the apply, not readiness, so the first sync shows transient failures
 while CRDs appear. Applications retry with backoff, `make deploy-all` waits for

@@ -24,8 +24,8 @@ bootstrap:
   argoNamespace: openshift-gitops
   project: default
 
-# Cluster coordinates. Only used for routes today (Developer Hub), but keep it
-# set: it is the first thing that differs between clusters.
+# Cluster coordinates. Components that build a hostname from the ingress
+# domain read it. The Developer Hub route is created by its operator.
 cluster:
   domain: ""
 
@@ -87,12 +87,19 @@ platform:
   mlflow:
     enabled: true
 
-  # Red Hat Developer Hub (wave 5). Scaffolded, off. Milestone 2 Phase 7 decides
-  # whether it lands, see deployments/platform/developer-hub/README.md.
-  developerHub:
-    enabled: false
-    channel: fast
+  # Red Hat Developer Hub operator (wave 5, ADR-0016). Cluster-wide, in
+  # rhdh-operator. fast-2.1 is the 2.1 line; fast still tracks 1.10.
+  rhdhOperator:
+    enabled: true
+    namespace: rhdh-operator
+    channel: fast-2.1
     startingCSV: ""
+
+  # Red Hat Developer Hub instance (wave 6). One Backstage CR in rhdh-idp.
+  # The chart carries the app config; this parent only chooses the namespace.
+  rhdh:
+    enabled: true
+    namespace: rhdh-idp
 
   # Red Hat Trusted Profile Analyzer (wave 3, ADR-0013). Operator, PostgreSQL,
   # document storage, the trustify realm in the cluster's Keycloak and the

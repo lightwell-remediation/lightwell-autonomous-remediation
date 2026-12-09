@@ -1,30 +1,28 @@
-{{- if and .Values.platform.enabled .Values.platform.developerHub.enabled }}
+{{- if and .Values.platform.enabled .Values.platform.rhdh.enabled }}
 ---
-# Scaffold. Off by default, Milestone 2 Phase 7 decides whether it lands.
-# The chart it points at installs the operator only, see its README.
+# Red Hat Developer Hub instance, one Backstage CR in rhdh-idp (ADR-0016).
+# Wave 6: after platform-rhdh-operator, which installs the CRD.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: platform-developer-hub
+  name: platform-rhdh
   namespace: {{ .Values.bootstrap.argoNamespace }}
   annotations:
-    argocd.argoproj.io/sync-wave: "5"
+    argocd.argoproj.io/sync-wave: "6"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: {{ .Values.bootstrap.project }}
   destination:
     name: in-cluster
-    namespace: lightwell-developer-hub
+    namespace: {{ .Values.platform.rhdh.namespace }}
   source:
     repoURL: {{ .Values.bootstrap.repoURL }}
     targetRevision: {{ .Values.bootstrap.targetRevision }}
-    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/developer-hub") }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/rhdh") }}
     helm:
       valuesObject:
-        operator:
-          channel: {{ .Values.platform.developerHub.channel | quote }}
-          startingCSV: {{ .Values.platform.developerHub.startingCSV | quote }}
+        namespace: {{ .Values.platform.rhdh.namespace }}
         clusterDomain: {{ .Values.cluster.domain | quote }}
   syncPolicy:
     automated:
@@ -32,7 +30,6 @@ spec:
       selfHeal: true
     syncOptions:
       - CreateNamespace=true
-      - SkipDryRunOnMissingResource=true
     retry:
       limit: 10
       backoff:

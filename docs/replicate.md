@@ -205,8 +205,8 @@ so `tpa-load` sends them through the API. Skip both on path B without TPA.
 image are still coming up on their own; the whole platform is ready about ten
 minutes later (11.5 minutes in total on Field Sourced Content, 2026-10-27).
 `make validate` before then reports what is still missing rather than a broken
-install — run it again. `make deploy-all` is re-runnable. `make validate` is green when the twelve ArgoCD
-Applications are Synced and Healthy (thirteen with Developer Hub, which is off), the DataScienceCluster is Ready, the
+install — run it again. `make deploy-all` is re-runnable. `make validate` is green when the fourteen ArgoCD
+Applications are Synced and Healthy (the two Developer Hub Applications among them), the DataScienceCluster is Ready, the
 runtime image is built in the internal registry, and two agent-shaped tasks
 run in parallel against MaaS. Details, presets for a cluster that already has
 RHOAI, and what is deliberately not GitOps: [deploy/README.md](../deploy/README.md).
@@ -364,7 +364,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   no CI on the generated branch. Both are Milestone 2.
 - **No Agent Sandbox / OpenShell yet.** The agent's isolation is the pod plus
   a per-role permission policy ([agent-runtime.md](agent-runtime.md)).
-- **Developer Hub is scaffolded and off.**
+- **Developer Hub needs two GitHub applications before install.** The operator and the instance come up with the bootstrap ([ADR-0016](adr/0016-red-hat-developer-hub.md)). Create an OAuth app for sign-in and a GitHub App for organization import, discovery and template publish, and put both in `secrets/secrets.env` before `make secrets`. The chart only references `rhdh-github`. The instance loads the catalog location from the chart (domains, systems, groups, users and software templates), caches dynamic plugins on a PersistentVolumeClaim, and Topology and Tekton read this cluster. The catalog entities themselves are not files in the chart.
 - **Trusted Profile Analyzer needs a Keycloak and ODF.** The bootstrap
   installs TPA in the same cluster (`platform.tpa`,
   [ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md)), signs it in

@@ -1,0 +1,22 @@
+{{- if .Values.clusterDomain }}
+---
+# Entry in the console application launcher, in the same section as Trusted
+# Profile Analyzer and OpenShift AI. The operator names the route
+# backstage-<instance>, and OpenShift hosts it at
+# <route>-<namespace>.<apps domain>.
+apiVersion: console.openshift.io/v1
+kind: ConsoleLink
+metadata:
+  name: red-hat-developer-hub
+  labels:
+    {{- include "rhdh.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  text: Red Hat Developer Hub
+  location: ApplicationMenu
+  href: https://backstage-{{ .Values.instance.name }}-{{ .Values.namespace }}.{{ .Values.clusterDomain }}
+  applicationMenu:
+    section: OpenShift Self Managed Services
+    imageURL: data:image/png;base64,{{ .Values.consoleLink.icon }}
+{{- end }}

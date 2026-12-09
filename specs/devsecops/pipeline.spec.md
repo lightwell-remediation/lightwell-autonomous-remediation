@@ -308,7 +308,7 @@ changing.
 | The pull request is built where the credentials are | **OpenShift Pipelines**, and the **internal registry** with `BuildConfig` | In use for the agent image |
 | The inventory is regenerated and validated | **Red Hat Trusted Profile Analyzer** | Installed by the bootstrap (`platform.tpa`, ADR-0013, pending validation); Milestone 1 used an instance on a separate RHDP cluster |
 | A run is legible | **OpenShift Pipelines** console; **MLflow** (RHOAI) for session traces | Pipelines in use; MLflow receives session traces (ADR-0010) |
-| What the cluster runs is in git | **OpenShift GitOps** | In use, 12 Applications, the remediation Pipeline among them since 2026-10-27 |
+| What the cluster runs is in git | **OpenShift GitOps** | In use since 2026-10-27, plus the two Developer Hub Applications ([ADR-0016](../../docs/adr/0016-red-hat-developer-hub.md)) |
 | Storage for the two workspaces | **OpenShift Data Foundation** | In use — ceph-rbd and cephfs |
 | Inference | **MaaS**, served through **KServe** (RHOAI) | In use |
 
@@ -317,10 +317,15 @@ elsewhere: **NeMo Guardrails via TrustyAI** for prompt safety, and
 **EvalHub** (`evalhubs.trustyai.opendatahub.io`, installed) for scoring patch
 quality — both Milestone 2, both in the architecture already.
 
-**Red Hat Developer Hub** is in the Milestone 2 architecture as the place a
-run is requested and watched. It is not installed, and it is the one product
-here that would serve *A Run Is Legible* better than what we have rather than
-merely additionally.
+**Red Hat Developer Hub** is the internal developer portal. An application is
+onboarded there with a software template, and the remediation pipelines for
+that application are visible from it. The operator and the instance are
+installed by the bootstrap
+([developer-hub.spec.md](developer-hub.spec.md),
+[ADR-0016](../../docs/adr/0016-red-hat-developer-hub.md)).
+The instance chart signs users in with GitHub, imports the organization,
+loads the catalog location named in the chart, and reads this cluster's
+pipelines. The entities at that location are not resources in the chart.
 
 ### What would be product bingo
 
