@@ -6,3 +6,6 @@ type: application
 version: 0.1.0
 # Operator package rhtpa-operator, channel stable-v3.
 appVersion: "3.1"
+# Same SVG as consoleLink.icon. One line so the base64 is not folded.
+# yamllint disable-line rule:line-length
+icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHBhdGggZD0iTTE2IDIgNCA3djloMGMwIDcgNSAxMiAxMiAxNCA3LTIgMTItNyAxMi0xNFY3eiIgZmlsbD0iI2VlMDAwMCIvPjxwYXRoIGQ9Im05IDE2IDUgNSA5LTkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIzIi8+PC9zdmc+"
