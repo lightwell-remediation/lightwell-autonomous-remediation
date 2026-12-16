@@ -65,8 +65,8 @@ storage:
 lightwell:
   credentialsSecret: rhtpa-rhlw-creds
   importers:
-    javaRemediated: true
-    pythonRemediated: true
+    javaRemediated: false
+    pythonRemediated: false
     javaPredisclosure: false
 
 secrets:
