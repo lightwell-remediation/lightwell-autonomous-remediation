@@ -147,7 +147,16 @@ Manual, `bhr6s` (OpenShift 4.22.25, RHOAI 3.5), 2026-12-17:
   lines either way.
 - [x] A judged run: Sonnet and GLM candidates, Opus judge, 28 min, 14 tasks
   succeeded, the judge selected GLM, the PR was opened and then closed unmerged.
-- [ ] The same, installed from git with no hand-applied object.
+- [x] Installed from git on the same cluster, 2026-12-17: `platform-maas-infra`
+  and `platform-maas-models` synced from the branch, `aigateway` `Managed`
+  from the chart, the four models `Ready`, the hand-applied objects removed,
+  a key minted for the git-managed subscription, and a second judged run with
+  `glm-53-flash-messages` as candidate b (the judge delivered b again). The
+  Route and the Authorino TLS already existed from the manual install, so the
+  `maas-finish` Job only ran its idempotent path. It first hung because its
+  Role lacked `watch`/`list` for `oc wait`; fixed by polling with `get`.
+- [ ] From scratch on a cluster that never had the manual install (the Job
+  creating the Route and Authorino TLS).
 - [ ] `make validate` covers the MaaS (the catalogue answers, a model replies).
 
 ## Related Decisions
