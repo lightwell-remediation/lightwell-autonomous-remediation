@@ -173,13 +173,25 @@ spec:
           args:
             - |
               set -euo pipefail
+              # Polls with `get`: the Role grants get and patch only, and `oc wait`
+              # and `oc rollout status` need list/watch.
               wait_for() {  # wait_for <description> <command...>
                 local what="$1"; shift
                 for _ in $(seq 1 60); do "$@" >/dev/null 2>&1 && return 0; sleep 5; done
                 echo "finish: timed out waiting for $what" >&2; return 1
               }
-              wait_for "the gateway to be Programmed" \
-                oc wait --for=condition=Programmed gateway/{{ .Values.gateway.name }} -n {{ $gwns }} --timeout=5s
+              programmed() {
+                [ "$(oc get gateway/{{ .Values.gateway.name }} -n {{ $gwns }} \
+                  -o jsonpath='{.status.conditions[?(@.type=="Programmed")].status}')" = "True" ]
+              }
+              authorino_rolled_out() {
+                [ "$(oc get deployment/authorino -n {{ $kns }} \
+                  -o jsonpath='{.status.updatedReplicas}/{.status.readyReplicas}/{.status.replicas}/{.status.observedGeneration}/{.metadata.generation}')" \
+                  = "$(oc get deployment/authorino -n {{ $kns }} \
+                  -o jsonpath='{.spec.replicas}/{.spec.replicas}/{.spec.replicas}/{.metadata.generation}/{.metadata.generation}')" ]
+              }
+              echo "finish: waiting for the gateway"
+              wait_for "the gateway to be Programmed" programmed
               if ! oc get route maas-gateway-route -n {{ $gwns }} >/dev/null 2>&1; then
                 oc get cm signing-cabundle -n openshift-service-ca \
                   -o jsonpath='{.data.ca-bundle\.crt}' > /tmp/service-ca.crt
@@ -197,5 +209,5 @@ spec:
               oc set env deployment/authorino -n {{ $kns }} \
                 SSL_CERT_FILE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt \
                 REQUESTS_CA_BUNDLE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
-              oc rollout status deployment/authorino -n {{ $kns }} --timeout=180s
+              wait_for "Authorino to roll out" authorino_rolled_out
               echo "finish: MaaS route and Authorino TLS in place"
