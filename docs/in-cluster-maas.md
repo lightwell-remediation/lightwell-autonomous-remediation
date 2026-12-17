@@ -68,9 +68,9 @@ listed in `platform.maas.models.group.users`** (or be in the group some other
 way). The token is the one `oc` already holds: nothing is pasted.
 
 The key lasts `MAAS_KEY_TTL`, `2160h` (90 days) by default, enough for a demo.
-Whether `maas-api` accepts that value was **not verified** (the key minted on
-`bhr6s` was for 36 hours): if it refuses, the script says so, and a shorter
-`MAAS_KEY_TTL` works. Renewing is the same command.
+`maas-api` accepted it on `bhr6s` (RHOAI 3.5, 2026-12-17: expiry 2027-03-17);
+if a different version refuses, the script says so and a shorter `MAAS_KEY_TTL`
+works. Renewing is the same command.
 
 Check the catalogue answers (`Authorization: Bearer` only, the in-cluster MaaS
 rejects `x-api-key` alone):

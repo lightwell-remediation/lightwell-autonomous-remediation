@@ -125,7 +125,7 @@ Model names follow the protocol, not the vendor: `glm-53-flash-messages` for the
 - **Open questions, not decided here:**
   - How the minted key is renewed. `make maas-key` (run by `deploy-all`) mints
     it with the login that runs make, for `MAAS_KEY_TTL` (90 days by default,
-    not yet verified against the maas-api limit). Renewal is the same command,
+    accepted by maas-api on bhr6s, RHOAI 3.5, 2026-12-17). Renewal is the same command,
     run by a person; whether a ServiceAccount token could do it from a Job was
     not checked.
   - Whether Claude Code should learn GLM's context window: it does not
@@ -159,6 +159,9 @@ Manual, `bhr6s` (OpenShift 4.22.25, RHOAI 3.5), 2026-12-17:
   Route and the Authorino TLS already existed from the manual install, so the
   `maas-finish` Job only ran its idempotent path. It first hung because its
   Role lacked `watch`/`list` for `oc wait`; fixed by polling with `get`.
+- [x] `make maas-key FORCE=1` on `bhr6s`: minted a 90 day key with the login's
+  token, wrote it to `secrets.env` and applied the Secrets (the unattended
+  `deploy-all` chain was not run end to end).
 - [ ] From scratch on a cluster that never had the manual install (the Job
   creating the Route and Authorino TLS).
 - [ ] `make validate` covers the MaaS (the catalogue answers, a model replies).
