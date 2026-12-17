@@ -116,6 +116,7 @@ chmod 600 secrets/secrets.env
 | `MAAS_API_KEY` | yes | Sent as `Authorization: Bearer`, the one header every supported MaaS accepts |
 | `MAAS_MODEL` | yes | Must exist in the MaaS catalog |
 | `MAAS_SMALL_MODEL` | no | Falls back to `MAAS_MODEL` when empty |
+| `MAAS_IN_CLUSTER` / `MAAS_KEY_TTL` | no | `true` lets `make secrets` run before the key exists (`make maas-key` mints it, [in-cluster-maas.md](in-cluster-maas.md)); the key lasts `MAAS_KEY_TTL`, default `2160h` |
 | `TMM_API_KEY` / `MAAS_UPSTREAM_API_KEY` | no | Upstream keys of the in-cluster MaaS (`platform.maas`, [in-cluster-maas.md](in-cluster-maas.md)), one Secret per provider. Not what the agent sends: that is `MAAS_API_KEY` |
 | `GITHUB_TOKEN` | for PRs | Token scoped to `APP_REPO`: a one-hour GitHub App token from `scripts/provision-app-repo.sh` (skill `provision-app-repo`), or a fine-grained PAT scoped to `APP_REPO`. In-cluster runs naming another application take it from that application's Secret, `lightwell-github-<owner>-<repo>`, when it exists ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |
 | `APP_REPO` | for PRs | Default `owner/repo` of the application to remediate; `--repo` overrides it, and in-cluster runs pass it per run ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |

@@ -101,8 +101,8 @@ Not in git, by [ADR-0007](0007-in-cluster-credential-delivery.md):
 
 - Provider credentials (TMM and Red Hat MaaS keys): `make secrets` creates the
   `*-credentials` Secrets from `secrets/secrets.env`.
-- The minted MaaS key: a person mints it and `make secrets` writes
-  `lightwell-maas`. This stays a manual step.
+- The minted MaaS key: `make maas-key` mints it with the token of the login
+  that runs make and `make secrets` writes `lightwell-maas`.
 
 Model names follow the protocol, not the vendor: `glm-53-flash-messages` for the
 `/v1/messages` entry of GLM, not `glm-53-flash-anthropic`.
@@ -123,7 +123,11 @@ Model names follow the protocol, not the vendor: `glm-53-flash-messages` for the
   `selfHeal: true`, so the aigateway field has to be in the chart, never patched
   by hand: a patch is reverted.
 - **Open questions, not decided here:**
-  - How the minted key is refreshed (the one used on `bhr6s` lasts 36 h).
+  - How the minted key is renewed. `make maas-key` (run by `deploy-all`) mints
+    it with the login that runs make, for `MAAS_KEY_TTL` (90 days by default,
+    not yet verified against the maas-api limit). Renewal is the same command,
+    run by a person; whether a ServiceAccount token could do it from a Job was
+    not checked.
   - Whether Claude Code should learn GLM's context window: it does not
     recognize the model id and assumes 1M tokens, so automatic compaction may
     not trigger on a long session. No error was seen in the run, but one run is

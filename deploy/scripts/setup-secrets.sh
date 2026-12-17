@@ -49,6 +49,15 @@ set -a
 source "$SECRETS_FILE"
 set +a
 
+# With the MaaS of this cluster (platform.maas, ADR-0016) the key does not exist
+# until the cluster does: make maas-key mints it and fills these two in. Until
+# then the Secret holds placeholders so the pods that read it can be scheduled.
+if [[ "${MAAS_IN_CLUSTER:-false}" == "true" ]]; then
+  [[ -n "${MAAS_BASE_URL:-}" && "$MAAS_BASE_URL" != "CHANGE_ME" ]] || MAAS_BASE_URL="https://pending-make-maas-key.invalid"
+  [[ -n "${MAAS_API_KEY:-}" && "$MAAS_API_KEY" != "CHANGE_ME" ]] || MAAS_API_KEY="pending-make-maas-key"
+  case "$MAAS_API_KEY" in pending-*) log_skip "MAAS_IN_CLUSTER=true and no key yet: run make maas-key after the platform settles" ;; esac
+fi
+
 for required in MAAS_BASE_URL MAAS_API_KEY MAAS_MODEL; do
   [[ -n "${!required:-}" && "${!required}" != "CHANGE_ME" ]] \
     || { log_error "$required is not set in $SECRETS_FILE"; exit 2; }

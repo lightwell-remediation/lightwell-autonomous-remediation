@@ -47,29 +47,37 @@ In `secrets/secrets.env`, the keys the MaaS uses **upstream**:
 `TMM_API_KEY` and `MAAS_UPSTREAM_API_KEY`. `make secrets` turns them into one
 Secret per provider ([ADR-0007](adr/0007-in-cluster-credential-delivery.md)).
 
-Then, from `deploy/`: `make deploy`, then `make secrets`.
+Set `MAAS_IN_CLUSTER=true` there too: the key does not exist before the
+cluster does, so `MAAS_BASE_URL` and `MAAS_API_KEY` may stay `CHANGE_ME` on the
+first run.
 
-## Mint the key, point the pipeline at it
+Then, from `deploy/`: `make deploy-all`. It ends with `make maas-key`.
 
-The key an agent sends is minted by `maas-api` for a member of the group, so a
-person with a cluster token does it. See the MaaS documentation of the RHOAI
-version in use for the call, then set in `secrets/secrets.env`:
+## The key
 
-```text
-MAAS_BASE_URL=https://maas.<cluster domain>
-MAAS_API_KEY=<the minted key>
-MAAS_MODEL=claude-sonnet-4-6
-```
+`make maas-key` (run by `deploy-all`, re-runnable) waits for the subscription
+`lightwell-agents` to be `Active`, mints a key with `maas-api`, writes
+`MAAS_BASE_URL=https://maas.<cluster domain>` and `MAAS_API_KEY` into
+`secrets/secrets.env`, and runs `make secrets`. It never prints the key. A key
+that is already there and still answers is kept; `make maas-key FORCE=1` mints a
+new one.
 
-and run `make secrets` again. Check the catalogue answers (`Authorization: Bearer`
-only, the in-cluster MaaS rejects `x-api-key` alone):
+`maas-api` mints a key for the user whose token calls it, and that user has to
+be in the group of the subscription, so **the login that runs `make` must be
+listed in `platform.maas.models.group.users`** (or be in the group some other
+way). The token is the one `oc` already holds: nothing is pasted.
+
+The key lasts `MAAS_KEY_TTL`, `2160h` (90 days) by default, enough for a demo.
+Whether `maas-api` accepts that value was **not verified** (the key minted on
+`bhr6s` was for 36 hours): if it refuses, the script says so, and a shorter
+`MAAS_KEY_TTL` works. Renewing is the same command.
+
+Check the catalogue answers (`Authorization: Bearer` only, the in-cluster MaaS
+rejects `x-api-key` alone):
 
 ```bash
 curl -s -H "Authorization: Bearer $MAAS_API_KEY" "$MAAS_BASE_URL/v1/models" | jq '.data[].id'
 ```
-
-A key lasts as long as it was minted for (36 hours on `bhr6s`); renewing it is
-still manual ([ADR-0016](adr/0016-in-cluster-maas.md), open questions).
 
 ## Run with a different model per role
 

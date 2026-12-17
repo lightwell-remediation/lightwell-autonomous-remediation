@@ -25,7 +25,7 @@ LOCAL_ARG := $(if $(wildcard $(LOCAL)),-f $(LOCAL),)
 
 HELM_ARGS = -f $(PRESET) $(LOCAL_ARG) $(EXTRA)
 
-.PHONY: help preflight gitops secrets deploy deploy-all build-image logs-build \
+.PHONY: help preflight gitops secrets deploy deploy-all maas-key build-image logs-build \
         validate smoke status argocd clean-runs lint template undeploy clean
 
 help:
@@ -41,6 +41,7 @@ help:
 	@echo "  make gitops         Install the GitOps operator and configure ArgoCD"
 	@echo "  make secrets        Apply credentials from ../secrets/secrets.env"
 	@echo "  make deploy         Apply the app-of-apps (PRESET=$(PRESET))"
+	@echo "  make maas-key       Mint the key for the MaaS of this cluster (platform.maas; deploy-all runs it)"
 	@echo "  make smoke          Run the smoke pipeline only"
 	@echo "  make tpa-load       Load the Lightwell records into TPA (workaround TC-7303)"
 	@echo "  make tpa-onboard    Register the application baseline in TPA"
@@ -82,9 +83,18 @@ deploy-all: preflight gitops secrets deploy
 	@echo ""
 	@echo "==> waiting for the platform to settle (up to 15 minutes)"
 	@scripts/wait-platform.sh --namespace $(AGENT_NS)
+	@$(MAKE) --no-print-directory maas-key
 	@echo ""
 	@echo "Next: make validate, once the DataScienceCluster is Ready and the"
 	@echo "runtime image has built (both start on their own, ~10 minutes)"
+
+# The API key the pipeline sends to the MaaS of this cluster (platform.maas,
+# ADR-0016): mints it with the login make already uses, writes it to
+# secrets/secrets.env and re-applies the Secrets. No-op when platform.maas is
+# not installed, and when the key already there still works. FORCE=1 re-mints.
+maas-key:
+	@scripts/mint-maas-key.sh $(if $(FORCE),--force,)
+	@if oc get application platform-maas-models -n $(ARGO_NS) >/dev/null 2>&1; then $(MAKE) --no-print-directory secrets; fi
 
 # Workaround TC-7303 (docs/workarounds.md): TPA's importer rejects the Lightwell
 # Maven ecosystem, so the records go in through the API. Needs the TPA
