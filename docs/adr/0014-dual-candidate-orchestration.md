@@ -161,9 +161,15 @@ How each concern is handled:
   - *Timeout:* the child is created with its own `timeouts.pipeline` and Tekton
     enforces it on the child. A timed-out child is just a finished, failed
     candidate to the waiting Task. No code in the parent.
-  - *Deletion:* the child carries an `ownerReference` to the parent
-    PipelineRun, so Kubernetes garbage-collects candidates with their parent
-    (by hand or by the pruner). One field, no logic.
+  - *Deletion:* the child carries an `ownerReference` to the candidate Task's
+    own TaskRun, which the parent PipelineRun owns, so Kubernetes
+    garbage-collects candidates with their parent (by hand or by the pruner).
+    One field, no logic. The owner is the TaskRun, not the parent, since
+    2026-12-17: the OpenShift Pipelines 1.25 console plugin hides every
+    PipelineRun that has a PipelineRun owner (`isChildPipelineRun`, treating it
+    as a native Pipelines-in-Pipelines child), so children owned by the parent
+    never appeared in the list. The chain parent → TaskRun → child collects
+    exactly as before.
   - *Cancellation:* best effort, not a guarantee. Cancelling the parent
     cancels its TaskRuns, which deletes the waiting pod; Kubernetes sends it
     SIGTERM. The waiting script traps it and patches its child to `Cancelled`.

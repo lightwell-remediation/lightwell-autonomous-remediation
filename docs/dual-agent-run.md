@@ -174,13 +174,16 @@ each child has its own 1h30m.
 
 Cancelling the parent cancels its children: the candidate task traps the
 SIGTERM its pod receives and cancels its child. Deleting the parent deletes
-its children (an `ownerReference`).
+its children (an `ownerReference` from each child to the candidate's TaskRun,
+which the parent owns).
 
 ## Reading a run
 
 - **Console** — the parent's graph shows the two candidate boxes side by side;
-  each child is its own PipelineRun with its phase graph. Label
-  `lightwell.dev/candidate-of=<run>` lists them.
+  each child is its own PipelineRun with its phase graph, listed in the
+  PipelineRuns page like any other run. (Owned by a TaskRun, not by the parent
+  PipelineRun: the console hides PipelineRuns that have a PipelineRun owner.)
+  Label `lightwell.dev/candidate-of=<run>` lists them from the CLI.
 - **The decisions, in order** — logs of `collect` (how many verified, what
   next), `judge` (the gate's summary: verdict, candidates' states),
   `settle` (combination or fallback), `outcome` (the exit status and why).
