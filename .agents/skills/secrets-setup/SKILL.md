@@ -47,7 +47,7 @@ Required — `run-agent.sh` exits 2 if any is unset or still `CHANGE_ME`:
 | Variable | Purpose |
 |---|---|
 | `MAAS_BASE_URL` | MaaS gateway base URL, no trailing `/v1` |
-| `MAAS_API_KEY` | MaaS API key, sent as `x-api-key` |
+| `MAAS_API_KEY` | MaaS API key, sent as `Authorization: Bearer` |
 | `MAAS_MODEL` | Primary model alias from the MaaS catalog |
 
 Required for repository delivery — without them the runtime finds no checkout
