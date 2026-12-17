@@ -1,0 +1,7 @@
+---
+apiVersion: v2
+name: rhda
+description: Red Hat Dependency Analytics backend, built from trustify-dependency-analytics and wired to the in-cluster Trusted Profile Analyzer
+type: application
+version: 0.1.0
+appVersion: "2.1.0"

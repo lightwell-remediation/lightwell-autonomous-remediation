@@ -1,0 +1,50 @@
+{{- if and .Values.platform.enabled .Values.platform.tpa.enabled .Values.platform.rhda.enabled }}
+---
+# Red Hat Dependency Analytics backend. It calls TPA, so this Application is
+# wave 4: the parent waits until platform-tpa (wave 3) is Healthy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rhda
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.tpa.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/rhda") }}
+    helm:
+      valuesObject:
+        namespace: {{ .Values.platform.tpa.namespace }}
+        clusterDomain: {{ .Values.cluster.domain | quote }}
+        keycloak:
+          host: {{ .Values.platform.tpa.keycloak.host | quote }}
+  ignoreDifferences:
+    # OpenShift rewrites the container image to the ImageStream digest after
+    # the build. The tag in git still resolves through lookupPolicy.
+    - group: apps
+      kind: Deployment
+      name: rhda-backend
+      jsonPointers:
+        - /spec/template/spec/containers/0/image
+  syncPolicy:
+    automated:
+      # The database and the built image are not pruned by a values edit.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 20
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

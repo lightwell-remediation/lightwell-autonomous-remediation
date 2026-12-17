@@ -1,0 +1,17 @@
+Red Hat Dependency Analytics is in namespace {{ .Values.namespace }}.
+
+The route is rhda-backend. The backend calls TPA at
+https://{{ .Values.tpa.service }}.{{ .Values.namespace }}.svc:{{ .Values.tpa.port }}
+and signs in as client {{ .Values.backend.clientId }} against
+https://{{ .Values.keycloak.host }}/realms/{{ .Values.keycloak.realm }}.
+
+The image build starts from BuildConfig rhda-backend
+({{ .Values.image.git.uri }} {{ .Values.image.git.ref }}).
+The Deployment stays unready until that build finishes.
+
+Before the pods can start, these have to exist in the namespace. make secrets
+creates them and does not put the values in git:
+
+  Secret {{ .Values.secrets.database }}
+  Secret {{ .Values.secrets.oidcCli }} (key client-secret)
+  ConfigMap {{ .Values.ingressCa.configMap }} (key {{ .Values.ingressCa.key }})

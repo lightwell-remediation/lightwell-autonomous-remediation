@@ -241,6 +241,33 @@ else
     log_skip "no LW_USERNAME/LW_PASSWORD: TPA starts without Lightwell OSV records (path A needs them)"
   fi
 
+  # RHDA backend database. The chart only references this Secret (ADR-0007).
+  # An existing Secret is left alone so a re-run does not rotate the password
+  # out from under a database that already initialised with it.
+  if ! oc get secret rhda-backend-postgresql -n "$TPA_NS" >/dev/null 2>&1; then
+    oc create secret generic rhda-backend-postgresql -n "$TPA_NS" \
+      --from-literal=database-name=trustify_da \
+      --from-literal=database-user=trustify_da \
+      --from-literal="database-password=$(openssl rand -base64 24 | tr -d '/+=\n')" \
+      --from-literal="admin-password=$(openssl rand -base64 24 | tr -d '/+=\n')" >/dev/null
+    log_ok "rhda-backend-postgresql in $TPA_NS (generated)"
+  else
+    log_skip "secret rhda-backend-postgresql in $TPA_NS exists, left as is"
+  fi
+
+  # The backend calls the Keycloak route for a cli token. That certificate is
+  # signed by the default ingress CA, which is not in the JVM trust store.
+  if oc get secret router-ca -n openshift-ingress-operator >/dev/null 2>&1; then
+    ingress_ca="$(mktemp)"
+    oc get secret router-ca -n openshift-ingress-operator -o jsonpath='{.data.tls\.crt}' | base64 -d >"$ingress_ca"
+    oc create configmap ingress-ca -n "$TPA_NS" --from-file=tls.crt="$ingress_ca" \
+      --dry-run=client -o yaml | oc apply -f - >/dev/null
+    rm -f "$ingress_ca"
+    log_ok "ingress-ca in $TPA_NS"
+  else
+    log_skip "no secret router-ca: ConfigMap ingress-ca not created, RHDA cannot call Keycloak"
+  fi
+
   # The realm import lives in the Keycloak namespace, so the client secret and
   # the console password are needed there too, with the same value.
   if oc get namespace "$KC_NS" >/dev/null 2>&1; then

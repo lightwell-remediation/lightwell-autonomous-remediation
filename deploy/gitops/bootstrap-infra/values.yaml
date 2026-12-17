@@ -131,6 +131,12 @@ platform:
       pythonRemediated: true
       javaPredisclosure: false
 
+  # Red Hat Dependency Analytics backend (wave 4, after platform-tpa). Same
+  # namespace as TPA. The chart builds the image from the upstream tag and
+  # calls TPA with the cli client. Turn this off without turning TPA off.
+  rhda:
+    enabled: true
+
 # ---------------------------------------------------------------------------
 # Agents: the namespace a remediation run happens in.
 # ---------------------------------------------------------------------------

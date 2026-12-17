@@ -1,0 +1,86 @@
+---
+# Cache for vulnerability and license results.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rhda-backend-redis
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-redis" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.redis.storage }}
+  {{- with .Values.redis.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rhda-backend-redis
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-redis" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rhda-backend-redis
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: rhda-backend-redis
+        {{- include "rhda.labels" (dict "name" "rhda-backend-redis" "root" .) | nindent 8 }}
+    spec:
+      containers:
+        - name: redis
+          image: {{ .Values.redis.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.redis.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: rhda-backend-redis
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rhda-backend-redis
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-redis" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  selector:
+    app: rhda-backend-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
