@@ -16,6 +16,7 @@ spec:
         template:
           spec:
             serviceAccountName: {{ .Values.cluster.serviceAccount }}
+            automountServiceAccountToken: true
             volumes:
               - $patch: replace
                 name: dynamic-plugins-root
