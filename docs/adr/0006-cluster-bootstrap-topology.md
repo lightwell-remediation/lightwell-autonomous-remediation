@@ -121,6 +121,7 @@ parallel.
 | 1 | Runtime image builds |
 | 2 | Smoke pipeline |
 | 3 | Trusted Profile Analyzer ([ADR-0013](0013-trusted-profile-analyzer-in-cluster.md)) |
+| 4 | Red Hat Dependency Analytics, after TPA ([ADR-0017](0017-dependency-analytics-tpa-front-end.md)) |
 | 5 | Red Hat Developer Hub operator ([ADR-0016](0016-red-hat-developer-hub.md)) |
 | 6 | Red Hat Developer Hub instance ([ADR-0016](0016-red-hat-developer-hub.md)) |
 

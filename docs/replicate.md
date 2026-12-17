@@ -375,7 +375,12 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   against and delivers without that section. On path A the importers need
   the `LW_*` values to load the Lightwell records. The instance is written and
   pending validation on a cluster. Register the baseline once with
-  `scripts/tpa-onboard.sh` before the first run.
+  `scripts/tpa-onboard.sh` before the first run. The same bootstrap installs
+  Red Hat Dependency Analytics in that namespace (`platform.rhda`,
+  [ADR-0017](adr/0017-dependency-analytics-tpa-front-end.md)). Its route is
+  the backend URL for the IDE plugin, so a workstation analyzes against this
+  TPA rather than `https://rhda.rhcloud.com`. See
+  [dependency-analytics.md](dependency-analytics.md).
 - **The Lightwell rebuilds are credentialed.** Without a Lightwell account,
   take path B; the replays of steps 0 and 5 work on either path, since they
   use recorded phase outputs and no vulnerability record.

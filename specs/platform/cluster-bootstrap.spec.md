@@ -287,3 +287,4 @@ agent runs, SHALL be a value with a default, not a literal in a template.
 - Image layering, permissions and the local credential contract: see [ADR-0003](../../docs/adr/0003-agent-runtime-packaging-and-credentials.md)
 - Harness and inference routing: see [ADR-0002](../../docs/adr/0002-claude-code-maas-harness.md)
 - Developer Hub operator and instance: see [ADR-0016](../../docs/adr/0016-red-hat-developer-hub.md)
+- Trusted Profile Analyzer and its workstation front end: see [ADR-0013](../../docs/adr/0013-trusted-profile-analyzer-in-cluster.md), [ADR-0017](../../docs/adr/0017-dependency-analytics-tpa-front-end.md), and [`trusted-profile-analyzer.spec.md`](trusted-profile-analyzer.spec.md)

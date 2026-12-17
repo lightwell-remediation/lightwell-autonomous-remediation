@@ -690,10 +690,13 @@ Tasks:
       item stays open because TPA 3.1.2 does not read the new Lightwell records,
       so the demo CVE is "not reported" in both inventories
       ([workarounds](workarounds.md)). Validate again with another TPA version.*
-      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
-      item stays open because TPA 3.1.2 does not read the new Lightwell records,
-      so the demo CVE is "not reported" in both inventories
-      ([workarounds](workarounds.md)). Validate again with another TPA version.*
+- [ ] **Dependency Analytics in front of that TPA**, so an IDE on a workstation
+      analyzes against the same instance. Chart
+      [`platform/rhda`](../deploy/gitops/deployments/platform/rhda/), wave 4,
+      [ADR-0017](adr/0017-dependency-analytics-tpa-front-end.md),
+      [guide](dependency-analytics.md). Prepared 2026-12-17 (chart renders;
+      not yet installed on a cluster). The plugin backend URL is the
+      `rhda-backend` route.
 
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 

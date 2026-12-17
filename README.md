@@ -65,6 +65,7 @@ Trigger          PipelineRun with the vulnerability record (ConfigMap)
 Orchestration    OpenShift Pipelines — one Task per phase
 Agent            Claude Code + Red Hat MaaS, in the agent runtime image
 Inventory        Syft in the pipeline → Red Hat Trusted Profile Analyzer
+Workstation      IDE plugin → Dependency Analytics route → the same TPA
 Platform         OpenShift GitOps app-of-apps: Pipelines, RHOAI 3.5, MLflow
 ```
 
@@ -142,6 +143,7 @@ secrets/         Credential template — real values are gitignored
 
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
+- [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [Agent runtime](docs/agent-runtime.md)

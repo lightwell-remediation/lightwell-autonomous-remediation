@@ -67,6 +67,12 @@ Required before the Developer Hub instance. Create both applications first
 | `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH` | OAuth app, authentication |
 | `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` | GitHub App, organization import, discovery and publish |
 
+Generated on the cluster when TPA is in-cluster, not keys in this file.
+`make secrets` creates Secret `rhda-backend-postgresql` and ConfigMap
+`ingress-ca` in `trusted-profile-analyzer`, and leaves an existing database
+Secret alone. Dependency Analytics also reads the TPA `oidc-cli` secret
+([ADR-0017](../../../docs/adr/0017-dependency-analytics-tpa-front-end.md)).
+
 Not consumed yet — Lightwell credentials, for the Phase 3 trigger. Kept empty in
 the template so the placeholder check below stays meaningful; nothing fails
 without them today, and nothing works once the trigger exists and they are missing:

@@ -22,6 +22,7 @@ reconciles the platform, the Makefile does the three things GitOps cannot own.
 | Agent runtime image | Two chained BuildConfigs into the internal registry |
 | Smoke pipeline | Two agent shaped tasks in parallel, plus a MaaS credential check |
 | Trusted Profile Analyzer | `trusted-profile-analyzer` namespace: operator (`stable-v3`), PostgreSQL, a NooBaa bucket, the `trustify` realm in the cluster's Keycloak and the instance with the Lightwell OSV importers ([ADR-0013](../docs/adr/0013-trusted-profile-analyzer-in-cluster.md)). Needs `platform.tpa.keycloak.host`, about 1.2 CPU and 5 GiB, see [its README](gitops/deployments/platform/tpa/README.md) |
+| Red Hat Dependency Analytics | Same namespace, wave 4, after TPA ([ADR-0017](../docs/adr/0017-dependency-analytics-tpa-front-end.md)). The IDE plugin's backend URL is the `rhda-backend` route. The backend calls TPA with the `cli` client. See [the guide](../docs/dependency-analytics.md) and [the chart](gitops/deployments/platform/rhda/README.md) |
 | Red Hat Developer Hub | Operator in `rhdh-operator`, cluster-wide, channel `fast-2.1` ([ADR-0016](../docs/adr/0016-red-hat-developer-hub.md)). The instance is a Backstage CR in `rhdh-idp`. See [the operator chart](gitops/deployments/platform/rhdh-operator/README.md) and [the instance chart](gitops/deployments/platform/rhdh/README.md) |
 
 Three RHOAI components stay off, each for a reason written next to it in
@@ -119,6 +120,7 @@ a laptop and in a pod. It prints no values and writes nothing to git.
 | `lightwell-git-source` | `lightwell-agents` | the image build, while this repo is private |
 | `lightwell-repo` | `openshift-gitops` | ArgoCD read access, while this repo is private |
 | `lightwell-lightwell` | `lightwell-agents` | nothing yet, Phase 3 trigger |
+| `rhda-backend-postgresql` | `trusted-profile-analyzer` | Dependency Analytics database. Generated when TPA is in-cluster. The backend also reads `oidc-cli` and ConfigMap `ingress-ca`, which the same run copies from the ingress CA |
 
 The two `git-source` and `repo` Secrets go away when the repository becomes
 public in Phase 4.
