@@ -1,0 +1,201 @@
+{{- $infra := .Values.infraNamespace }}
+{{- $kns := .Values.rhcl.namespace }}
+{{- $gwns := .Values.gateway.namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+---
+# Least privilege, one Role per namespace it touches. Nothing cluster wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: maas-bootstrap}
+subjects: [{kind: ServiceAccount, name: maas-bootstrap, namespace: {{ $infra }}}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $kns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+rules:
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, patch]
+  - apiGroups: [operator.authorino.kuadrant.io]
+    resources: [authorinos]
+    verbs: [get, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $kns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: maas-bootstrap}
+subjects: [{kind: ServiceAccount, name: maas-bootstrap, namespace: {{ $infra }}}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $gwns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+rules:
+  - apiGroups: [route.openshift.io]
+    resources: [routes, routes/custom-host]
+    verbs: [get, create]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gateways]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-bootstrap
+  namespace: {{ $gwns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: maas-bootstrap}
+subjects: [{kind: ServiceAccount, name: maas-bootstrap, namespace: {{ $infra }}}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: maas-bootstrap-service-ca
+  namespace: openshift-service-ca
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [signing-cabundle]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: maas-bootstrap-service-ca
+  namespace: openshift-service-ca
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: maas-bootstrap-service-ca}
+subjects: [{kind: ServiceAccount, name: maas-bootstrap, namespace: {{ $infra }}}]
+---
+# 1/2: the two Secrets that hold the database password. Generated once and
+# never rotated here (the database was initialised with it). Wave 2, before the
+# database at wave 3.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: maas-prepare
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      serviceAccountName: maas-bootstrap
+      restartPolicy: Never
+      containers:
+        - name: prepare
+          image: {{ .Values.cliImage }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              if oc get secret maas-db-config -n {{ $infra }} >/dev/null 2>&1 \
+                 && oc get secret maas-postgres-credentials -n {{ $infra }} >/dev/null 2>&1; then
+                echo "prepare: the database Secrets exist, left as they are"
+                exit 0
+              fi
+              PW="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+              oc create secret generic maas-postgres-credentials -n {{ $infra }} \
+                --from-literal=password="$PW"
+              oc create secret generic maas-db-config -n {{ $infra }} \
+                --from-literal=DB_CONNECTION_URL="postgresql://maasadmin:${PW}@maas-postgres.{{ $infra }}.svc:5432/maasdb?sslmode=disable"
+              echo "prepare: database Secrets created"
+---
+# 2/2: what has no declarative home. The Route needs the service CA as its
+# destination CA, and Authorino's listener TLS is a field of an operator-owned
+# CR plus two env vars on its Deployment (the steps of the MaaS project's
+# setup-authorino-tls.sh). Idempotent: it checks before it writes. Wave 6,
+# after the Kuadrant CR is Ready and the Gateway exists.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: maas-finish
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "6"
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      serviceAccountName: maas-bootstrap
+      restartPolicy: Never
+      containers:
+        - name: finish
+          image: {{ .Values.cliImage }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              wait_for() {  # wait_for <description> <command...>
+                local what="$1"; shift
+                for _ in $(seq 1 60); do "$@" >/dev/null 2>&1 && return 0; sleep 5; done
+                echo "finish: timed out waiting for $what" >&2; return 1
+              }
+              wait_for "the gateway to be Programmed" \
+                oc wait --for=condition=Programmed gateway/{{ .Values.gateway.name }} -n {{ $gwns }} --timeout=5s
+              if ! oc get route maas-gateway-route -n {{ $gwns }} >/dev/null 2>&1; then
+                oc get cm signing-cabundle -n openshift-service-ca \
+                  -o jsonpath='{.data.ca-bundle\.crt}' > /tmp/service-ca.crt
+                oc create route reencrypt maas-gateway-route -n {{ $gwns }} \
+                  --service={{ .Values.gateway.name }}-openshift-default \
+                  --hostname="maas.{{ required "clusterDomain is needed to name the MaaS Route" .Values.clusterDomain }}" \
+                  --port=443 --dest-ca-cert=/tmp/service-ca.crt --insecure-policy=Redirect
+              fi
+              wait_for "the Authorino service" \
+                oc get svc authorino-authorino-authorization -n {{ $kns }}
+              oc annotate service authorino-authorino-authorization -n {{ $kns }} \
+                service.beta.openshift.io/serving-cert-secret-name=authorino-server-cert --overwrite
+              oc patch authorino authorino -n {{ $kns }} --type=merge \
+                --patch '{"spec":{"listener":{"tls":{"enabled":true,"certSecretRef":{"name":"authorino-server-cert"}}}}}'
+              oc set env deployment/authorino -n {{ $kns }} \
+                SSL_CERT_FILE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt \
+                REQUESTS_CA_BUNDLE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+              oc rollout status deployment/authorino -n {{ $kns }} --timeout=180s
+              echo "finish: MaaS route and Authorino TLS in place"

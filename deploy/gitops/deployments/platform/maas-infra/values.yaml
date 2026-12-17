@@ -1,0 +1,38 @@
+# The platform the RHOAI MaaS runs on (ADR-0016). RHOAI installs maas-api, the
+# DSC component aigateway is set by the openshift-ai chart.
+
+# Cluster domain, only to name the Route: maas.<clusterDomain>.
+clusterDomain: ""
+
+# Image with `oc`, used by the two Jobs. The cluster's own cli ImageStream, the
+# same one the pipeline's Tasks use.
+cliImage: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+
+rhcl:
+  namespace: kuadrant-system
+  channel: stable
+  # Empty tracks the channel.
+  startingCSV: ""
+  # Avoids intermittent 500/503 under concurrency (the default is 200ms).
+  authServiceTimeout: 2s
+
+# MaaS reports Degraded without User Workload Monitoring. This chart owns
+# openshift-monitoring/cluster-monitoring-config when enabled: turn it off if
+# another chart or a person already manages that ConfigMap, a sync replaces it.
+userWorkloadMonitoring:
+  enabled: true
+
+# The infra namespace RHOAI 3.5 expects.
+infraNamespace: redhat-ai-gateway-infra
+
+# DEV GRADE. RHOAI ships no database. One replica, no backup, no HA, the
+# default StorageClass. Fine for a demo, not for anything that must survive.
+# Point maas-db-config at an external PostgreSQL for more (ADR-0016).
+database:
+  image: registry.redhat.io/rhel9/postgresql-15:latest
+  storage: 5Gi
+  storageClassName: ""
+
+gateway:
+  namespace: openshift-ingress
+  name: maas-default-gateway

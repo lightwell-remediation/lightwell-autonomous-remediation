@@ -80,6 +80,28 @@ apply_secret lightwell-maas \
   --from-literal="MAAS_MODEL=$MAAS_MODEL" \
   --from-literal="MAAS_SMALL_MODEL=${MAAS_SMALL_MODEL:-}"
 
+# ---------------------------------------------------------------------------
+# Upstream provider keys for the in-cluster MaaS (platform.maas, ADR-0016).
+# One Secret per provider, in the models namespace, which is where the
+# ExternalProvider reads it. A key that is not set is skipped: the provider is
+# then not created either (empty endpoint in platform.maas.models.providers).
+# MAAS_BASE_URL / MAAS_API_KEY above are the in-cluster MaaS and a key minted
+# on it, a different thing from these two.
+# ---------------------------------------------------------------------------
+MAAS_MODELS_NS="${MAAS_MODELS_NS:-llm-d-demo}"
+upstream_provider_secret() {
+  local name="$1" key="$2"
+  [[ -n "$key" && "$key" != "CHANGE_ME" ]] || { log_skip "no key for $name, skipping"; return; }
+  oc get namespace "$MAAS_MODELS_NS" >/dev/null 2>&1 || oc create namespace "$MAAS_MODELS_NS" >/dev/null
+  oc create secret generic "$name" -n "$MAAS_MODELS_NS" --from-literal="api-key=$key" \
+    --dry-run=client -o yaml | oc apply -f - >/dev/null
+  # The label the MaaS controller selects provider credentials by.
+  oc label secret "$name" -n "$MAAS_MODELS_NS" inference.llm-d.ai/ipp-managed=true --overwrite >/dev/null
+  log_ok "$name in $MAAS_MODELS_NS"
+}
+upstream_provider_secret tmm-maas-credentials "${TMM_API_KEY:-}"
+upstream_provider_secret redhat-maas-credentials "${MAAS_UPSTREAM_API_KEY:-}"
+
 if [[ -n "${GITHUB_TOKEN:-}" && "${GITHUB_TOKEN}" != "CHANGE_ME" ]]; then
   apply_secret lightwell-github \
     --from-literal="GITHUB_TOKEN=$GITHUB_TOKEN" \

@@ -1,0 +1,119 @@
+{{- $ns := .Values.namespace }}
+{{- $enabled := dict }}
+{{- range .Values.providers }}{{ if .endpoint }}{{ $_ := set $enabled .name . }}{{ end }}{{ end }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $ns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+{{- if .Values.group.users }}
+---
+apiVersion: user.openshift.io/v1
+kind: Group
+metadata:
+  name: {{ .Values.group.name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+users:
+  {{- toYaml .Values.group.users | nindent 2 }}
+{{- end }}
+{{- range .Values.providers }}
+{{- if .endpoint }}
+---
+apiVersion: inference.opendatahub.io/v1alpha1
+kind: ExternalProvider
+metadata:
+  name: {{ .name }}
+  namespace: {{ $ns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  provider: openai
+  endpoint: {{ .endpoint }}
+  auth:
+    type: apikey
+    secretRef:
+      name: {{ .secretName }}
+{{- end }}
+{{- end }}
+{{- $served := list }}
+{{- range .Values.models }}
+{{- if hasKey $enabled .provider }}
+{{- $served = append $served .name }}
+---
+apiVersion: inference.opendatahub.io/v1alpha1
+kind: ExternalModel
+metadata:
+  name: {{ .name }}
+  namespace: {{ $ns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  externalProviderRefs:
+    - apiFormat: {{ .apiFormat }}
+      path: {{ .path }}
+      ref:
+        name: {{ .provider }}
+      targetModel: {{ .targetModel }}
+      weight: 100
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: {{ .name }}
+  namespace: {{ $ns }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  modelRef:
+    kind: ExternalModel
+    name: {{ .name }}
+{{- end }}
+{{- end }}
+{{- if $served }}
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSAuthPolicy
+metadata:
+  name: lightwell-agents
+  namespace: {{ .Values.maasNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  modelRefs:
+    {{- range $served }}
+    - name: {{ . }}
+      namespace: {{ $ns }}
+    {{- end }}
+  subjects:
+    groups:
+      - name: {{ .Values.group.name }}
+---
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSSubscription
+metadata:
+  name: lightwell-agents
+  namespace: {{ .Values.maasNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  priority: 1
+  owner:
+    groups:
+      - name: {{ .Values.group.name }}
+  modelRefs:
+    {{- range $served }}
+    - name: {{ . }}
+      namespace: {{ $ns }}
+      tokenRateLimits:
+        - limit: {{ $.Values.tokenRateLimit.limit }}
+          window: {{ $.Values.tokenRateLimit.window }}
+    {{- end }}
+{{- end }}

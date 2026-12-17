@@ -1,0 +1,40 @@
+{{- if and .Values.platform.enabled .Values.platform.maas.enabled }}
+---
+# The models the in-cluster MaaS serves (ADR-0016). After the DSC (-4) and TPA
+# (3): the maas.opendatahub.io CRDs come with aigateway. Provider keys are not
+# here, make secrets creates them (ADR-0007).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-maas-models
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.maas.models.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/maas-models") }}
+    helm:
+      valuesObject:
+        {{- toYaml .Values.platform.maas.models | nindent 8 }}
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 20
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

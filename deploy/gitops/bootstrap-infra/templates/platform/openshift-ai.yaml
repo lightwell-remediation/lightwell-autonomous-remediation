@@ -19,6 +19,18 @@ spec:
     repoURL: {{ .Values.bootstrap.repoURL }}
     targetRevision: {{ .Values.bootstrap.targetRevision }}
     path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/openshift-ai") }}
+    {{- if .Values.platform.maas.enabled }}
+    helm:
+      valuesObject:
+        # ADR-0016: the MaaS platform (platform-maas-infra) is installed, so the
+        # DSC serves it. Merged over the chart's own components list.
+        dataScienceCluster:
+          components:
+            aigateway:
+              managementState: Managed
+              modelsAsAService:
+                managementState: Managed
+    {{- end }}
   syncPolicy:
     automated:
       prune: false

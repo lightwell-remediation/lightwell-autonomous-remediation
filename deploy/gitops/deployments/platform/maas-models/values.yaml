@@ -1,0 +1,58 @@
+# Models served by the in-cluster MaaS (ADR-0016). Provider API keys are never
+# here: make secrets creates one Secret per provider in `namespace`, named by
+# providers[].secretName, with the key `api-key` and the label
+# inference.llm-d.ai/ipp-managed=true (ADR-0007).
+
+# Where the providers, models and refs live.
+namespace: llm-d-demo
+
+# Where MaaSAuthPolicy and MaaSSubscription live (fixed by RHOAI).
+maasNamespace: models-as-a-service
+
+# Who may call the models. A MaaS API key is minted for a member of this group.
+group:
+  name: lightwell-agents
+  # Empty: the group is expected to exist already (an identity provider group).
+  # Users listed here are put in a Group this chart creates.
+  users: []
+
+# Token limit per model and window, in the subscription. A judged run is a long
+# agent session, the 90,000 per minute default is far too low for it.
+tokenRateLimit:
+  limit: 2000000
+  window: 1m
+
+# endpoint is a host, not a URL. Left empty, the provider is not created.
+providers:
+  - name: tmm-maas
+    endpoint: ""
+    secretName: tmm-maas-credentials
+  - name: redhat-maas
+    endpoint: ""
+    secretName: redhat-maas-credentials
+
+# One ExternalModel per model and protocol. The name is what a run passes as
+# --model-a / --model-b / --judge-model. Name the Messages-protocol entry of a
+# non-Anthropic model "<model>-messages", not "-anthropic": the suffix names the
+# protocol (/v1/messages, the only one Claude Code speaks), not the vendor.
+models:
+  - name: glm-53-flash-messages
+    provider: tmm-maas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: publishers/prelude-maas/models/glm-53-flash
+  - name: glm-53-flash
+    provider: tmm-maas
+    apiFormat: openai-chat
+    path: /v1/chat/completions
+    targetModel: publishers/prelude-maas/models/glm-53-flash
+  - name: claude-sonnet-4-6
+    provider: redhat-maas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: claude-sonnet-4-6
+  - name: claude-opus-4-6
+    provider: redhat-maas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: claude-opus-4-6
