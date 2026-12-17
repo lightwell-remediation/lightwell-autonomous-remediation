@@ -690,6 +690,10 @@ Tasks:
       item stays open because TPA 3.1.2 does not read the new Lightwell records,
       so the demo CVE is "not reported" in both inventories
       ([workarounds](workarounds.md)). Validate again with another TPA version.*
+      Until 3.2 the importers stay off. After the instance is up,
+      `make tpa-dataset-load` zips `lightwell/datasets/osv` and `cve` (the zip
+      is not in git) and uploads it, before `make tpa-load` and `make tpa-onboard`
+      ([workarounds](workarounds.md)).
       *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
       item stays open because TPA 3.1.2 does not read the new Lightwell records,
       so the demo CVE is "not reported" in both inventories

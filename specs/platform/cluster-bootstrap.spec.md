@@ -256,6 +256,39 @@ credentials.
 - THEN it exits non-zero
 - AND it reports the rejection message
 
+### Requirement: Curated TPA Dataset After The Instance Is Up
+
+The bootstrap SHALL leave the Lightwell OSV importers disabled until Trusted
+Profile Analyzer 3.2.
+
+A separate entry point, run after the TPA server is Available and before the
+Lightwell record load and the application baseline, SHALL build a zip from
+`lightwell/datasets/osv` and `lightwell/datasets/cve` and SHALL upload that
+zip to the instance. The zip SHALL NOT be stored in git. `make deploy-all`
+SHALL NOT upload it: the instance is not ready at the end of that command.
+
+#### Scenario: Importers Stay Off
+
+- GIVEN the committed chart values
+- WHEN the Trusted Profile Analyzer manifest is rendered
+- THEN every Lightwell importer is disabled
+
+#### Scenario: Dataset Load Before The Other TPA Steps
+
+- GIVEN TPA's server Deployment is Available
+- AND `lightwell/datasets/osv` and `lightwell/datasets/cve` hold the curated advisories
+- WHEN `make tpa-dataset-load` runs
+- THEN it writes a gitignored zip whose entries are `osv/*.json` and `cve/*.json`
+- AND it posts that zip to the instance's dataset API
+- AND that step is the one that precedes `make tpa-load` and `make tpa-onboard`
+
+#### Scenario: TPA Not Ready Yet
+
+- GIVEN the TPA server Deployment is missing or has no available replica
+- WHEN `make tpa-dataset-load` runs
+- THEN it exits non-zero
+- AND it does not post a dataset
+
 ### Requirement: Cluster Specific Values Are Parameters
 
 Anything that changes between clusters, such as the ingress domain, operator

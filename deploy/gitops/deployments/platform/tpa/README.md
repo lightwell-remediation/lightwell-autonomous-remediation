@@ -11,7 +11,7 @@ Status: installed and validated on a cluster on 2026-11-27 (`make validate` gree
 | 0-2 | Namespace, OperatorGroup, `rhtpa-operator` Subscription | channel `stable-v3` |
 | 3 | PostgreSQL StatefulSet, `ObjectBucketClaim` (or a PVC) | the operator does not deploy a database |
 | 4 | `KeycloakRealmImport` `trustify` | lands in the **Keycloak's** namespace |
-| 5 | `TrustedProfileAnalyzer` `rhtpa` | importers for the Lightwell Java and Python remediated repositories |
+| 5 | `TrustedProfileAnalyzer` `rhtpa` | Lightwell importers are declared and disabled until TPA 3.2 |
 
 ## Prerequisites
 
@@ -30,6 +30,8 @@ Status: installed and validated on a cluster on 2026-11-27 (`make validate` gree
 make -C deploy preflight          # Keycloak, NooBaa, existing rhtpa Subscription
 make -C deploy secrets deploy
 make -C deploy validate           # CSV, deployments, token, API call, importer log
+# Wait until deployment/server is Available, then:
+make -C deploy tpa-dataset-load   # zip lightwell/datasets/osv and cve, upload
 make -C deploy tpa-load           # Lightwell records, through the API (TC-7303)
 make -C deploy tpa-onboard        # baseline of the application, once
 ```
@@ -39,9 +41,12 @@ Iterate with `helm upgrade --install` on this chart before trusting ArgoCD.
 
 ## Known issues
 
-TC-7588 (credential paths, applied here as a PostSync Job) and TC-7303
-(Lightwell Maven ecosystem, still present in 3.1.2: the importer cannot load the
-records, `make tpa-load` does it through the API): see [workarounds](../../../../../docs/workarounds.md).
+The Lightwell importers stay off until TPA 3.2. `make tpa-dataset-load` posts
+the curated `osv/` and `cve/` archive instead
+([workarounds](../../../../../docs/workarounds.md)). TC-7588 (credential paths,
+applied here as a PostSync Job) and TC-7303 (Lightwell Maven ecosystem, still
+present in 3.1.2: `make tpa-load` sends the broader record set through the
+API) are in the same note.
 
 ## Sign in
 

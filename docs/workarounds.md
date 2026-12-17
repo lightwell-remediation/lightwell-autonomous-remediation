@@ -90,6 +90,52 @@ operator has created the Deployment. Found in
 Remove the Job and check that the importer logs no `file credential source is
 disabled` error. Then delete this entry.
 
+## Curated dataset while the Lightwell importers stay off
+
+- **Date**: 2026-12-17
+- **Affected version**: Red Hat Trusted Profile Analyzer 3.1.x (`stable-v3`).
+  Expected to lift on 3.2
+- **Bug/Issue**: the published Lightwell OSV does not describe the demo fixes
+  the way this pipeline needs (ecosystem name, affected ranges, and which
+  advisory carries the CVE). Tracked with
+  [TC-7303](https://redhat.atlassian.net/browse/TC-7303) below
+- **Expected resolution**: Trusted Profile Analyzer 3.2, then turn the
+  importers back on and stop uploading the zip
+
+### Problem
+
+The HTTP importers (Java remediated, Python remediated, and the public
+osv.dev repository) would load Lightwell's own advisories. Those records do
+not match the remediated package versions this demo has to show, so a
+customized set of OSV and CVE documents is what TPA should hold instead.
+
+### Workaround
+
+The importers are declared and **disabled**
+(`lightwell.importers.*` / `platform.tpa.lightwellImporters`, all false).
+
+After `make deploy-all`, once `deployment/server` in `trusted-profile-analyzer`
+is Available, and before `make tpa-load` and `make tpa-onboard`:
+
+```bash
+make -C deploy tpa-dataset-load
+```
+
+That command zips `lightwell/datasets/osv` (`GHSA-*.json`) and
+`lightwell/datasets/cve` (`CVE-*.json`) into `lightwell/datasets/lw-dataset.zip`
+and posts the archive to `POST /api/v3/dataset`. The zip is gitignored and
+rebuilt on every run. A file in those folders whose name is not an advisory
+id is left out. Re-run it after the JSON changes.
+
+`make tpa-load` still sends the broader Lightwell record set through the
+advisory API (the next section). It does not replace this dataset.
+
+### How to verify the fix
+
+On TPA 3.2, set the importer flags to true, confirm the importer log shows the
+Lightwell repositories loading, and delete this entry and
+`scripts/tpa-dataset-load.sh` if the curated zip is no longer required.
+
 ## TPA 3.1.1 rejects the Lightwell Maven ecosystem
 
 - **Date**: 2026-11-27 (workaround applied and run on a cluster)

@@ -190,16 +190,21 @@ cd deploy
 make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
+make tpa-dataset-load  # after TPA is Available: zip osv+cve and upload
 make tpa-load       # path A only: Lightwell records into TPA (workaround TC-7303)
 make tpa-onboard    # the application's baseline in TPA, once per application
 cd ..
 ```
 
-`tpa-load` and `tpa-onboard` come last because they need the Trusted Profile
-Analyzer instance up (`make validate` checks it) and, for path A, the `LW_*`
-credentials. TPA's own importer cannot load the Lightwell records yet: it
-rejects their `Red Hat Lightwell:Maven` ecosystem ([workarounds](workarounds.md)),
-so `tpa-load` sends them through the API. Skip both on path B without TPA.
+`tpa-dataset-load`, `tpa-load` and `tpa-onboard` come last because they need
+the Trusted Profile Analyzer instance up (`deployment/server` Available).
+`tpa-dataset-load` is first of the three: it zips `lightwell/datasets/osv` and
+`lightwell/datasets/cve` (the zip is not in git) and posts that archive. The
+Lightwell importers stay off until TPA 3.2
+([workarounds](workarounds.md)). `tpa-load` still sends the broader Lightwell
+record set through the API, because the importer rejects their
+`Red Hat Lightwell:Maven` ecosystem, and it needs the `LW_*` credentials.
+Skip all three on path B without TPA.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
@@ -372,10 +377,11 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   NooBaa bucket. Set `platform.tpa.keycloak.host` in `deploy/values/local.yaml`
   (preflight prints the Keycloak it finds), or `platform.tpa.enabled: false`
   to run without TPA: the run records that there was nothing to validate
-  against and delivers without that section. On path A the importers need
-  the `LW_*` values to load the Lightwell records. The instance is written and
-  pending validation on a cluster. Register the baseline once with
-  `scripts/tpa-onboard.sh` before the first run.
+  against and delivers without that section. The Lightwell importers stay off
+  until TPA 3.2. After the server is Available, `make tpa-dataset-load` uploads
+  the curated advisories from `lightwell/datasets/osv` and
+  `lightwell/datasets/cve`, then `make tpa-load` and `make tpa-onboard`.
+  Register the baseline once before the first run.
 - **The Lightwell rebuilds are credentialed.** Without a Lightwell account,
   take path B; the replays of steps 0 and 5 work on either path, since they
   use recorded phase outputs and no vulnerability record.
