@@ -162,6 +162,7 @@ read-only access to those resources.
 - THEN the Kubernetes cluster name is `openshift` and its URL is `https://kubernetes.default.svc`
 - AND its auth provider is `serviceAccount`
 - AND it verifies the cluster API certificate with the in-cluster CA file
+- AND the Backstage pod sets `automountServiceAccountToken: true`, so that CA file is mounted
 - AND its custom resources include `route.openshift.io` routes and `tekton.dev` pipelines, pipelineruns and taskruns
 - AND the Kubernetes, Topology and Tekton plugins are enabled
 
@@ -178,7 +179,7 @@ read-only access to those resources.
 - WHEN its RBAC is read
 - THEN a ServiceAccount named `rhdh` exists in `rhdh-idp`
 - AND a ClusterRole grants `get`, `list` and `watch` on pods, routes and `tekton.dev` pipelineruns
-- AND that role is bound to the ServiceAccount `rhdh`
+- AND a ClusterRoleBinding grants that role to the ServiceAccount `rhdh`, including namespaces other than `rhdh-idp`
 
 ### Requirement: Applications And Their Pipelines
 

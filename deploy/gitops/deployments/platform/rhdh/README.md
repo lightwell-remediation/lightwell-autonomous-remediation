@@ -54,16 +54,26 @@ chart.
 
 The Kubernetes plugin uses cluster name `openshift` and
 `https://kubernetes.default.svc`, and the `token` key of `rhdh-k8s-token`.
-It checks the API certificate with the in-cluster CA. Topology and Tekton
+It checks the API certificate with
+`/var/run/secrets/kubernetes.io/serviceaccount/ca.crt`. The operator profile
+sets `automountServiceAccountToken: false`, which leaves that file missing
+and the plugin fails with `ENOENT` before it ever calls the API. The chart
+turns automount back on so the file is there. The token the plugin sends is
+still the one from `rhdh-k8s-token`. Topology and Tekton
 read that connection.
 Routes and Tekton `pipelines`, `pipelineruns` and `taskruns` are declared as
 custom resources, and `rhdh-reader` grants the matching reads.
 
 An application shows its workloads and pipeline runs when its
 `catalog-info.yaml` carries `backstage.io/kubernetes-id` or
-`backstage.io/kubernetes-namespace`. That file is catalog content, not a
-resource in this chart. The software template itself is not in this chart
-either.
+`backstage.io/kubernetes-namespace`. `backstage.io/kubernetes-label-selector`
+further restricts that query. Those annotations are catalog content, not a
+resource in this chart. `rhdh-reader` is a ClusterRole, so the reads are not
+limited to the `rhdh-idp` namespace. The objects still have to carry the
+selector: the smoke pipeline is labeled `app.kubernetes.io/part-of=lightwell`,
+and the remediation pipeline is labeled
+`app.kubernetes.io/part-of=lightwell-remediation`. The software template
+itself is not in this chart either.
 
 ## Console
 
