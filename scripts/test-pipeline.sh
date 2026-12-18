@@ -131,7 +131,7 @@ kind: PipelineRun
 metadata:
   generateName: replay-$name-
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
     lightwell.dev/scenario: $name
     lightwell.dev/application: $cm
   annotations:
@@ -233,7 +233,7 @@ kind: PipelineRun
 metadata:
   generateName: $prefix
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
     lightwell.dev/scenario: $name
     lightwell.dev/application: $cm
   annotations:

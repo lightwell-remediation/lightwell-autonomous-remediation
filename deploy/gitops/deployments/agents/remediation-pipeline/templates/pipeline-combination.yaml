@@ -4,7 +4,7 @@ metadata:
   name: remediate-combination
   namespace: {{ .Values.namespace }}
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
 spec:
   description: >-
     The combination a judge asked for, as candidate c of its dual-agent run:
