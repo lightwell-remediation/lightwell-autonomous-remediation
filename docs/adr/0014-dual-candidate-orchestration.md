@@ -161,9 +161,15 @@ How each concern is handled:
   - *Timeout:* the child is created with its own `timeouts.pipeline` and Tekton
     enforces it on the child. A timed-out child is just a finished, failed
     candidate to the waiting Task. No code in the parent.
-  - *Deletion:* the child carries an `ownerReference` to the parent
-    PipelineRun, so Kubernetes garbage-collects candidates with their parent
-    (by hand or by the pruner). One field, no logic.
+  - *Deletion:* the child carries an `ownerReference` to the candidate Task's
+    own TaskRun, which the parent PipelineRun owns, so Kubernetes
+    garbage-collects candidates with their parent (by hand or by the pruner).
+    One field, no logic. The owner is the TaskRun, not the parent, since
+    2026-12-17: the OpenShift Pipelines 1.25 console plugin hides every
+    PipelineRun that has a PipelineRun owner (`isChildPipelineRun`, treating it
+    as a native Pipelines-in-Pipelines child), so children owned by the parent
+    never appeared in the list. The chain parent → TaskRun → child collects
+    exactly as before.
   - *Cancellation:* best effort, not a guarantee. Cancelling the parent
     cancels its TaskRuns, which deletes the waiting pod; Kubernetes sends it
     SIGTERM. The waiting script traps it and patches its child to `Cancelled`.
@@ -278,6 +284,26 @@ paused for the duration:
   same moment. Here they finished a minute apart; if both create it at once,
   one export can fail, which loses those traces but never the run
   (ADR-0010).
+
+2026-12-17, cluster bhr6s (OpenShift Pipelines 1.25.0, chart synced by ArgoCD
+from the branch, runtime image `wip-2.4.0-113214`):
+
+- **Replay:** `scripts/test-pipeline.sh` 14/14 (first pass 11, the other three
+  rerun by name after the 25 minute cap).
+- **Real runs with different vendors per role:** `demo-bhr6s-cve-2026-68079-c75mq`
+  (28 min) and `-jhcs2` (about 30 min), path A, CVE-2026-68079, candidate a on
+  `claude-sonnet-4-6`, candidate b on GLM 5.3 Flash, judge on `claude-opus-4-6`
+  (through the in-cluster MaaS, [ADR-0018](0018-in-cluster-maas.md)). Both
+  verified; the judge delivered candidate b both times, and `combine` was
+  skipped (the judge selected rather than combined).
+- **Console:** the children were hidden from the PipelineRuns list while owned
+  by the parent PipelineRun. The OpenShift Pipelines 1.25 console plugin
+  filters out every PipelineRun with a PipelineRun owner
+  (`isChildPipelineRun`). Owning each child by the candidate Task's own
+  TaskRun fixed it: `-a` and `-b` now appear in the list (confirmed in the
+  console by the user). Garbage collection still follows
+  parent → TaskRun → child; `scripts/test-candidate-cancel.sh` was **not** rerun
+  after the change.
 
 ## Related Decisions
 - [ADR-0009](0009-tekton-pipeline-orchestration.md): the single sequence, its

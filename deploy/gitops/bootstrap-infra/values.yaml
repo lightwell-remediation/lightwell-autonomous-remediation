@@ -24,8 +24,8 @@ bootstrap:
   argoNamespace: openshift-gitops
   project: default
 
-# Cluster coordinates. Only used for routes today (Developer Hub), but keep it
-# set: it is the first thing that differs between clusters.
+# Cluster coordinates. Components that build a hostname from the ingress
+# domain read it. The Developer Hub route is created by its operator.
 cluster:
   domain: ""
 
@@ -53,6 +53,41 @@ platform:
   # there is a reason it cannot work here, and the reason is next to it.
   openshiftAi:
     enabled: true
+
+  # A MaaS in this cluster, in front of every model a run uses (ADR-0018): RHCL,
+  # a database, the gateway and the models, plus the DSC's aigateway component.
+  # Off by default: a replicator with one hosted MaaS and no need to mix
+  # providers installs nothing extra. Charts: deployments/platform/maas-infra
+  # and maas-models. Credentials are never here (make secrets, ADR-0007).
+  maas:
+    enabled: false
+    infra:
+      rhcl:
+        namespace: kuadrant-system
+        channel: stable
+        startingCSV: ""
+      # Set false if another chart or a person owns cluster-monitoring-config.
+      userWorkloadMonitoring:
+        enabled: true
+      # DEV GRADE, see deployments/platform/maas-infra/values.yaml.
+      database:
+        storage: 5Gi
+    models:
+      namespace: llm-d-demo
+      # The group a MaaS key is minted for. users: puts them in a Group this
+      # chart creates, leave empty to use an existing one.
+      group:
+        name: lightwell-agents
+        users: []
+      # Hosts, not URLs. A provider with no endpoint is not created, nor the
+      # models behind it. Put them in deploy/values/local.yaml.
+      providers:
+        - name: tmm-maas
+          endpoint: ""
+          secretName: tmm-maas-credentials
+        - name: redhat-maas
+          endpoint: ""
+          secretName: redhat-maas-credentials
 
   # Dashboard feature flags (wave -1). The operator creates OdhDashboardConfig
   # with almost nothing set, which hides most of the console even where the
@@ -87,12 +122,19 @@ platform:
   mlflow:
     enabled: true
 
-  # Red Hat Developer Hub (wave 5). Scaffolded, off. Milestone 2 Phase 7 decides
-  # whether it lands, see deployments/platform/developer-hub/README.md.
-  developerHub:
-    enabled: false
-    channel: fast
+  # Red Hat Developer Hub operator (wave 5, ADR-0016). Cluster-wide, in
+  # rhdh-operator. fast-2.1 is the 2.1 line; fast still tracks 1.10.
+  rhdhOperator:
+    enabled: true
+    namespace: rhdh-operator
+    channel: fast-2.1
     startingCSV: ""
+
+  # Red Hat Developer Hub instance (wave 6). One Backstage CR in rhdh-idp.
+  # The chart carries the app config; this parent only chooses the namespace.
+  rhdh:
+    enabled: true
+    namespace: rhdh-idp
 
   # Red Hat Trusted Profile Analyzer (wave 3, ADR-0013). Operator, PostgreSQL,
   # document storage, the trustify realm in the cluster's Keycloak and the
@@ -127,6 +169,12 @@ platform:
       pythonRemediated: false
       javaPredisclosure: false
       osvDev: false
+
+  # Red Hat Dependency Analytics backend (wave 4, after platform-tpa). Same
+  # namespace as TPA. The chart builds the image from the upstream tag and
+  # calls TPA with the cli client. Turn this off without turning TPA off.
+  rhda:
+    enabled: true
 
 # ---------------------------------------------------------------------------
 # Agents: the namespace a remediation run happens in.
@@ -187,7 +235,7 @@ agents:
     # Never reused: bump it whenever agent-runtime/ or a pin below changes,
     # with the runtime-image-version skill (scripts/check-image-version.sh
     # holds it to that, and keeps a second copy out of the charts).
-    version: "2.3.0"
+    version: "2.4.0"
     # Pinned together with agent-runtime/build-image.sh. Bump in both places.
     claudeCodeVersion: "2.1.295"
     ghVersion: "2.63.2"

@@ -113,9 +113,11 @@ chmod 600 secrets/secrets.env
 | Variable | Required | Notes |
 |---|---|---|
 | `MAAS_BASE_URL` | yes | Gateway base URL, no trailing `/v1` |
-| `MAAS_API_KEY` | yes | Sent as `x-api-key` |
+| `MAAS_API_KEY` | yes | Sent as `Authorization: Bearer`, the one header every supported MaaS accepts |
 | `MAAS_MODEL` | yes | Must exist in the MaaS catalog |
 | `MAAS_SMALL_MODEL` | no | Falls back to `MAAS_MODEL` when empty |
+| `MAAS_IN_CLUSTER` / `MAAS_KEY_TTL` | no | `true` lets `make secrets` run before the key exists (`make maas-key` mints it, [in-cluster-maas.md](in-cluster-maas.md)); the key lasts `MAAS_KEY_TTL`, default `2160h` |
+| `TMM_API_KEY` / `MAAS_UPSTREAM_API_KEY` | no | Upstream keys of the in-cluster MaaS (`platform.maas`, [in-cluster-maas.md](in-cluster-maas.md)), one Secret per provider. Not what the agent sends: that is `MAAS_API_KEY` |
 | `GITHUB_TOKEN` | for PRs | Token scoped to `APP_REPO`: a one-hour GitHub App token from `scripts/provision-app-repo.sh` (skill `provision-app-repo`), or a fine-grained PAT scoped to `APP_REPO`. In-cluster runs naming another application take it from that application's Secret, `lightwell-github-<owner>-<repo>`, when it exists ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |
 | `APP_REPO` | for PRs | Default `owner/repo` of the application to remediate; `--repo` overrides it, and in-cluster runs pass it per run ([ADR-0011](adr/0011-target-repository-run-parameter.md)) |
 | `LW_USERNAME` / `LW_PASSWORD` | for builds | Resolve the dependency repositories, and fetch an `--osv` URL. Never reach the agent |
@@ -224,7 +226,7 @@ without opening it.
 | `--max-turns` | Turn budget, `MAX_TURNS`, default 25 | A run that exhausts it exits 1 (`error_max_turns`) |
 
 Before the call, the script also unsets every provider switch (Vertex, Bedrock,
-Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` at MaaS,
+Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` at MaaS,
 pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, and disables vendor
 telemetry. The launch flags above need Claude Code 2.1.2xx or later — see Known
 limitations.

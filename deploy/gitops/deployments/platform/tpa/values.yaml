@@ -69,10 +69,9 @@ storage:
 lightwell:
   credentialsSecret: rhtpa-rhlw-creds
   importers:
-    javaRemediated: false
-    pythonRemediated: false
-    javaPredisclosure: false
-    osvDev: false
+    javaRemediated: true
+    pythonRemediated: true
+    javaPredisclosure: true
 
 secrets:
   db: rhtpa-db              # keys: postgres-password, username, password, database

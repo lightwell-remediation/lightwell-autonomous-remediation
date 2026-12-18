@@ -1,0 +1,39 @@
+{{- if and .Values.platform.enabled .Values.platform.rhdh.enabled }}
+---
+# Red Hat Developer Hub instance, one Backstage CR in rhdh-idp (ADR-0016).
+# Wave 6: after platform-rhdh-operator, which installs the CRD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rhdh
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.rhdh.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/rhdh") }}
+    helm:
+      valuesObject:
+        namespace: {{ .Values.platform.rhdh.namespace }}
+        clusterDomain: {{ .Values.cluster.domain | quote }}
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

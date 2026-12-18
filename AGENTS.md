@@ -39,6 +39,7 @@ three were cut on 2026-10-20 and live in Milestone 2
 ├─────────────────────────────────────────────────────────────────────┤
 │  INVENTORY VALIDATION                                                │
 │  Regenerated SBOM → Trusted Profile Analyzer                         │
+│  IDE plugin → Dependency Analytics route → the same instance         │
 ├─────────────────────────────────────────────────────────────────────┤
 │  INFERENCE LAYER                                                     │
 │  MaaS (model serving)                                                │
@@ -94,8 +95,10 @@ and Developer Hub integration.
 | Remediation Agent | Claude Code + Red Hat MaaS ([ADR-0002](docs/adr/0002-claude-code-maas-harness.md)) | Vulnerability analysis, patching, PR creation |
 | Pipeline | Tekton (OpenShift Pipelines) ([ADR-0009](docs/adr/0009-tekton-pipeline-orchestration.md)) | One Task per phase, from the vulnerability record to the pull request |
 | Inventory | Syft (in the pipeline) + Red Hat Trusted Profile Analyzer ([ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md)) | Regenerate the SBOM from the remediated build and validate it before merge |
+| Workstation inventory | Red Hat Dependency Analytics ([ADR-0017](docs/adr/0017-dependency-analytics-tpa-front-end.md)) | IDE plugin backend in the TPA namespace; the public route is what the plugin calls, and the backend asks TPA |
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
+| Developer portal | Red Hat Developer Hub 2.1 ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | Operator in `rhdh-operator`, instance in `rhdh-idp` |
 
 ### Milestone 2 (Post-selection — additions)
 
@@ -108,7 +111,7 @@ and Developer Hub integration.
 | Sandbox | Agent Sandbox + OpenShell | Agent execution isolation, zero-trust sandboxing |
 | Observability | MLflow (tracing + evaluation metrics) | Full agent execution tracing |
 | Evaluation | EvalHub | Automated evaluation of patch quality |
-| Developer Portal | Red Hat Developer Hub | Workflow catalog, status tracking |
+| Developer Portal | Red Hat Developer Hub | Software templates and per-application pipeline views on the portal installed with the bootstrap |
 
 ## Team
 
@@ -174,7 +177,7 @@ lightwell-autonomous-remediation/
 │   ├── bootstrap/           # Pre-GitOps: operator Subscription, ArgoCD patches
 │   ├── gitops/              # bootstrap-infra parent + deployments/{platform,agents}
 │   │                        # platform: RHOAI operator, DSC, dashboard flags,
-│   │                        # hardware profile, Pipelines, MLflow, Developer Hub
+│   │                        # hardware profile, Pipelines, MLflow, rhdh-operator, rhdh
 │   ├── scripts/             # preflight, install-gitops, secrets, build-image, validate
 │   └── values/              # cluster-plain, cluster-rhoai-existing, local.example
 ├── secrets/                 # secrets.template.env (real values gitignored)
@@ -183,6 +186,7 @@ lightwell-autonomous-remediation/
 │   ├── agent-runtime.md     # How to configure and run the harness
 │   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
 │   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
+│   ├── in-cluster-maas.md   # platform.maas: a MaaS in the cluster in front of every model
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs
@@ -217,6 +221,7 @@ lightwell-autonomous-remediation/
 - [DemoJam Proposal PDF](docs/DemoJam%20_%20Red%20Hat%20One%202027.pdf)
 - [ROADMAP](docs/ROADMAP.md)
 - [Architecture Decision Records](docs/adr/README.md)
+- [Dependency Analytics](docs/dependency-analytics.md)
 - [Red Hat AI Agentic Strategy 2026](https://www.redhat.com/en/blog/operationalizing-bring-your-own-agent-red-hat-ai-openclaw-edition)
 - [RHOAI Documentation](https://docs.redhat.com/en/documentation/red_hat_openshift_ai/)
 - [Reference repo: acs-ai-overwatch](https://github.com/RedCupofJoe/acs-ai-overwatch)

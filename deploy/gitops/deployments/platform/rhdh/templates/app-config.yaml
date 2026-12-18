@@ -1,0 +1,100 @@
+---
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: {{ .Values.appConfig.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhdh.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  {{ .Values.appConfig.key }}: |
+    app:
+      title: {{ .Values.appConfig.title | quote }}
+    backend:
+      auth:
+        externalAccess:
+          - type: legacy
+            options:
+              subject: legacy-default-config
+              secret: ${BACKEND_SECRET}
+    auth:
+      environment: production
+      signInPage: github
+      autologout:
+        enabled: true
+        idleTimeoutMinutes: 60
+        promptBeforeIdleSeconds: 30
+        useWorkerTimers: false
+        logoutIfDisconnected: true
+      providers:
+        guest:
+          dangerouslyAllowOutsideDevelopment: true
+        github:
+          production:
+            clientId: ${GITHUB_APP_CLIENT_ID_AUTH}
+            clientSecret: ${GITHUB_APP_CLIENT_SECRET_AUTH}
+            signIn:
+              resolvers:
+                - resolver: userIdMatchingUserEntityAnnotation
+                  dangerouslyAllowSignInWithoutUserInCatalog: true
+    catalog:
+      rules:
+        - allow: [Template, Location, Component, API, Group, Resource, Domain, System]
+      locations:
+        - type: url
+          target: {{ .Values.catalog.location | quote }}
+          rules:
+            - allow: [Domain, System, Group, User, Template]
+      #providers:
+      #  githubOrg:
+      #    id: githuborg
+      #    githubUrl: {{ printf "https://%s" .Values.github.host | quote }}
+      #    orgs: [ {{ .Values.github.organization | quote }} ]
+      #    schedule:
+      #      frequency:
+      #        minutes: {{ .Values.github.schedule.frequencyMinutes }}
+      #      initialDelay:
+      #        seconds: {{ .Values.github.schedule.initialDelaySeconds }}
+      #      timeout:
+      #        minutes: {{ .Values.github.schedule.timeoutMinutes }}
+    integrations:
+      github:
+        - host: {{ .Values.github.host | quote }}
+          token: ${GITHUB_TOKEN}
+          #apps:
+          #  - appId: ${GITHUB_APP_APP_ID_INTEGRATION}
+          #    clientId: ${GITHUB_APP_CLIENT_ID_INTEGRATION}
+          #    clientSecret: ${GITHUB_APP_CLIENT_SECRET_INTEGRATION}
+          #    privateKey: |
+          #      ${GITHUB_APP_PRIVATE_KEY}
+    kubernetes:
+      serviceLocatorMethod:
+        type: multiTenant
+      clusterLocatorMethods:
+        - type: config
+          clusters:
+            - name: {{ .Values.cluster.name | quote }}
+              url: {{ .Values.cluster.url | quote }}
+              authProvider: serviceAccount
+              skipTLSVerify: false
+              skipMetricsLookup: true
+              dashboardApp: openshift
+              # Key `token` of the service-account secret, injected by extraEnvs.
+              # Absent, the plugin uses the pod's own service account.
+              serviceAccountToken: ${token}
+              caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+      customResources:
+        - group: route.openshift.io
+          apiVersion: v1
+          plural: routes
+        - group: tekton.dev
+          apiVersion: v1
+          plural: pipelines
+        - group: tekton.dev
+          apiVersion: v1
+          plural: pipelineruns
+        - group: tekton.dev
+          apiVersion: v1
+          plural: taskruns

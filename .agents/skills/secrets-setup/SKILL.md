@@ -47,7 +47,7 @@ Required — `run-agent.sh` exits 2 if any is unset or still `CHANGE_ME`:
 | Variable | Purpose |
 |---|---|
 | `MAAS_BASE_URL` | MaaS gateway base URL, no trailing `/v1` |
-| `MAAS_API_KEY` | MaaS API key, sent as `x-api-key` |
+| `MAAS_API_KEY` | MaaS API key, sent as `Authorization: Bearer` |
 | `MAAS_MODEL` | Primary model alias from the MaaS catalog |
 
 Required for repository delivery — without them the runtime finds no checkout
@@ -55,8 +55,23 @@ and exits 2 rather than running green against an empty directory:
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | Fine-grained PAT scoped to `APP_REPO`: Contents RW, Pull requests RW, Metadata R. Other applications named with `--repo` take theirs from `lightwell-github-<owner>-<repo>` when it exists, and this one otherwise |
+| `GITHUB_TOKEN` | Fine-grained PAT scoped to `APP_REPO`: Contents RW, Pull requests RW, Metadata R. Other applications named with `--repo` take theirs from `lightwell-github-<owner>-<repo>` when it exists, and this one otherwise. Developer Hub uses the same token |
 | `APP_REPO` | Default application repository to remediate, as `owner/repo` ([ADR-0011](../../../docs/adr/0011-target-repository-run-parameter.md)) |
+
+Required before the Developer Hub instance. Create both applications first
+([share credentials with GitHub](https://docs.redhat.com/en/documentation/red_hat_developer_hub/2.1/get_started-proc_share_secrets_with_github)).
+`make secrets` writes them to `rhdh-github`. Quote `GITHUB_APP_PRIVATE_KEY`:
+
+| Variable | Application |
+|---|---|
+| `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH` | OAuth app, authentication |
+| `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` | GitHub App, organization import, discovery and publish |
+
+Generated on the cluster when TPA is in-cluster, not keys in this file.
+`make secrets` creates Secret `rhda-backend-postgresql` and ConfigMap
+`ingress-ca` in `trusted-profile-analyzer`, and leaves an existing database
+Secret alone. Dependency Analytics also reads the TPA `oidc-cli` secret
+([ADR-0017](../../../docs/adr/0017-dependency-analytics-tpa-front-end.md)).
 
 Not consumed yet — Lightwell credentials, for the Phase 3 trigger. Kept empty in
 the template so the placeholder check below stays meaningful; nothing fails

@@ -195,11 +195,18 @@ unset CLAUDE_CODE_USE_VERTEX ANTHROPIC_VERTEX_PROJECT_ID CLOUD_ML_REGION \
       ANTHROPIC_AUTH_TOKEN 2>/dev/null || true
 
 # ── Inference routing ────────────────────────────────────────────────────
-# MaaS (LiteLLM) accepts the x-api-key header, which is what ANTHROPIC_API_KEY
-# sends. ANTHROPIC_AUTH_TOKEN would send Authorization: Bearer instead; both
-# are accepted by the gateway, and x-api-key is the path validated in ADR-0002.
+# The key travels as Authorization: Bearer (ANTHROPIC_AUTH_TOKEN), not as
+# x-api-key (ANTHROPIC_API_KEY). Bearer is the one header every MaaS in play
+# accepts: the Red Hat MaaS fronted by LiteLLM takes either (checked on
+# claude-sonnet-4-6, 200 with each alone), while the MaaS that RHOAI 3.5 ships
+# (aigateway.modelsAsAService, Authorino) authenticates its API keys from the
+# Authorization header only and answers 401 to x-api-key alone. Sending x-api-key
+# would therefore lock the harness out of that gateway, and with it out of every
+# model it fronts, GLM included. ANTHROPIC_API_KEY is unset so a key inherited
+# from the workstation cannot ride along as a second, different credential.
 export ANTHROPIC_BASE_URL="${MAAS_BASE_URL%/}"
-export ANTHROPIC_API_KEY="$MAAS_API_KEY"
+export ANTHROPIC_AUTH_TOKEN="$MAAS_API_KEY"
+unset ANTHROPIC_API_KEY
 
 # Every model slot must resolve to something the MaaS catalog serves. The
 # harness reasons internally in terms of haiku/sonnet/opus and uses the haiku

@@ -1,0 +1,13 @@
+---
+# OpenShift fills this ConfigMap with the cluster service CA.
+# The backend uses it to trust the TPA Service certificate.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.serviceCa.configMap }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    service.beta.openshift.io/inject-cabundle: "true"

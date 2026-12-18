@@ -1,0 +1,42 @@
+{{- if and .Values.platform.enabled .Values.platform.maas.enabled }}
+---
+# What the in-cluster MaaS runs on: RHCL/Kuadrant, a database, the gateway and
+# Authorino TLS (ADR-0018). Wave -5 with the operators, the chart orders its own
+# parts. The DSC's aigateway component is turned on by platform-openshift-ai.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-maas-infra
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.maas.infra.rhcl.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/maas-infra") }}
+    helm:
+      valuesObject:
+        clusterDomain: {{ .Values.cluster.domain | quote }}
+        {{- toYaml .Values.platform.maas.infra | nindent 8 }}
+  syncPolicy:
+    automated:
+      # An operator and its database are not pruned by a values edit.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 20
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

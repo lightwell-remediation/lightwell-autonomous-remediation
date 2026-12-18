@@ -690,14 +690,13 @@ Tasks:
       item stays open because TPA 3.1.2 does not read the new Lightwell records,
       so the demo CVE is "not reported" in both inventories
       ([workarounds](workarounds.md)). Validate again with another TPA version.*
-      Until 3.2 the importers stay off. After the instance is up,
-      `make tpa-dataset-load` zips `lightwell/datasets/osv` and `cve` (the zip
-      is not in git) and uploads it, before `make tpa-load` and `make tpa-onboard`
-      ([workarounds](workarounds.md)).
-      *Validated 2026-11-27 and 2026-11-30 (install, sign-in, full run); the
-      item stays open because TPA 3.1.2 does not read the new Lightwell records,
-      so the demo CVE is "not reported" in both inventories
-      ([workarounds](workarounds.md)). Validate again with another TPA version.*
+- [ ] **Dependency Analytics in front of that TPA**, so an IDE on a workstation
+      analyzes against the same instance. Chart
+      [`platform/rhda`](../deploy/gitops/deployments/platform/rhda/), wave 4,
+      [ADR-0017](adr/0017-dependency-analytics-tpa-front-end.md),
+      [guide](dependency-analytics.md). Prepared 2026-12-17 (chart renders;
+      not yet installed on a cluster). The plugin backend URL is the
+      `rhda-backend` route.
 
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 
@@ -780,17 +779,16 @@ Tasks:
 
 Specs:
 - [ ] `specs/devsecops/pipeline.spec.md` (extend)
-- [ ] `specs/devsecops/developer-hub.spec.md`
+- [x] [`developer-hub.spec.md`](../specs/devsecops/developer-hub.spec.md)
 
 Tasks:
-- [ ] Integrate with Red Hat Developer Hub (catalog entry, workflow visibility)
-- [ ] Review Red Hat Developer Hub 2.1 before writing
-      `developer-hub.spec.md`: the release announcement covers agent-ready
-      features, extended support and new plugin architectures
-      ([blog](https://www.redhat.com/en/blog/red-hat-developer-hub-21-agent-ready-extended-support-new-plugin-architectures)).
-      Not read yet. Decide what it changes for the catalog entry, the workflow
-      visibility and how our integration is packaged as a plugin, and which
-      Developer Hub version to pin (`docs/versions.md`)
+- [ ] Integrate with Red Hat Developer Hub (software template, per-application pipeline view)
+- [x] Review Red Hat Developer Hub 2.1 before writing the spec.
+      Decision: [ADR-0016](adr/0016-red-hat-developer-hub.md). Operator chart
+      `rhdh-operator`, channel `fast-2.1`, namespace `rhdh-operator`,
+      cluster-wide. Instance chart `rhdh`, namespace `rhdh-idp`.
+      ([2.1 install](https://docs.redhat.com/en/documentation/red_hat_developer_hub/2.1/install-proc_install_the_operator_for_install),
+      [blog](https://www.redhat.com/en/blog/red-hat-developer-hub-21-agent-ready-extended-support-new-plugin-architectures)).
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
@@ -832,7 +830,7 @@ Tasks:
 | `dual-agent.spec.md` | agents | M2 | 6 |
 | `judge.spec.md` | agents | M2 | 6 |
 | `patch-quality.spec.md` | evaluation | M2 | 6 |
-| `developer-hub.spec.md` | devsecops | M2 | 7 |
+| [`developer-hub.spec.md`](../specs/devsecops/developer-hub.spec.md) | devsecops | M2 | 7 |
 
 ## Open Questions
 
