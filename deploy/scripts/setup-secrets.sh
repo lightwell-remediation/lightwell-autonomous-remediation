@@ -195,8 +195,9 @@ if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:
     --from-literal="LW_PASSWORD=$LW_PASSWORD" \
     --from-literal="LW_MAVEN_REPO_URL=$LW_MAVEN_REPO_URL" \
     ${LW_OSV_BASE_URL:+--from-literal="LW_OSV_BASE_URL=$LW_OSV_BASE_URL"}
-  # Nexus takes the username and password in one Secret, and the two
-  # repository URLs in a ConfigMap. Both URLs are required; nothing is derived.
+  # Nexus. The chart references nexus-lightwell and nexus-lightwell-repos
+  # and does not create them (ADR-0007), the same way the Developer Hub chart
+  # references rhdh-github. Both repository URLs are required; nothing is derived.
   if [[ -n "${LW_MAVEN_VALIDATED_REPO_URL:-}" ]]; then
     NEXUS_NS="${NEXUS_NS:-nexus}"
     oc get namespace "$NEXUS_NS" >/dev/null 2>&1 || oc create namespace "$NEXUS_NS" >/dev/null

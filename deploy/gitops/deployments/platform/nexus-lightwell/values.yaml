@@ -1,6 +1,6 @@
 # Runs after redhat-cop/sonatype-nexus 1.1.12 and its nexus-setup job.
-# Credentials and repository URLs are not set here. make secrets writes
-# Secret nexus-lightwell and ConfigMap nexus-lightwell-repos.
+# make secrets (part of make deploy-all) writes Secret nexus-lightwell and
+# ConfigMap nexus-lightwell-repos. This chart only names them.
 
 nexus:
   serviceName: nexus
@@ -13,11 +13,6 @@ nexus:
 lightwell:
   secret: nexus-lightwell
   repositoriesConfigMap: nexus-lightwell-repos
-  # Leave empty. A non-empty value replaces what make secrets wrote.
-  username: ""
-  password: ""
-  validatedRepositoryUrl: ""
-  remediatedRepositoryUrl: ""
   group: maven-public
   # These stay after the Lightwell proxies. Lightwell is inserted in front.
   groupMembersAfter:

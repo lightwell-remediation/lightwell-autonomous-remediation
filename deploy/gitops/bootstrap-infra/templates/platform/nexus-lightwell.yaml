@@ -22,20 +22,6 @@ spec:
     path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/nexus-lightwell") }}
     helm:
       releaseName: nexus-lightwell
-  ignoreDifferences:
-    # make secrets owns these values. The chart render has no credentials
-    # and no repository URLs, and must not blank a filled object.
-    - group: ""
-      kind: Secret
-      name: nexus-lightwell
-      jsonPointers:
-        - /data
-        - /stringData
-    - group: ""
-      kind: ConfigMap
-      name: nexus-lightwell-repos
-      jsonPointers:
-        - /data
   syncPolicy:
     automated:
       prune: false
