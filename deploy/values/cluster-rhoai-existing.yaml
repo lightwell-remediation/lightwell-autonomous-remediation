@@ -38,6 +38,9 @@ platform:
   # Same namespace as TPA, applied after it. Set false to skip the backend.
   rhda:
     enabled: true
+  # After the other platform Applications. Set false to skip Nexus.
+  nexus:
+    enabled: true
 
 agents:
   enabled: true

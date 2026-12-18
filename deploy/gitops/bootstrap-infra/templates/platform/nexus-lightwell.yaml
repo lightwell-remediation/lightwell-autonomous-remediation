@@ -1,0 +1,49 @@
+{{- if and .Values.platform.enabled .Values.platform.nexus.enabled }}
+---
+# Third job. Wave 8: the parent waits until platform-nexus (wave 7) is
+# Healthy, which includes the chart's nexus-setup job completing.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-nexus-lightwell
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "8"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.nexus.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/nexus-lightwell") }}
+    helm:
+      releaseName: nexus-lightwell
+  ignoreDifferences:
+    # make secrets owns these values. The chart render has no credentials
+    # and no repository URLs, and must not blank a filled object.
+    - group: ""
+      kind: Secret
+      name: nexus-lightwell
+      jsonPointers:
+        - /data
+        - /stringData
+    - group: ""
+      kind: ConfigMap
+      name: nexus-lightwell-repos
+      jsonPointers:
+        - /data
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 20
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}
