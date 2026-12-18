@@ -1,0 +1,7 @@
+providers:
+  - name: tmm-maas
+    endpoint: tmm.example.com
+    secretName: tmm-maas-credentials
+  - name: redhat-maas
+    endpoint: maas.example.com
+    secretName: redhat-maas-credentials

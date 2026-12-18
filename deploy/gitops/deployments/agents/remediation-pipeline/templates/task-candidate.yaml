@@ -14,8 +14,8 @@ spec:
     propagate the child's results (ADR-0014).
 
     Lifecycle is left to Tekton and Kubernetes where they already do it: the
-    child carries its own timeout, and an ownerReference to the parent so it is
-    deleted with it. Cancelling the parent deletes this pod; the SIGTERM that
+    child carries its own timeout, and an ownerReference to this candidate's
+    TaskRun (itself owned by the parent) so it is deleted with the parent. Cancelling the parent deletes this pod; the SIGTERM that
     brings is trapped to cancel the child, best effort — a candidate that
     outlives its parent never delivers anything (dual-agent.spec.md —
     Candidates Are Bounded by Their Run).
@@ -108,8 +108,14 @@ spec:
         child="$parent-$(params.candidate)"
         printf '%s' "$child" > "$(results.run-name.path)"
 
-        uid="$(oc get pipelineruns.tekton.dev "$parent" -o jsonpath='{.metadata.uid}')" || {
-          echo "candidate: cannot read the parent run $parent" >&2; exit 1; }
+        # The child is owned by THIS TaskRun, not by the parent PipelineRun.
+        # The garbage-collection chain is unchanged (parent -> this TaskRun ->
+        # child), but the OpenShift console hides every PipelineRun that has a
+        # PipelineRun owner (it treats them as native Pipelines-in-Pipelines
+        # children, listed in the parent's own tab), and ours are not those:
+        # `oc` creates them, so Tekton never lists them in the parent's status.
+        owner_name="$(context.taskRun.name)"
+        owner_uid="$(context.taskRun.uid)"
 
         fixtures=""
         if [ -n "$(params.fixtures-configmap)" ]; then
@@ -139,9 +145,9 @@ spec:
             tekton.dev/auto-cleanup-pvc: "true"
           ownerReferences:
             - apiVersion: tekton.dev/v1
-              kind: PipelineRun
-              name: $parent
-              uid: $uid
+              kind: TaskRun
+              name: $owner_name
+              uid: $owner_uid
         spec:
           pipelineRef:
             name: $(params.pipeline)

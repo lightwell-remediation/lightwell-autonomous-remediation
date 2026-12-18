@@ -1,0 +1,8 @@
+---
+apiVersion: v2
+name: maas-infra
+description: What the in-cluster MaaS needs under RHOAI aigateway (RHCL/Kuadrant, a database, the gateway, Authorino TLS), ADR-0018
+type: application
+version: 0.1.0
+# Operator package rhcl-operator, channel stable.
+appVersion: "1.x"

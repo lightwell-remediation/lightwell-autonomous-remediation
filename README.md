@@ -146,6 +146,7 @@ secrets/         Credential template — real values are gitignored
 - [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
+- [The in-cluster MaaS](docs/in-cluster-maas.md) — one endpoint in front of every model, so each candidate and the judge can use a different one (`platform.maas`, opt-in)
 - [Agent runtime](docs/agent-runtime.md)
 - [Demo narrative](docs/demo-narrative.md) and the [demo pages](demo-page/README.md): v1, the page the submission video was recorded from, and v2, the dual-agent pipeline as a live demo
 - [Public target application](docs/target-app.md) — Lightwell-free app to remediate

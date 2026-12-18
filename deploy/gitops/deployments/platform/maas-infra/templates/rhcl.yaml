@@ -1,0 +1,60 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.rhcl.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: kuadrant-operator-group
+  namespace: {{ .Values.rhcl.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: kuadrant-operator
+  namespace: {{ .Values.rhcl.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  name: rhcl-operator
+  channel: {{ .Values.rhcl.channel }}
+  {{- if .Values.rhcl.startingCSV }}
+  startingCSV: {{ .Values.rhcl.startingCSV }}
+  {{- end }}
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic
+  config:
+    env:
+      - name: AUTH_SERVICE_TIMEOUT
+        value: {{ .Values.rhcl.authServiceTimeout | quote }}
+---
+# Authorino and Limitador come from this CR. The CRD only exists once the
+# operator above installed, so the first sync retries.
+apiVersion: kuadrant.io/v1beta1
+kind: Kuadrant
+metadata:
+  name: kuadrant
+  namespace: {{ .Values.rhcl.namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+{{- if .Values.userWorkloadMonitoring.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-monitoring-config
+  namespace: openshift-monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+data:
+  config.yaml: |
+    enableUserWorkload: true
+{{- end }}

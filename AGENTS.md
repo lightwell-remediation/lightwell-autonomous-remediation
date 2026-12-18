@@ -186,6 +186,7 @@ lightwell-autonomous-remediation/
 │   ├── agent-runtime.md     # How to configure and run the harness
 │   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
 │   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
+│   ├── in-cluster-maas.md   # platform.maas: a MaaS in the cluster in front of every model
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs
