@@ -1,7 +1,7 @@
 ---
 apiVersion: v2
 name: tpa
-description: Red Hat Trusted Profile Analyzer (operator, database, storage, realm and instance) with the Lightwell OSV importers
+description: Red Hat Trusted Profile Analyzer (operator, database, storage, realm and instance). Lightwell OSV importers stay off until 3.2; the curated dataset is uploaded after install
 type: application
 version: 0.1.0
 # Operator package rhtpa-operator, channel stable-v3.

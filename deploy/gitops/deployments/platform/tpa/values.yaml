@@ -62,6 +62,10 @@ storage:
 # Lightwell OSV importers (HTTP, Pulp discovery, basic auth). Credentials come
 # from the Secret mounted at /run/secrets/rhtpa-rhlw-creds, keys
 # RH_LW_USERNAME and RH_LW_PASSWORD.
+# Off until Trusted Profile Analyzer 3.2. The published Lightwell OSV does not
+# describe the demo fixes the way this pipeline needs, so those advisories are
+# the curated files under lightwell/datasets, uploaded by make tpa-dataset-load
+# (docs/workarounds.md). Turn these on with 3.2 and stop uploading the zip.
 lightwell:
   credentialsSecret: rhtpa-rhlw-creds
   importers:

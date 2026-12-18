@@ -1,5 +1,4 @@
-		f=""; [ -f "$$c/ci/lint-values.yaml" ] && f="-f $$c/ci/lint-values.yaml"; \
-		helm template test "$$c" $$f >/dev/null || exit 1; \# Cluster bootstrap for Lightwell Autonomous Remediation.
+# Cluster bootstrap for Lightwell Autonomous Remediation.
 #
 # Contract:   ../specs/platform/cluster-bootstrap.spec.md
 # Decisions:  ../docs/adr/0006-cluster-bootstrap-topology.md
@@ -36,6 +35,9 @@ help:
 	@echo "  make deploy-all     preflight + gitops + secrets + deploy, then wait"
 	@echo "  make build-image    Build the agent runtime image (FORCE=1 to rebuild)"
 	@echo "  make validate       Prove the cluster can host an agent run"
+	@echo "  make tpa-dataset-load  After TPA is up: zip osv+cve and upload"
+	@echo "  make tpa-load       Load the Lightwell records into TPA (workaround TC-7303)"
+	@echo "  make tpa-onboard    Register the application baseline in TPA"
 	@echo ""
 	@echo "Pieces:"
 	@echo "  make gitops         Install the GitOps operator and configure ArgoCD"
@@ -43,8 +45,6 @@ help:
 	@echo "  make deploy         Apply the app-of-apps (PRESET=$(PRESET))"
 	@echo "  make maas-key       Mint the key for the MaaS of this cluster (platform.maas; deploy-all runs it)"
 	@echo "  make smoke          Run the smoke pipeline only"
-	@echo "  make tpa-load       Load the Lightwell records into TPA (workaround TC-7303)"
-	@echo "  make tpa-onboard    Register the application baseline in TPA"
 	@echo "  make status         ArgoCD applications and agent namespace"
 	@echo "  make argocd         ArgoCD URL and admin password"
 	@echo "  make clean-runs     Delete old PipelineRuns and their PVCs"
@@ -86,7 +86,16 @@ deploy-all: preflight gitops secrets deploy
 	@$(MAKE) --no-print-directory maas-key
 	@echo ""
 	@echo "Next: make validate, once the DataScienceCluster is Ready and the"
-	@echo "runtime image has built (both start on their own, ~10 minutes)"
+	@echo "runtime image has built (both start on their own, ~10 minutes)."
+	@echo "When deployment/server in trusted-profile-analyzer is Available:"
+	@echo "  make tpa-dataset-load && make tpa-load && make tpa-onboard"
+
+# After deploy-all, once deployment/server in trusted-profile-analyzer is
+# Available. Zips lightwell/datasets/osv and cve (the zip is gitignored) and
+# posts it. Importers stay off until TPA 3.2 (docs/workarounds.md).
+# Runs before tpa-load and tpa-onboard.
+tpa-dataset-load:
+	@../scripts/tpa-dataset-load.sh --namespace $(AGENT_NS)
 
 # The API key the pipeline sends to the MaaS of this cluster (platform.maas,
 # ADR-0018): mints it with the login make already uses, writes it to

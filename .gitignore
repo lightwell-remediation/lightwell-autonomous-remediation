@@ -92,6 +92,10 @@ playwright-report/
 # Cluster specific GitOps values (deploy/values/local.example.yaml is the template)
 deploy/values/local.yaml
 
+# Curated TPA dataset archive. make tpa-dataset-load rebuilds it from
+# lightwell/datasets/osv and lightwell/datasets/cve. The JSON stays; the zip does not.
+lightwell/datasets/*.zip
+
 # Replayed runs (scripts/remediate.sh --replay)
 .replay/
 .deliver-candidate/

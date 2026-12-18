@@ -138,8 +138,9 @@ platform:
 
   # Red Hat Trusted Profile Analyzer (wave 3, ADR-0013). Operator, PostgreSQL,
   # document storage, the trustify realm in the cluster's Keycloak and the
-  # instance with the Lightwell OSV importers. The sbom task validates against
-  # it. Credentials are never here: make secrets creates them (ADR-0007).
+  # instance. The Lightwell OSV importers stay off until TPA 3.2; the curated
+  # dataset is make tpa-dataset-load. The sbom task validates against the
+  # instance. Credentials are never here: make secrets creates them (ADR-0007).
   tpa:
     enabled: true
     namespace: trusted-profile-analyzer
@@ -161,10 +162,13 @@ platform:
     # the Keycloak truststore (it restarts that Keycloak). Set false to skip.
     openshiftLogin:
       enabled: true
+    # Off until TPA 3.2. The curated dataset is make tpa-dataset-load
+    # (docs/workarounds.md). Turn these on with 3.2.
     lightwellImporters:
-      javaRemediated: true
-      pythonRemediated: true
+      javaRemediated: false
+      pythonRemediated: false
       javaPredisclosure: false
+      osvDev: false
 
   # Red Hat Dependency Analytics backend (wave 4, after platform-tpa). Same
   # namespace as TPA. The chart builds the image from the upstream tag and

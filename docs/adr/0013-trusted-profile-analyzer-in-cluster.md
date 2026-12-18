@@ -54,10 +54,17 @@ PostgreSQL, the document storage, the `trustify` realm in the cluster's
 Keycloak and the `TrustedProfileAnalyzer` instance, from
 `deploy/gitops/deployments/platform/tpa/`.
 
-- **Lightwell integration** is the HTTP importers of the instance, enabled for
-  the Java and Python remediated repositories, reading basic-auth credentials
-  from the Secret `rhtpa-rhlw-creds` (keys `RH_LW_USERNAME`, `RH_LW_PASSWORD`),
-  built from the `LW_*` values. Every other importer stays off.
+- **Lightwell integration** is the HTTP importers of the instance (the Java
+  and Python remediated repositories, and the public osv.dev importer),
+  reading basic-auth credentials from the Secret `rhtpa-rhlw-creds` (keys
+  `RH_LW_USERNAME`, `RH_LW_PASSWORD`), built from the `LW_*` values. They stay
+  **disabled until Trusted Profile Analyzer 3.2**. The published Lightwell OSV
+  does not describe the demo fixes the way the pipeline needs, so those
+  advisories are the curated files in `lightwell/datasets/osv` and
+  `lightwell/datasets/cve`. After the instance is up, `make tpa-dataset-load`
+  zips that set (the zip is not in git) and posts it to the dataset API,
+  before `make tpa-load` and `make tpa-onboard`. Turn the importers on with
+  3.2.
 - **Credentials** are created by `make secrets` ([ADR-0007](0007-in-cluster-credential-delivery.md)),
   generated once and never rotated by a re-run: database, the `cli` client
   secret (in the TPA and Keycloak namespaces) and the console password. None is
