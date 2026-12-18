@@ -1,4 +1,4 @@
-# Models served by the in-cluster MaaS (ADR-0016). Provider API keys are never
+# Models served by the in-cluster MaaS (ADR-0018). Provider API keys are never
 # here: make secrets creates one Secret per provider in `namespace`, named by
 # providers[].secretName, with the key `api-key` and the label
 # inference.llm-d.ai/ipp-managed=true (ADR-0007).

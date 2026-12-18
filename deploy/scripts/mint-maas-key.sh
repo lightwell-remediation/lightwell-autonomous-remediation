@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # mint-maas-key.sh - mint the API key the pipeline sends to the in-cluster MaaS
-# (platform.maas, ADR-0016) and put it in secrets/secrets.env.
+# (platform.maas, ADR-0018) and put it in secrets/secrets.env.
 #
 # maas-api mints a key for the user whose token calls it, and that user has to
 # belong to the group the subscription is for. The token is the one of whoever

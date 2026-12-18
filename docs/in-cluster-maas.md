@@ -1,6 +1,6 @@
 # The in-cluster MaaS
 
-> Status: **Proposed** ([ADR-0016](adr/0016-in-cluster-maas.md)). Installed by hand on `bhr6s` and
+> Status: **Proposed** ([ADR-0018](adr/0018-in-cluster-maas.md)). Installed by hand on `bhr6s` and
 > validated with a judged run; the charts below reproduce those steps and are
 > **not yet validated from git** on a cluster. Opt-in: `platform.maas.enabled`.
 

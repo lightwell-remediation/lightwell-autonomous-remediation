@@ -1,4 +1,4 @@
-# ADR-0016: Serve the Models Through a MaaS in the Pipeline's Cluster
+# ADR-0018: Serve the Models Through a MaaS in the Pipeline's Cluster
 
 ## Status
 

@@ -1,0 +1,42 @@
+{{- if and .Values.platform.enabled .Values.platform.rhdhOperator.enabled }}
+---
+# Red Hat Developer Hub operator, cluster-wide (ADR-0016). The instance is
+# platform-rhdh, one wave later, so the Backstage CRD exists first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rhdh-operator
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.rhdhOperator.namespace }}
+  source:
+    repoURL: {{ .Values.bootstrap.repoURL }}
+    targetRevision: {{ .Values.bootstrap.targetRevision }}
+    path: {{ include "bootstrap.path" (dict "ctx" . "chart" "platform/rhdh-operator") }}
+    helm:
+      valuesObject:
+        namespace: {{ .Values.platform.rhdhOperator.namespace }}
+        operator:
+          channel: {{ .Values.platform.rhdhOperator.channel | quote }}
+          startingCSV: {{ .Values.platform.rhdhOperator.startingCSV | quote }}
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

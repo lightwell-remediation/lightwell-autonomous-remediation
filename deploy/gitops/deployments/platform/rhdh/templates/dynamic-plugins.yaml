@@ -1,0 +1,21 @@
+---
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: {{ .Values.dynamicPlugins.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhdh.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  dynamic-plugins.yaml: |
+    includes:
+      {{- range .Values.dynamicPlugins.includes }}
+      - {{ . }}
+      {{- end }}
+    plugins:
+      {{- range .Values.dynamicPlugins.plugins }}
+      - package: {{ .package | quote }}
+        enabled: {{ .enabled }}
+      {{- end }}

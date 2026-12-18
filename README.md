@@ -65,6 +65,7 @@ Trigger          PipelineRun with the vulnerability record (ConfigMap)
 Orchestration    OpenShift Pipelines — one Task per phase
 Agent            Claude Code + Red Hat MaaS, in the agent runtime image
 Inventory        Syft in the pipeline → Red Hat Trusted Profile Analyzer
+Workstation      IDE plugin → Dependency Analytics route → the same TPA
 Platform         OpenShift GitOps app-of-apps: Pipelines, RHOAI 3.5, MLflow
 ```
 
@@ -110,7 +111,7 @@ Every step, with the command, what success looks like and how long it takes:
 | Red Hat OpenShift AI | Platform for Milestone 2 (MLflow, TrustyAI, EvalHub) | 3.5 |
 | Red Hat MaaS | Model inference | — |
 | Red Hat Trusted Profile Analyzer | Validates the regenerated inventory (installed by the bootstrap, [ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md); pending validation) | 3.1 |
-| Red Hat Developer Hub | Milestone 2 (scaffolded, off) | — |
+| Red Hat Developer Hub | Internal developer portal. Operator plus instance, installed by the bootstrap ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | 2.1 (`fast-2.1`) |
 
 ## Limitations
 
@@ -142,6 +143,7 @@ secrets/         Credential template — real values are gitignored
 
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
+- [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [The in-cluster MaaS](docs/in-cluster-maas.md) — one endpoint in front of every model, so each candidate and the judge can use a different one (`platform.maas`, opt-in)

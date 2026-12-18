@@ -1,6 +1,6 @@
 {{- if and .Values.platform.enabled .Values.platform.maas.enabled }}
 ---
-# The models the in-cluster MaaS serves (ADR-0016). After the DSC (-4) and TPA
+# The models the in-cluster MaaS serves (ADR-0018). After the DSC (-4) and TPA
 # (3): the maas.opendatahub.io CRDs come with aigateway. Provider keys are not
 # here, make secrets creates them (ADR-0007).
 apiVersion: argoproj.io/v1alpha1

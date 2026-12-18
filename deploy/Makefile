@@ -89,7 +89,7 @@ deploy-all: preflight gitops secrets deploy
 	@echo "runtime image has built (both start on their own, ~10 minutes)"
 
 # The API key the pipeline sends to the MaaS of this cluster (platform.maas,
-# ADR-0016): mints it with the login make already uses, writes it to
+# ADR-0018): mints it with the login make already uses, writes it to
 # secrets/secrets.env and re-applies the Secrets. No-op when platform.maas is
 # not installed, and when the key already there still works. FORCE=1 re-mints.
 maas-key:

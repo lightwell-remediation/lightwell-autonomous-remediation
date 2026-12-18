@@ -13,7 +13,7 @@ spec:
 ---
 # ocproute mode: a ClusterIP Service with a service-ca serving cert, fronted by
 # a re-encrypt Route (created by the maas-finish Job, it needs the service CA).
-# No cloud load balancer and no DNS work. ADR-0016.
+# No cloud load balancer and no DNS work. ADR-0018.
 apiVersion: v1
 kind: ConfigMap
 metadata:

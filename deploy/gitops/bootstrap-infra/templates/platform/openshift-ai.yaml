@@ -22,7 +22,7 @@ spec:
     {{- if .Values.platform.maas.enabled }}
     helm:
       valuesObject:
-        # ADR-0016: the MaaS platform (platform-maas-infra) is installed, so the
+        # ADR-0018: the MaaS platform (platform-maas-infra) is installed, so the
         # DSC serves it. Merged over the chart's own components list.
         dataScienceCluster:
           components:

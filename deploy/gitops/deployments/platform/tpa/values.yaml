@@ -67,7 +67,7 @@ lightwell:
   importers:
     javaRemediated: true
     pythonRemediated: true
-    javaPredisclosure: false
+    javaPredisclosure: true
 
 secrets:
   db: rhtpa-db              # keys: postgres-password, username, password, database

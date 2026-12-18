@@ -293,7 +293,7 @@ from the branch, runtime image `wip-2.4.0-113214`):
 - **Real runs with different vendors per role:** `demo-bhr6s-cve-2026-68079-c75mq`
   (28 min) and `-jhcs2` (about 30 min), path A, CVE-2026-68079, candidate a on
   `claude-sonnet-4-6`, candidate b on GLM 5.3 Flash, judge on `claude-opus-4-6`
-  (through the in-cluster MaaS, [ADR-0016](0016-in-cluster-maas.md)). Both
+  (through the in-cluster MaaS, [ADR-0018](0018-in-cluster-maas.md)). Both
   verified; the judge delivered candidate b both times, and `combine` was
   skipped (the judge selected rather than combined).
 - **Console:** the children were hidden from the PipelineRuns list while owned

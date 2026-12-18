@@ -1,7 +1,7 @@
 ---
 apiVersion: v2
 name: maas-models
-description: The models the in-cluster MaaS serves, as ExternalProvider, ExternalModel, MaaSModelRef, MaaSAuthPolicy and MaaSSubscription (ADR-0016)
+description: The models the in-cluster MaaS serves, as ExternalProvider, ExternalModel, MaaSModelRef, MaaSAuthPolicy and MaaSSubscription (ADR-0018)
 type: application
 version: 0.1.0
 appVersion: "rhoai-3.5"

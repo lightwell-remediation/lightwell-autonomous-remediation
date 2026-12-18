@@ -1,7 +1,7 @@
 {{- if and .Values.platform.enabled .Values.platform.maas.enabled }}
 ---
 # What the in-cluster MaaS runs on: RHCL/Kuadrant, a database, the gateway and
-# Authorino TLS (ADR-0016). Wave -5 with the operators, the chart orders its own
+# Authorino TLS (ADR-0018). Wave -5 with the operators, the chart orders its own
 # parts. The DSC's aigateway component is turned on by platform-openshift-ai.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
