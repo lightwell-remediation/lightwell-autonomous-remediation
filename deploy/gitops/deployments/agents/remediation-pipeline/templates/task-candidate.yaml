@@ -138,7 +138,7 @@ spec:
         metadata:
           name: $child
           labels:
-            app.kubernetes.io/part-of: lightwell-remediation
+            app.kubernetes.io/part-of: lightwell
             lightwell.dev/candidate-of: $parent
             lightwell.dev/candidate: "$(params.candidate)"
           annotations:

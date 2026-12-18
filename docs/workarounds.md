@@ -202,3 +202,54 @@ TC-7303:
 The importer log shows no `Red Hat Lightwell:Maven` error. Then delete this
 entry and `scripts/tpa-load-lightwell.sh`. Still to check: a CVE fixed by a
 Lightwell rebuild shows as fixed in the pull request's TPA section.
+
+## The Kuadrant operator starts before the Gateway API provider exists
+
+- **Date**: 2026-12-18
+- **Affected version**: Red Hat Connectivity Link 1.4.3 (Kuadrant operator 1.5.3)
+  on OpenShift 4.22.25, seen on a clean cluster (`7t7sb`) with `platform.maas`
+- **Bug/Issue**: no upstream issue found or verified. The operator's own status
+  message asks for the restart ("please restart Kuadrant Operator pod once
+  dependency has been installed"), so this is its documented behaviour today
+- **Expected resolution**: unknown. Delete this entry when the operator
+  re-detects the provider by itself, or when `maas-infra` orders the
+  GatewayClass before the Subscription (see Options)
+
+### Problem
+
+`platform-maas-infra` applies the RHCL Subscription at wave 0 and the
+GatewayClass `openshift-default` at wave 4. The GatewayClass is what makes
+OpenShift install the Gateway API provider (`istiod-openshift-gateway` and the
+Istio CRDs). The Kuadrant operator looks for that provider once, at start: its
+log says `istio is not installed. skipping related watches and reconcilers` and
+it never looks again. The `Kuadrant` CR stays `Ready=False`, the MaaSAuthPolicy
+stays `Pending`, the MaaSSubscription `Degraded`, and `make maas-key` fails
+after 900 s with "the MaaS subscription or its policy is not Active".
+
+### Workaround
+
+Job `maas-kuadrant-provider` (`maas-infra`, wave 5, Sync hook). It waits up to
+five minutes for the `Kuadrant` CR to be Ready. If it is not, and the message
+names the Gateway API provider, it deletes the operator pod once and waits up
+to five more minutes. When the CR is already Ready it does nothing. By hand:
+
+```bash
+oc delete pod -n kuadrant-system -l control-plane=controller-manager,app=kuadrant
+```
+
+A `rollout restart` of the Deployment does not work: OLM owns it and reverts
+the change, so the pod keeps its age.
+
+### Options
+
+Ordering is the cause and a better fix: the GatewayClass before the
+Subscription, with a Job in between that waits for `istiod` and the Istio CRDs.
+Not done yet. The restart Job is the smaller change and also covers a cluster
+where Kuadrant already started badly.
+
+### How to verify the fix
+
+On a clean cluster, after the first sync: `oc get maassubscription
+lightwell-agents -n models-as-a-service` reports `Active` without anyone
+touching the operator. Only the "already Ready, nothing to do" path was run
+on a live cluster; the restart path needs a cluster where Kuadrant starts first.
