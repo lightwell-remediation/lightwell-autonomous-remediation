@@ -24,6 +24,7 @@ This directory contains all Architecture Decision Records (ADRs) for the Lightwe
 | [0016](0016-red-hat-developer-hub.md) | Red Hat Developer Hub Is The Portal, Installed As Operator Plus Instance | Accepted | Platform | 2026-12-03 |
 | [0017](0017-dependency-analytics-tpa-front-end.md) | Red Hat Dependency Analytics Is the Workstation Front End for TPA | Proposed | Platform | 2026-12-17 |
 | [0018](0018-in-cluster-maas.md) | Serve the Models Through a MaaS in the Pipeline's Cluster | Proposed | Platform | 2026-12-17 |
+| [0019](0019-nexus-lightwell-maven-front-end.md) | Nexus Is The Front End For The Lightwell Maven Repositories | Proposed | Platform | 2026-12-18 |
 
 ## Process
 

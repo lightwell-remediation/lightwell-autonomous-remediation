@@ -78,7 +78,10 @@ deploy:
 # The namespace comes from the agents-workspace Application, but secrets are
 # applied before it syncs, so the script creates it when missing. That ordering
 # is deliberate: a build that starts without its git credential fails for a
-# reason nobody reads.
+# reason nobody reads. The same step writes Secret nexus-lightwell and
+# ConfigMap nexus-lightwell-repos in the nexus namespace. The Lightwell chart
+# only references them, the same way the Developer Hub chart references
+# rhdh-github.
 deploy-all: preflight gitops secrets deploy
 	@echo ""
 	@echo "==> waiting for the platform to settle (up to 15 minutes)"

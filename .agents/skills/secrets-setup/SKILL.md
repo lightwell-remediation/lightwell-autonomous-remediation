@@ -73,15 +73,21 @@ Generated on the cluster when TPA is in-cluster, not keys in this file.
 Secret alone. Dependency Analytics also reads the TPA `oidc-cli` secret
 ([ADR-0017](../../../docs/adr/0017-dependency-analytics-tpa-front-end.md)).
 
-Not consumed yet — Lightwell credentials, for the Phase 3 trigger. Kept empty in
-the template so the placeholder check below stays meaningful; nothing fails
-without them today, and nothing works once the trigger exists and they are missing:
+Lightwell credentials. Path B leaves them empty. `make secrets` writes Secret
+`lightwell-lightwell` for the runtime (Maven settings and the OSV fetch) when
+`LW_USERNAME`, `LW_PASSWORD` and `LW_MAVEN_REPO_URL` are set. It also writes
+Secret `nexus-lightwell` and ConfigMap `nexus-lightwell-repos` in the `nexus`
+namespace when `LW_MAVEN_VALIDATED_REPO_URL` is set as well
+([ADR-0019](../../../docs/adr/0019-nexus-lightwell-maven-front-end.md)).
+The charts do not render those values.
 
 | Variable | Purpose |
 |---|---|
-| `LW_USERNAME` | Lightwell account used to read the vulnerability alert |
-| `LW_PASSWORD` | Password for that account |
-| `LW_MAVEN_REPO_URL` | Lightwell remediated Maven repository, read by the application's `settings.xml` |
+| `LW_USERNAME` | Lightwell account. Copied into `lightwell-lightwell` and, with the validated URL, into `nexus-lightwell` |
+| `LW_PASSWORD` | Password for that account. Same two Secrets. Never printed |
+| `LW_MAVEN_REPO_URL` | Remediated Maven repository. The runtime's `settings.xml` reads it, and Nexus stores it as ConfigMap key `remediated` |
+| `LW_MAVEN_VALIDATED_REPO_URL` | Validated Maven repository. Not derived from the remediated URL. Nexus stores it as ConfigMap key `validated`. Empty skips both Nexus objects |
+| `LW_OSV_BASE_URL` | OSV records. Not a Maven repository, so Nexus does not proxy it |
 
 Optional — the runtime has a default for each:
 

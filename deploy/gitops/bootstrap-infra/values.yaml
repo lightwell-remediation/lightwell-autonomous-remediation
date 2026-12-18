@@ -176,6 +176,14 @@ platform:
   rhda:
     enabled: true
 
+  # Sonatype Nexus Community Edition (wave 7, after the other platform
+  # Applications) from redhat-cop/sonatype-nexus 1.1.12. Wave 8 then adds the
+  # Lightwell Maven proxies in front of Maven Central when make secrets has
+  # copied the LW_* credentials. Turn this off to skip the repository manager.
+  nexus:
+    enabled: true
+    namespace: nexus
+
 # ---------------------------------------------------------------------------
 # Agents: the namespace a remediation run happens in.
 # ---------------------------------------------------------------------------

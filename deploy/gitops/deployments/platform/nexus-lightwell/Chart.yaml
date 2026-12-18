@@ -1,0 +1,6 @@
+apiVersion: v2
+name: nexus-lightwell
+description: Lightwell Maven proxies for the Nexus installed by redhat-cop/sonatype-nexus
+type: application
+version: 0.1.0
+appVersion: "3.72.0"

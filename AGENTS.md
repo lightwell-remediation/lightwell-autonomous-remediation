@@ -99,6 +99,7 @@ and Developer Hub integration.
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
 | Developer portal | Red Hat Developer Hub 2.1 ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | Operator in `rhdh-operator`, instance in `rhdh-idp` |
+| Artifact repository | Sonatype Nexus ([ADR-0019](docs/adr/0019-nexus-lightwell-maven-front-end.md)) | `platform-nexus` is the CoP chart; `platform-nexus-lightwell` registers the Lightwell proxies |
 
 ### Milestone 2 (Post-selection — additions)
 
@@ -177,7 +178,8 @@ lightwell-autonomous-remediation/
 │   ├── bootstrap/           # Pre-GitOps: operator Subscription, ArgoCD patches
 │   ├── gitops/              # bootstrap-infra parent + deployments/{platform,agents}
 │   │                        # platform: RHOAI operator, DSC, dashboard flags,
-│   │                        # hardware profile, Pipelines, MLflow, rhdh-operator, rhdh
+│   │                        # hardware profile, Pipelines, MLflow, rhdh-operator, rhdh,
+│   │                        # nexus (CoP chart values), nexus-lightwell
 │   ├── scripts/             # preflight, install-gitops, secrets, build-image, validate
 │   └── values/              # cluster-plain, cluster-rhoai-existing, local.example
 ├── secrets/                 # secrets.template.env (real values gitignored)
@@ -187,6 +189,7 @@ lightwell-autonomous-remediation/
 │   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
 │   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
 │   ├── in-cluster-maas.md   # platform.maas: a MaaS in the cluster in front of every model
+│   ├── nexus.md             # Nexus: repository manager, then the Lightwell proxies
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs

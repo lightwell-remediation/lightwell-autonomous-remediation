@@ -1,0 +1,6 @@
+Lightwell repositories are added to {{ .Values.lightwell.group }} after the
+Red Hat CoP chart's nexus-setup job completes.
+
+Secret {{ .Values.lightwell.secret }} and ConfigMap {{ .Values.lightwell.repositoriesConfigMap }}
+are created by make secrets before Argo CD syncs this chart. Without them the
+group is left as nexus-setup wrote it.

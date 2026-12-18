@@ -107,7 +107,7 @@ private sample with the answer stripped from every commit
 | An OpenShift 4.19+ cluster, cluster-admin | Everything | A and B. An RHDP OpenShift cluster works; sizing below |
 | RHDP MaaS endpoint and an API key **with access to `claude-sonnet-4-6`** | The agent's inference, on the hosted Red Hat Demo Platform MaaS | A and B. Every run was validated with `claude-sonnet-4-6`, and the other models available tried and failed ([model comparison](measurements/model-comparison-2026-10-19.md)). A MaaS key does not get that model by default: request access to it before starting. The `/v1/models` check below shows whether your key has it |
 | GitHub fine-grained PAT | Clone, push, open the pull request | A and B. Scoped to **your copy** of the application only (step 1): Contents and Pull requests read/write, Metadata read |
-| Lightwell username, password, remediated repository URL and OSV records URL | Maven resolves the Lightwell rebuild; the pipeline fetches the vulnerability record | **A only** (`LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`, `LW_OSV_BASE_URL`). Without them on path A, `verify` fails with an error that looks like a bad patch |
+| Lightwell username, password, both Maven repository URLs and the OSV records URL | Path A. `verify` still resolves the rebuild from `LW_MAVEN_REPO_URL` and the pipeline fetches the vulnerability record from `LW_OSV_BASE_URL`. Nexus uses the same username and password plus `LW_MAVEN_VALIDATED_REPO_URL` so a later client can resolve `maven-public` instead ([Nexus](nexus.md)). Without the remediated URL and the password, `verify` fails with an error that looks like a bad patch |
 
 Sizing: 16 CPU / 48 GiB allocatable is the floor, 32 / 128 is comfortable. No
 GPU. Breakdown in [deploy/README.md — Capacity](../deploy/README.md#capacity).
@@ -210,8 +210,8 @@ Skip all three on path B without TPA.
 image are still coming up on their own; the whole platform is ready about ten
 minutes later (11.5 minutes in total on Field Sourced Content, 2026-10-27).
 `make validate` before then reports what is still missing rather than a broken
-install — run it again. `make deploy-all` is re-runnable. `make validate` is green when the fourteen ArgoCD
-Applications are Synced and Healthy (the two Developer Hub Applications among them), the DataScienceCluster is Ready, the
+install — run it again. `make deploy-all` is re-runnable. `make validate` is green when the seventeen ArgoCD
+Applications are Synced and Healthy (Developer Hub, Nexus, and the Lightwell registration among them), the DataScienceCluster is Ready, the
 runtime image is built in the internal registry, and two agent-shaped tasks
 run in parallel against MaaS. Details, presets for a cluster that already has
 RHOAI, and what is deliberately not GitOps: [deploy/README.md](../deploy/README.md).

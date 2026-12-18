@@ -1,0 +1,31 @@
+# Runs after redhat-cop/sonatype-nexus 1.1.12 and its nexus-setup job.
+# make secrets (part of make deploy-all) writes Secret nexus-lightwell and
+# ConfigMap nexus-lightwell-repos. This chart only names them.
+
+nexus:
+  serviceName: nexus
+  servicePort: 8081
+  setupJob: nexus-setup
+  # Chart default while NEXUS_SECURITY_RANDOMPASSWORD is false.
+  adminUser: admin
+  adminPassword: admin123
+
+lightwell:
+  secret: nexus-lightwell
+  repositoriesConfigMap: nexus-lightwell-repos
+  group: maven-public
+  # These stay after the Lightwell proxies. Lightwell is inserted in front.
+  groupMembersAfter:
+    - maven-releases
+    - maven-snapshots
+    - maven-central
+  repositories:
+    - name: lightwell-validated
+      urlEnv: LW_MAVEN_VALIDATED_REPO_URL
+    - name: lightwell-remediated
+      urlEnv: LW_MAVEN_REMEDIATED_REPO_URL
+
+# Same image the CoP nexus-setup job uses. It provides oc and curl.
+setup:
+  image: quay.io/openshift/origin-jenkins-agent-base:latest
+  pullPolicy: IfNotPresent

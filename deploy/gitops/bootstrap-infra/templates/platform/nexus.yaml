@@ -1,0 +1,44 @@
+{{- if and .Values.platform.enabled .Values.platform.nexus.enabled }}
+---
+# Sonatype Nexus Community Edition from redhat-cop/sonatype-nexus 1.1.12.
+# Wave 7: after every other platform Application, including Developer Hub
+# (wave 6). The chart's own nexus-setup job is part of this Application.
+# The Lightwell repositories are a later Application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-nexus
+  namespace: {{ .Values.bootstrap.argoNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.bootstrap.project }}
+  destination:
+    name: in-cluster
+    namespace: {{ .Values.platform.nexus.namespace }}
+  source:
+    repoURL: https://redhat-cop.github.io/helm-charts
+    chart: sonatype-nexus
+    targetRevision: 1.1.12
+    helm:
+      releaseName: nexus
+      valuesObject:
+        includeRHRepositories: false
+        service:
+          name: nexus
+  syncPolicy:
+    automated:
+      # The repository data is a PVC. A values edit must not delete it.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 20
+      backoff:
+        duration: 20s
+        maxDuration: 5m
+        factor: 2
+{{- end }}

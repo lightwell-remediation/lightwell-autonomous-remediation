@@ -321,3 +321,4 @@ agent runs, SHALL be a value with a default, not a literal in a template.
 - Harness and inference routing: see [ADR-0002](../../docs/adr/0002-claude-code-maas-harness.md)
 - Developer Hub operator and instance: see [ADR-0016](../../docs/adr/0016-red-hat-developer-hub.md)
 - Trusted Profile Analyzer and its workstation front end: see [ADR-0013](../../docs/adr/0013-trusted-profile-analyzer-in-cluster.md), [ADR-0017](../../docs/adr/0017-dependency-analytics-tpa-front-end.md), and [`trusted-profile-analyzer.spec.md`](trusted-profile-analyzer.spec.md)
+- Nexus and the Lightwell Maven proxies: see [ADR-0019](../../docs/adr/0019-nexus-lightwell-maven-front-end.md) and [`nexus.spec.md`](nexus.spec.md)
