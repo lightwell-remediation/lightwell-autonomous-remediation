@@ -1,4 +1,9 @@
 ---
+# Same wave as the Backstage resource, on purpose. With a WaitForFirstConsumer
+# StorageClass the claim stays Pending until a pod mounts it, and that pod only
+# exists once the operator reconciles the Backstage resource. An earlier wave
+# would make Argo CD wait for a Bound claim before creating that resource, and
+# the sync would never finish.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -7,7 +12,7 @@ metadata:
   labels:
     {{- include "rhdh.labels" . | nindent 4 }}
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   accessModes:
     - ReadWriteOnce
