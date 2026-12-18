@@ -1,0 +1,48 @@
+---
+# Image built on the cluster from the upstream RHDA backend.
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: rhda-backend
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: rhda-backend
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  successfulBuildsHistoryLimit: 2
+  failedBuildsHistoryLimit: 2
+  completionDeadlineSeconds: {{ .Values.build.completionDeadlineSeconds }}
+  source:
+    type: Git
+    git:
+      uri: {{ .Values.image.git.uri | quote }}
+      ref: {{ .Values.image.git.ref | quote }}
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: {{ .Values.image.git.dockerfilePath }}
+  output:
+    to:
+      kind: ImageStreamTag
+      name: rhda-backend:latest
+  resources:
+    {{- toYaml .Values.build.resources | nindent 4 }}
+  # ConfigChange starts the build when the object is created, so make deploy
+  # does not need a separate oc start-build. The Dockerfile pulls its own base
+  # images from registry.redhat.io.
+  triggers:
+    - type: ConfigChange

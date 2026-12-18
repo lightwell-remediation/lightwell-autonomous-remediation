@@ -1,0 +1,3 @@
+---
+# helm lint only: the parent chart supplies this from cluster.domain.
+clusterDomain: apps.example.com

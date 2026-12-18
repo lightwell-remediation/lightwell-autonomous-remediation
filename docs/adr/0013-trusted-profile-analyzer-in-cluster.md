@@ -69,6 +69,10 @@ Keycloak and the `TrustedProfileAnalyzer` instance, from
   instance, as before.
 - **Storage** is an `ObjectBucketClaim` on NooBaa; `storage.type: filesystem`
   covers a cluster without ODF.
+- **Workstation access** goes through Red Hat Dependency Analytics, installed
+  in the same namespace after this instance. The IDE plugin sends an SBOM to
+  the RHDA route, and the backend asks this TPA with the `cli` client
+  ([ADR-0017](0017-dependency-analytics-tpa-front-end.md)).
 
 ## Consequences
 
@@ -77,6 +81,9 @@ Keycloak and the `TrustedProfileAnalyzer` instance, from
 - No second cluster, a replicator gets TPA, no egress to another cluster.
 - Each deployment has its own instance, so the baseline of a fresh template
   copy is found under its own name.
+- The same instance is what an IDE reads, through Dependency Analytics
+  ([ADR-0017](0017-dependency-analytics-tpa-front-end.md)). A workstation and
+  the pipeline consult one vulnerability service.
 
 ### Negative
 
@@ -104,8 +111,12 @@ gone on the branch, because TPA 3.1.2 does not read the new Lightwell records
 integration, not in this install. Status stays Proposed until a TPA version
 closes it and the comparison can be shown.
 
+## Related Decisions
+
+- [ADR-0017: Red Hat Dependency Analytics Is the Workstation Front End for TPA](0017-dependency-analytics-tpa-front-end.md)
+- [ADR-0006](0006-cluster-bootstrap-topology.md), [ADR-0007](0007-in-cluster-credential-delivery.md)
+
 ## References
 
 - [rmarting/rhtpa-openshift-demo](https://github.com/rmarting/rhtpa-openshift-demo)
 - [ROADMAP — Install TPA in the pipeline's cluster](../ROADMAP.md)
-- [ADR-0006](0006-cluster-bootstrap-topology.md), [ADR-0007](0007-in-cluster-credential-delivery.md)

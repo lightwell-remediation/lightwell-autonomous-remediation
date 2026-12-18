@@ -116,6 +116,7 @@ check_channel openshift-gitops-operator      latest      "OpenShift GitOps"
 check_channel openshift-pipelines-operator-rh latest     "OpenShift Pipelines"
 check_channel rhods-operator                 stable-3.5  "OpenShift AI"
 check_channel rhtpa-operator                 stable-v3   "Trusted Profile Analyzer"
+check_channel rhdh                            fast-2.1    "Red Hat Developer Hub"
 
 log_step "What is already installed"
 PRESET="cluster-plain.yaml"

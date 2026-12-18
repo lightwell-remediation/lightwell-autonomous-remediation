@@ -1,0 +1,90 @@
+---
+# Red Hat Dependency Analytics backend, in the Trusted Profile Analyzer
+# namespace. Adapted from rmarting/rhtpa-openshift-demo (base/50-rhda and
+# ocp/50-rhda). The image is built on the cluster from the upstream tag.
+#
+# Credentials are not rendered here (ADR-0007). make secrets creates Secret
+# rhda-backend-postgresql and ConfigMap ingress-ca, and the cli client secret
+# is the existing Secret oidc-cli.
+
+namespace: trusted-profile-analyzer
+
+# Ingress domain. The console link the IDE shows is
+# https://server-trusted-profile-analyzer.<clusterDomain>/search.
+clusterDomain: ""
+
+# Keycloak the cli client authenticates against. Same host TPA uses, no scheme.
+keycloak:
+  host: ""
+  realm: trustify
+
+# In-cluster TPA API. The operator names the Service "server".
+tpa:
+  service: server
+  port: 443
+
+secrets:
+  # key: client-secret. Created for TPA, copied into this namespace.
+  oidcCli: oidc-cli
+  # keys: database-name, database-user, database-password, admin-password
+  database: rhda-backend-postgresql
+
+# Router CA, so the JVM trusts the Keycloak route. make secrets fills it.
+ingressCa:
+  configMap: ingress-ca
+  key: tls.crt
+
+# OpenShift injects the service CA. The backend uses it for the TPA Service.
+serviceCa:
+  configMap: rhda-service-ca
+
+# https://github.com/guacsec/trustify-dependency-analytics
+# Dockerfile.jvm.staged compiles the Maven project and listens on 8080 and 9000.
+image:
+  git:
+    uri: https://github.com/guacsec/trustify-dependency-analytics
+    ref: v2.1.2
+    dockerfilePath: src/main/docker/Dockerfile.jvm.staged
+  # Imports the two CAs into a JVM trust store before the backend starts.
+  truststore: registry.redhat.io/ubi9/openjdk-21-runtime:1.23
+
+postgresql:
+  image: registry.redhat.io/rhel9/postgresql-16:latest
+  storage: 1Gi
+  # Empty uses the cluster default StorageClass.
+  storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+redis:
+  image: docker.io/library/redis:8-alpine
+  storage: 1Gi
+  storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+backend:
+  clientId: cli
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+
+build:
+  completionDeadlineSeconds: 3600
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      memory: 4Gi

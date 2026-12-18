@@ -1,0 +1,15 @@
+{{- if .Values.operator.operatorGroup.enabled }}
+---
+# Empty spec installs the operator in all namespaces. That is the only mode
+# Red Hat Developer Hub 2.1 supports.
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: {{ .Values.operator.name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhdh-operator.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec: {}
+{{- end }}

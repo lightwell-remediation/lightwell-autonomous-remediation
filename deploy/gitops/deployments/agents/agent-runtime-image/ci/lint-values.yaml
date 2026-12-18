@@ -1,3 +1,4 @@
+---
 # Values for `helm lint` and offline rendering only. In the cluster bootstrap-infra
 # sets the version from agents.runtimeImage.version.
 runtimeVersion: lint

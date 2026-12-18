@@ -1,0 +1,110 @@
+---
+# Database for the RHDA backend. Flyway creates the schema.
+# The password is Secret {{ .Values.secrets.database }}, from make secrets.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rhda-backend-postgresql
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-postgresql" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.postgresql.storage }}
+  {{- with .Values.postgresql.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rhda-backend-postgresql
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-postgresql" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rhda-backend-postgresql
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: rhda-backend-postgresql
+        {{- include "rhda.labels" (dict "name" "rhda-backend-postgresql" "root" .) | nindent 8 }}
+    spec:
+      containers:
+        - name: postgresql
+          image: {{ .Values.postgresql.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          env:
+            - name: POSTGRESQL_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.database }}
+                  key: admin-password
+            - name: POSTGRESQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.database }}
+                  key: database-user
+            - name: POSTGRESQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.database }}
+                  key: database-password
+            - name: POSTGRESQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.database }}
+                  key: database-name
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.postgresql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/pgsql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: rhda-backend-postgresql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rhda-backend-postgresql
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend-postgresql" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  selector:
+    app: rhda-backend-postgresql
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql

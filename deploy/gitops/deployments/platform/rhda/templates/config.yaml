@@ -1,0 +1,15 @@
+---
+# Public URLs. The in-cluster TPA address is an environment variable on the
+# Deployment, because it does not depend on the ingress domain.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rhda-backend-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "rhda.labels" (dict "name" "rhda-backend" "root" .) | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  auth-server-url: https://{{ required "keycloak.host is required" .Values.keycloak.host }}/realms/{{ .Values.keycloak.realm }}
+  explore-url: https://server-trusted-profile-analyzer.{{ required "clusterDomain is required" .Values.clusterDomain }}/search

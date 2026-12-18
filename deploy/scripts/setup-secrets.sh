@@ -115,9 +115,47 @@ if [[ -n "${GITHUB_TOKEN:-}" && "${GITHUB_TOKEN}" != "CHANGE_ME" ]]; then
   else
     log_skip "no ArgoCD namespace or no git remote, skipping the ArgoCD repository credential"
   fi
+
 else
   log_skip "no GITHUB_TOKEN, skipping lightwell-github and lightwell-git-source"
   log_skip "the runtime image build cannot clone a private repository without it"
+fi
+
+# Developer Hub. The chart references rhdh-github and does not create it
+# (ADR-0007), the same way the TPA chart references rhtpa-rhlw-creds.
+# Two GitHub applications, created before install:
+#   OAuth app        GITHUB_APP_CLIENT_ID_AUTH, GITHUB_APP_CLIENT_SECRET_AUTH
+#   integration app  GITHUB_APP_APP_ID_INTEGRATION, GITHUB_APP_CLIENT_ID_INTEGRATION,
+#                    GITHUB_APP_CLIENT_SECRET_INTEGRATION, GITHUB_APP_PRIVATE_KEY
+# GITHUB_TOKEN is the agents' PAT, also used by the integration.
+RHDH_NS="${RHDH_NS:-rhdh-idp}"
+rhdh_missing=()
+for key in GITHUB_APP_CLIENT_ID_AUTH GITHUB_APP_CLIENT_SECRET_AUTH GITHUB_APP_APP_ID_INTEGRATION \
+           GITHUB_APP_CLIENT_ID_INTEGRATION GITHUB_APP_CLIENT_SECRET_INTEGRATION \
+           GITHUB_APP_PRIVATE_KEY; do
+  if [[ -z "${!key:-}" || "${!key}" == "CHANGE_ME" ]]; then
+    rhdh_missing+=("$key")
+  fi
+done
+if ((${#rhdh_missing[@]})); then
+  log_skip "rhdh-github: set ${rhdh_missing[*]} (two GitHub applications, see secrets.template.env)"
+elif [[ -z "${GITHUB_TOKEN:-}" || "${GITHUB_TOKEN}" == "CHANGE_ME" ]]; then
+  log_skip "rhdh-github: GITHUB_TOKEN is not set"
+else
+  oc get namespace "$RHDH_NS" >/dev/null 2>&1 || {
+    log_info "creating namespace $RHDH_NS"
+    oc create namespace "$RHDH_NS" >/dev/null
+  }
+  oc create secret generic rhdh-github -n "$RHDH_NS" \
+    --from-literal="GITHUB_TOKEN=$GITHUB_TOKEN" \
+    --from-literal="GITHUB_APP_CLIENT_ID_AUTH=$GITHUB_APP_CLIENT_ID_AUTH" \
+    --from-literal="GITHUB_APP_CLIENT_SECRET_AUTH=$GITHUB_APP_CLIENT_SECRET_AUTH" \
+    --from-literal="GITHUB_APP_APP_ID_INTEGRATION=$GITHUB_APP_APP_ID_INTEGRATION" \
+    --from-literal="GITHUB_APP_CLIENT_ID_INTEGRATION=$GITHUB_APP_CLIENT_ID_INTEGRATION" \
+    --from-literal="GITHUB_APP_CLIENT_SECRET_INTEGRATION=$GITHUB_APP_CLIENT_SECRET_INTEGRATION" \
+    --from-literal="GITHUB_APP_PRIVATE_KEY=$GITHUB_APP_PRIVATE_KEY" \
+    --dry-run=client -o yaml | oc apply -f - >/dev/null
+  log_ok "rhdh-github in $RHDH_NS (Developer Hub sign-in, discovery and template publish)"
 fi
 
 if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:-}" ]]; then
@@ -201,6 +239,33 @@ else
       || oc create secret generic rhtpa-rhlw-creds -n "$TPA_NS" \
            --from-literal=RH_LW_USERNAME= --from-literal=RH_LW_PASSWORD= >/dev/null
     log_skip "no LW_USERNAME/LW_PASSWORD: TPA starts without Lightwell OSV records (path A needs them)"
+  fi
+
+  # RHDA backend database. The chart only references this Secret (ADR-0007).
+  # An existing Secret is left alone so a re-run does not rotate the password
+  # out from under a database that already initialised with it.
+  if ! oc get secret rhda-backend-postgresql -n "$TPA_NS" >/dev/null 2>&1; then
+    oc create secret generic rhda-backend-postgresql -n "$TPA_NS" \
+      --from-literal=database-name=trustify_da \
+      --from-literal=database-user=trustify_da \
+      --from-literal="database-password=$(openssl rand -base64 24 | tr -d '/+=\n')" \
+      --from-literal="admin-password=$(openssl rand -base64 24 | tr -d '/+=\n')" >/dev/null
+    log_ok "rhda-backend-postgresql in $TPA_NS (generated)"
+  else
+    log_skip "secret rhda-backend-postgresql in $TPA_NS exists, left as is"
+  fi
+
+  # The backend calls the Keycloak route for a cli token. That certificate is
+  # signed by the default ingress CA, which is not in the JVM trust store.
+  if oc get secret router-ca -n openshift-ingress-operator >/dev/null 2>&1; then
+    ingress_ca="$(mktemp)"
+    oc get secret router-ca -n openshift-ingress-operator -o jsonpath='{.data.tls\.crt}' | base64 -d >"$ingress_ca"
+    oc create configmap ingress-ca -n "$TPA_NS" --from-file=tls.crt="$ingress_ca" \
+      --dry-run=client -o yaml | oc apply -f - >/dev/null
+    rm -f "$ingress_ca"
+    log_ok "ingress-ca in $TPA_NS"
+  else
+    log_skip "no secret router-ca: ConfigMap ingress-ca not created, RHDA cannot call Keycloak"
   fi
 
   # The realm import lives in the Keycloak namespace, so the client secret and

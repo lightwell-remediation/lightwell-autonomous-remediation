@@ -37,6 +37,12 @@ make -C deploy tpa-onboard        # baseline of the application, once
 Iterate with `helm upgrade --install` on this chart before trusting ArgoCD.
 `helm lint` needs `ci/lint-values.yaml`.
 
+Developers read this instance from an IDE through Red Hat Dependency
+Analytics, installed in this namespace after TPA
+([ADR-0017](../../../../../docs/adr/0017-dependency-analytics-tpa-front-end.md),
+[guide](../../../../../docs/dependency-analytics.md)). The plugin's backend
+URL is the `rhda-backend` route, not this instance's route.
+
 ## Known issues
 
 TC-7588 (credential paths, applied here as a PostSync Job) and TC-7303
