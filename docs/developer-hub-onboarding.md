@@ -94,12 +94,13 @@ In the portal: Create → **Apache CXF Hello World**.
 | GitHub organization | default `lightwell-remediation`. The field is free text: the token decides which organizations work |
 | Red Hat Dependency Analytics backend | `https://rhda-backend-trusted-profile-analyzer.<apps domain>`, the `rhda-backend` route ([dependency-analytics.md](dependency-analytics.md)) |
 
-The template publishes the repository as **public**
-(`repoVisibility: public`, in `rhdh-catalog`), commits the skeleton and registers
-the component in the catalog. [replicate.md](replicate.md) asks for a private copy
-when the application is remediated with Lightwell records, because the pull
-request shows the rebuild's version and the advisory id. Decide that before
-running a Lightwell record on a public repository.
+The template publishes the repository as **public** (`repoVisibility: public`, in
+`rhdh-catalog`), commits the skeleton and registers the component in the catalog.
+A public repository is fine with Lightwell records: the pull request shows the
+rebuild's version and the advisory id, and both are published in osv.dev (the
+Trusted Profile Analyzer importer `redhat-lightwell-osv-dev` reads the same
+source). It is still a copy to remediate, not the template: delete the
+`remediate/*` branch after every run, or the next run starts from the answer.
 
 Expected: the repository exists with a commit by the scaffolder, and the
 `Generate SBOM` workflow starts on the push.

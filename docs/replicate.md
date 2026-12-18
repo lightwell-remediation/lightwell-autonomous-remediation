@@ -68,8 +68,8 @@ run against the template itself.
 | | Path A — with Lightwell | Path B — without Lightwell |
 |---|---|---|
 | Template | [`lw-apache-cxf-demo-template`](https://github.com/lightwell-remediation/lw-apache-cxf-demo-template) | [`document-intake-service`](https://github.com/lightwell-remediation/document-intake-service) |
-| Your copy | **Must be private** | Private recommended |
-| Why | Every pull request the agent opens shows Lightwell-only data: the rebuild's version in `pom.xml`, the Lightwell advisory id in the body | No Lightwell data, but a pull request or a leftover branch hands the next run the answer |
+| Your copy | Private or public | Private recommended |
+| Why | Every pull request the agent opens shows the rebuild's version in `pom.xml` and the Lightwell advisory id in the body. Both are published in osv.dev, so a public copy shows nothing that is not already public | No Lightwell data, but a pull request or a leftover branch hands the next run the answer |
 
 ```bash
 # Path A
@@ -89,7 +89,7 @@ from that file. Run it after step 3 instead and it updates the Secret directly.
 
 To create the application from the Developer Hub template instead, see
 [developer-hub-onboarding.md](developer-hub-onboarding.md). The template publishes
-a public repository, which this step advises against with Lightwell records.
+a public repository, which is fine for path A.
 
 Note `<you>/<app>`: it is `APP_REPO` in the next step, and the repository the
 GitHub token is scoped to.
