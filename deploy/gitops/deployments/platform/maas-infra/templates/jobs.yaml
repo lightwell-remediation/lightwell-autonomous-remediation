@@ -50,6 +50,13 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [get, patch]
+  # maas-kuadrant-provider: read the Kuadrant CR, find and delete the operator pod.
+  - apiGroups: [kuadrant.io]
+    resources: [kuadrants]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -145,6 +152,63 @@ spec:
               oc create secret generic maas-db-config -n {{ $infra }} \
                 --from-literal=DB_CONNECTION_URL="postgresql://maasadmin:${PW}@maas-postgres.{{ $infra }}.svc:5432/maasdb?sslmode=disable"
               echo "prepare: database Secrets created"
+---
+# The Kuadrant operator looks for a Gateway API provider (Istio) once, when it
+# starts. The Subscription above is wave 0 and the GatewayClass that makes
+# OpenShift install that provider is wave 4, so on a clean cluster the operator
+# starts first, logs "istio is not installed" and never looks again: the
+# Kuadrant CR stays Ready=False and the MaaS subscription stays Degraded. The
+# operator's own message says to restart it once the provider exists.
+# Wave 5, after the Gateway (wave 4) and before maas-finish (wave 6). It waits
+# for the provider to have had time to install, restarts the operator pod once,
+# and waits for the Kuadrant CR to be Ready. Idempotent: when the CR is already
+# Ready it does nothing. docs/workarounds.md has the entry.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: maas-kuadrant-provider
+  namespace: {{ $infra }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      serviceAccountName: maas-bootstrap
+      restartPolicy: Never
+      containers:
+        - name: provider
+          image: {{ .Values.cliImage }}
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              ready() {
+                [ "$(oc get kuadrant/kuadrant -n {{ $kns }} \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')" = "True" ]
+              }
+              no_provider() {
+                oc get kuadrant/kuadrant -n {{ $kns }} \
+                  -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}' \
+                  | grep -q "Gateway API provider"
+              }
+              # Polls with `get`: the Role grants no watch.
+              if ready; then echo "provider: Kuadrant is Ready, nothing to do"; exit 0; fi
+              echo "provider: Kuadrant is not Ready, giving the Gateway API provider time to install"
+              for _ in $(seq 1 60); do ready && { echo "provider: Kuadrant is Ready"; exit 0; }; sleep 5; done
+              if ! no_provider; then
+                echo "provider: Kuadrant is not Ready and the reason is not the provider, not restarting" >&2
+                exit 1
+              fi
+              pod="$(oc get pods -n {{ $kns }} -o name | grep kuadrant-operator-controller-manager | head -1 || true)"
+              [ -n "$pod" ] || { echo "provider: no Kuadrant operator pod found" >&2; exit 1; }
+              echo "provider: restarting $pod"
+              oc delete "$pod" -n {{ $kns }} --wait=false
+              for _ in $(seq 1 60); do ready && { echo "provider: Kuadrant is Ready"; exit 0; }; sleep 5; done
+              echo "provider: Kuadrant is still not Ready after the restart" >&2
+              exit 1
 ---
 # 2/2: what has no declarative home. The Route needs the service CA as its
 # destination CA, and Authorino's listener TLS is a field of an operator-owned

@@ -327,7 +327,7 @@ kind: PipelineRun
 metadata:
   generateName: $run_prefix
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
     lightwell.dev/application: $label
   annotations:
     tekton.dev/auto-cleanup-pvc: "true"

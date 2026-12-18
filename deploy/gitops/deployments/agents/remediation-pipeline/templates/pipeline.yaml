@@ -4,7 +4,7 @@ metadata:
   name: remediate
   namespace: {{ .Values.namespace }}
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
 spec:
   description: >-
     analyse → remediable? → baseline → green? → demonstrate → patch → verify

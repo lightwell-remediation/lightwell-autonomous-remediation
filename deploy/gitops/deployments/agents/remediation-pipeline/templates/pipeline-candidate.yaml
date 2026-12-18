@@ -4,7 +4,7 @@ metadata:
   name: remediate-candidate
   namespace: {{ .Values.namespace }}
   labels:
-    app.kubernetes.io/part-of: lightwell-remediation
+    app.kubernetes.io/part-of: lightwell
 spec:
   description: >-
     One candidate of a dual-agent run: seed from the parent's base → analyse →
