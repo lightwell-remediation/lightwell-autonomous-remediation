@@ -126,6 +126,16 @@ only names that Secret. The initial catalog is the location in the chart
 values. Dynamic plugins are cached on a PersistentVolumeClaim. Topology and
 Tekton read this cluster.
 
+**2026-12-18.** Installed from `main` on `cluster-7t7sb` (OpenShift 4.22.25,
+`rhdh-operator.v2.1.0`, channel `fast-2.1`). The first sync never finished: the
+plugin cache claim was wave 1 and the `Backstage` resource wave 2, and with a
+`WaitForFirstConsumer` StorageClass the claim stays `Pending` until a pod mounts
+it (fixed by moving the claim to wave 2, PR #13). After that the route answered
+and an application was created from the Apache CXF template, which published its
+repository with `GITHUB_TOKEN`. The GitHub App block of the app config is still
+commented out, so publishing uses a classic token with `repo` and `workflow`. How
+to onboard: [developer-hub-onboarding.md](../developer-hub-onboarding.md).
+
 ## Related Decisions
 
 - [ADR-0006: Cluster Bootstrap Topology](./0006-cluster-bootstrap-topology.md) — supersedes its Developer Hub row

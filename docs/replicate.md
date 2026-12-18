@@ -87,6 +87,10 @@ namespace does not exist yet. That is harmless. `APP_REPO` and `GITHUB_TOKEN`
 are already in `secrets/secrets.env`, and `make deploy-all` creates the Secret
 from that file. Run it after step 3 instead and it updates the Secret directly.
 
+To create the application from the Developer Hub template instead, see
+[developer-hub-onboarding.md](developer-hub-onboarding.md). The template publishes
+a public repository, which this step advises against with Lightwell records.
+
 Note `<you>/<app>`: it is `APP_REPO` in the next step, and the repository the
 GitHub token is scoped to.
 

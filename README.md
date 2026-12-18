@@ -144,6 +144,7 @@ secrets/         Credential template — real values are gitignored
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
 - [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
+- [Onboard an application with Developer Hub](docs/developer-hub-onboarding.md) — OAuth app, token, template, baseline, remediation
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [The in-cluster MaaS](docs/in-cluster-maas.md) — one endpoint in front of every model, so each candidate and the judge can use a different one (`platform.maas`, opt-in)
