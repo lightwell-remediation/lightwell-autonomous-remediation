@@ -6,7 +6,8 @@ reconciles the platform, the Makefile does the three things GitOps cannot own.
 - What the cluster has to provide: [`cluster-bootstrap.spec.md`](../specs/platform/cluster-bootstrap.spec.md)
 - Why it is built like this: [ADR-0006](../docs/adr/0006-cluster-bootstrap-topology.md),
   [ADR-0007](../docs/adr/0007-in-cluster-credential-delivery.md),
-  [ADR-0008](../docs/adr/0008-agent-runtime-image-delivery.md)
+  [ADR-0008](../docs/adr/0008-agent-runtime-image-delivery.md),
+  [ADR-0019](../docs/adr/0019-nexus-lightwell-maven-front-end.md)
 
 ## What gets installed
 
@@ -24,6 +25,8 @@ reconciles the platform, the Makefile does the three things GitOps cannot own.
 | Trusted Profile Analyzer | `trusted-profile-analyzer` namespace: operator (`stable-v3`), PostgreSQL, a NooBaa bucket, the `trustify` realm in the cluster's Keycloak and the instance with the Lightwell OSV importers ([ADR-0013](../docs/adr/0013-trusted-profile-analyzer-in-cluster.md)). Needs `platform.tpa.keycloak.host`, about 1.2 CPU and 5 GiB, see [its README](gitops/deployments/platform/tpa/README.md) |
 | Red Hat Dependency Analytics | Same namespace, wave 4, after TPA ([ADR-0017](../docs/adr/0017-dependency-analytics-tpa-front-end.md)). The IDE plugin's backend URL is the `rhda-backend` route. The backend calls TPA with the `cli` client. See [the guide](../docs/dependency-analytics.md) and [the chart](gitops/deployments/platform/rhda/README.md) |
 | Red Hat Developer Hub | Operator in `rhdh-operator`, cluster-wide, channel `fast-2.1` ([ADR-0016](../docs/adr/0016-red-hat-developer-hub.md)). The instance is a Backstage CR in `rhdh-idp`. See [the operator chart](gitops/deployments/platform/rhdh-operator/README.md) and [the instance chart](gitops/deployments/platform/rhdh/README.md) |
+| Nexus | Wave 7, namespace `nexus`. The CoP chart `sonatype-nexus` 1.1.12, with its default repositories and administrative user ([ADR-0019](../docs/adr/0019-nexus-lightwell-maven-front-end.md)). Values only: [`platform/nexus`](gitops/deployments/platform/nexus/values.yaml). See [the guide](../docs/nexus.md) |
+| Nexus Lightwell registration | Wave 8, same namespace, after `nexus-setup` has completed. Registers the validated and remediated Maven proxies and puts them first in `maven-public`. Chart: [`platform/nexus-lightwell`](gitops/deployments/platform/nexus-lightwell/) |
 
 Three RHOAI components stay off, each for a reason written next to it in
 [`openshift-ai/values.yaml`](gitops/deployments/platform/openshift-ai/values.yaml):
@@ -120,8 +123,14 @@ a laptop and in a pod. It prints no values and writes nothing to git.
 | `rhdh-github` | `rhdh-idp` | Developer Hub sign-in (`GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH`), organization import and publish (`GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY`), plus `GITHUB_TOKEN`. Both GitHub applications are created before install. The script creates the namespace when they are set |
 | `lightwell-git-source` | `lightwell-agents` | the image build, while this repo is private |
 | `lightwell-repo` | `openshift-gitops` | ArgoCD read access, while this repo is private |
-| `lightwell-lightwell` | `lightwell-agents` | nothing yet, Phase 3 trigger |
+| `lightwell-lightwell` | `lightwell-agents` | the runtime's Maven settings and the OSV fetch (`LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`, and `LW_OSV_BASE_URL` when set). Nexus does not read this Secret |
+| `nexus-lightwell` | `nexus` | the registration job only. Username and password. Written when `LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are all set. The chart names the Secret and does not render it |
 | `rhda-backend-postgresql` | `trusted-profile-analyzer` | Dependency Analytics database. Generated when TPA is in-cluster. The backend also reads `oidc-cli` and ConfigMap `ingress-ca`, which the same run copies from the ingress CA |
+
+The same run writes ConfigMap `nexus-lightwell-repos` in `nexus`, keys
+`validated` and `remediated`. Those are repository URLs, not credentials, and
+the chart does not render them either. Without `LW_MAVEN_VALIDATED_REPO_URL`
+the script skips both Nexus objects and still writes `lightwell-lightwell`.
 
 The two `git-source` and `repo` Secrets go away when the repository becomes
 public in Phase 4.
@@ -188,7 +197,7 @@ deploy/
 ├── gitops/
 │   ├── bootstrap-infra/      # app of apps parent, one Application per component
 │   └── deployments/
-│       ├── platform/         # openshift-ai-operator, openshift-ai, openshift-pipelines, mlflow, rhdh-operator, rhdh
+│       ├── platform/         # openshift-ai-operator, openshift-ai, openshift-pipelines, mlflow, rhdh-operator, rhdh, nexus, nexus-lightwell
 │       └── agents/           # agent-workspace, agent-runtime-image, smoke
 ├── scripts/                  # preflight, install-gitops, setup-secrets, build-image, validate
 └── values/                   # the two presets plus local.example.yaml
@@ -202,13 +211,18 @@ the tree can move without touching every Application.
 
 | Wave | Component |
 |---|---|
-| -5 | RHOAI operator, Pipelines operator |
+| -5 | RHOAI operator, Pipelines operator, in-cluster MaaS infrastructure (`platform.maas`, off by default) |
 | -4 | DataScienceCluster |
-| 0 | MLflow, agent namespace |
+| -1 | RHOAI dashboard flags |
+| 0 | MLflow, CPU hardware profile, agent namespace |
 | 1 | Image builds |
-| 2 | Smoke pipeline |
+| 2 | Smoke pipeline, remediation pipeline |
+| 3 | Trusted Profile Analyzer |
+| 4 | Dependency Analytics, in-cluster MaaS models (`platform.maas`, off by default) |
 | 5 | Red Hat Developer Hub operator |
 | 6 | Red Hat Developer Hub instance |
+| 7 | Nexus. The chart's `nexus-setup` job is part of this Application, so Healthy means the default repositories exist |
+| 8 | Lightwell registration. Starts only after wave 7 is Healthy |
 
 Waves order the apply, not readiness, so the first sync shows transient failures
 while CRDs appear. Applications retry with backoff, `make deploy-all` waits for

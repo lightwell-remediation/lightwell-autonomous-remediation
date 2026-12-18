@@ -60,9 +60,9 @@ the branch. A commit that only exists on the laptop does not exist for ArgoCD.
 
 ## Expected result
 
-`make validate` green, which means: 15 Applications Synced and Healthy (the
-remediation Pipeline, the two Developer Hub Applications, and Dependency
-Analytics among them), the
+`make validate` green, which means: 17 Applications Synced and Healthy (the
+remediation Pipeline, the two Developer Hub Applications, Dependency
+Analytics, Nexus, and the Lightwell registration among them), the
 operator CSVs Succeeded, the DataScienceCluster Ready with `DashboardReady` and
 `MLflowOperatorReady`, MLflow Available, the Secrets present, the runtime image
 built, and **two agent shaped Tekton tasks succeeding in parallel** plus the

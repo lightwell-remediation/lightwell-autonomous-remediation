@@ -113,6 +113,12 @@ Every step, with the command, what success looks like and how long it takes:
 | Red Hat Trusted Profile Analyzer | Validates the regenerated inventory (installed by the bootstrap, [ADR-0013](docs/adr/0013-trusted-profile-analyzer-in-cluster.md); pending validation) | 3.1 |
 | Red Hat Developer Hub | Internal developer portal. Operator plus instance, installed by the bootstrap ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | 2.1 (`fast-2.1`) |
 
+The bootstrap also installs Sonatype Nexus Repository, chart `sonatype-nexus`
+1.1.12 from the Red Hat CoP Helm repository, as the Maven front end for the
+Lightwell repositories
+([ADR-0019](docs/adr/0019-nexus-lightwell-maven-front-end.md),
+[guide](docs/nexus.md)).
+
 ## Limitations
 
 The single-agent run (`remediate`) has no judge: a test can assert the defect
@@ -144,6 +150,7 @@ secrets/         Credential template — real values are gitignored
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
 - [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
+- [Nexus](docs/nexus.md) — Maven repository manager; the Lightwell proxies are a second Application
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [The in-cluster MaaS](docs/in-cluster-maas.md) — one endpoint in front of every model, so each candidate and the judge can use a different one (`platform.maas`, opt-in)
