@@ -140,27 +140,33 @@ try it on one run.
 ## A real run
 
 ```bash
-scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079  # path A
+scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vulnerability CVE-2026-68079  # path A
 scripts/run-remediation.sh deploy/pipelineruns/osv/GHSA-hfrx-6qgj-fp6c.json  # path B
 ```
 
 It starts the run, waits, and prints each task's status. The record is a
-file, a URL, or a Lightwell id:
+file in `lightwell/datasets/osv`, another file, a URL, or a Lightwell id:
 
-- A **file** is mounted as a ConfigMap. The run does not depend on the
+- A **file in `lightwell/datasets/osv`**, named by its path or by its id
+  (`GHSA-7mxw-qv85-693m`), is mounted as a ConfigMap. The run does not fetch
+  the public record, which does not carry the Lightwell rebuild versions.
+  A file there with one CVE alias supplies `--vulnerability` when the flag
+  is omitted.
+- Any other **file** is mounted the same way. The run does not depend on the
   record's source being reachable, and the same record replays later.
 - A **URL** is fetched by the first phase into the run's workspace, with the
   Lightwell credentials when they are set and without them for a public
   source such as osv.dev. The later phases read that copy, so one run is one
   request.
-- A **Lightwell id** becomes a URL under `LW_OSV_BASE_URL` from the
-  `lightwell-lightwell` Secret. The CVE in the id becomes the run's
-  `vulnerability` parameter: the record Lightwell serves bundles every CVE
-  fixed by the same rebuild, and the analysis is held to the one the run is
-  for.
-- An **OSV id**, or a file named after one that is not on disk, is fetched
-  from the public registry (`OSV_API_URL`, osv.dev by default), with no
-  credentials. The Lightwell credentials only ever go to the Lightwell host.
+- A **Lightwell id** that is not in the dataset becomes a URL under
+  `LW_OSV_BASE_URL` from the `lightwell-lightwell` Secret. The CVE in the id
+  becomes the run's `vulnerability` parameter: the record Lightwell serves
+  bundles every CVE fixed by the same rebuild, and the analysis is held to
+  the one the run is for.
+- An **OSV id** with no file in the dataset is fetched from the public
+  registry (`OSV_API_URL`, osv.dev by default), with no credentials. The
+  Lightwell credentials only ever go to the Lightwell host.
+
 The two paths, and which application each runs against:
 [replicate.md](replicate.md).
 

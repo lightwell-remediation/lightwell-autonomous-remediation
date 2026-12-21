@@ -4,28 +4,35 @@
 # The counterpart to test-pipeline.sh: same Pipeline, real sessions. This one
 # spends money and opens a pull request.
 #
-# The vulnerability record is given one of three ways:
+# The vulnerability record is given one of these ways, and the first match is
+# the record the run uses:
 #
-#   a file          mounted as a ConfigMap: no network, and the same record
-#                   replays later. A public record committed here goes this way.
+#   a dataset file  lightwell/datasets/osv/<id>.json, passed as that path or
+#                   as the id (GHSA-7mxw-qv85-693m). Mounted as a ConfigMap.
+#                   The public copy on osv.dev does not carry the Lightwell
+#                   rebuild versions, so an id that names a file here is never
+#                   fetched. OSV_DATASET_DIR overrides the directory.
+#   a file          any other readable path, mounted the same way. A public
+#                   record committed here goes this way.
 #   a URL           fetched in the cluster by the first phase, with the
 #                   Lightwell credentials where they are set. The agent never
 #                   sees them.
-#   a Lightwell id  RHLW-2026-2d8697b26ccd16c3 — turned into a URL under
-#                   LW_OSV_BASE_URL from the lightwell-lightwell Secret, and
-#                   fetched as above. Lightwell names records by hash now, so
-#                   the id no longer carries the CVE: pass --vulnerability. The
-#                   older x_RHLW-CVE-2026-68079-4.2.2 form still works and its
-#                   CVE becomes --vulnerability. scripts/find-lightwell-record.sh
+#   a Lightwell id  RHLW-2026-2d8697b26ccd16c3, only when the dataset has no
+#                   file for it — turned into a URL under LW_OSV_BASE_URL from
+#                   the lightwell-lightwell Secret, and fetched as above.
+#                   Lightwell names records by hash now, so the id no longer
+#                   carries the CVE: pass --vulnerability. The older
+#                   x_RHLW-CVE-2026-68079-4.2.2 form still works and its CVE
+#                   becomes --vulnerability. scripts/find-lightwell-record.sh
 #                   finds the id for a CVE.
-#   an OSV id       GHSA-hfrx-6qgj-fp6c, or a file named after one that is not
-#                   on disk — fetched from the public OSV registry
-#                   (OSV_API_URL, osv.dev by default), no credentials.
+#   an OSV id       GHSA-hfrx-6qgj-fp6c, only when the dataset has no file for
+#                   it — fetched from the public OSV registry (OSV_API_URL,
+#                   osv.dev by default), no credentials.
 #
 # Usage:
 #   run-remediation.sh <osv-file|url|lightwell-id|osv-id> [--vulnerability <id>]
 #                      [--repo <owner/repo>] [--branch <name>] [--model <id>]
-#                      [--image <ref>] [--no-follow]
+#                      [--image <ref>] [--no-follow] [--resolve-only]
 #                      [--judged [--model-a <id>] [--model-b <id>] [--judge-model <id>]
 #                                [--combine-model <id>]]
 #
@@ -66,20 +73,26 @@
 # runs exactly as before and these are refused.
 #
 # --vulnerability names the vulnerability the run is for when the record
-# bundles several fixed by one release, as Lightwell advisories do.
+# bundles several fixed by one release, as Lightwell advisories do. A dataset
+# file with one CVE alias supplies it when the flag is omitted.
+#
+# --resolve-only prints the record the run would use and does not contact the
+# cluster. scripts/test-run-remediation-record.sh covers that resolution.
 #
 # --branch picks which branch of the application to remediate, and so which
 # branch the pull request is opened against. The demo fixture, where the
 # vulnerable code is actually reachable, lives on a branch of its own.
 #
 # Examples:
-#   run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079
+#   run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vulnerability CVE-2026-68079
+#   run-remediation.sh GHSA-7mxw-qv85-693m --vulnerability CVE-2026-68079
 #   run-remediation.sh deploy/pipelineruns/osv/GHSA-hfrx-6qgj-fp6c.json
 #
 # Exit status:
 #   0  remediated, verified and delivered (or nothing needed doing)
 #   1  the run did not complete
 #   2  configuration error
+# END-HELP
 
 set -uo pipefail
 
@@ -93,18 +106,83 @@ readonly TRACE_ACCOUNT="${TRACE_ACCOUNT:-lightwell-tracer}"
 
 # The trace task runs under the tracer's identity only where the chart created
 # one, which it does when a backend that needs it is selected (ADR-0010).
-# Elsewhere it runs as the agent and sends nothing.
+# Elsewhere it runs as the agent and sends nothing. Filled in after login:
+# resolving the record must not contact the cluster.
 trace_spec=""
-if oc get serviceaccount "$TRACE_ACCOUNT" -n "$NAMESPACE" >/dev/null 2>&1; then
-  trace_spec="
-    - pipelineTaskName: trace
-      serviceAccountName: $TRACE_ACCOUNT"
-fi
 readonly STATUS_DIR="$SCRIPT_DIR/../.agent-status"
+readonly REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 readonly OSV_API_URL="${OSV_API_URL:-https://api.osv.dev/v1/vulns}"
+readonly OSV_DATASET_DIR="${OSV_DATASET_DIR:-$REPO_ROOT/lightwell/datasets/osv}"
 
 die() { printf 'run-remediation: %s\n' "$*" >&2; exit 2; }
 log() { printf 'run-remediation: %s\n' "$*" >&2; }
+
+# Sets source_kind and, for a dataset id, rewrites OSV to that file.
+# A path that exists wins, then a file in the dataset, then a Lightwell id,
+# then a public OSV id.
+resolve_record() {
+  local osv_id candidate
+  osv_id="$(basename "$OSV" .json)"
+  case "$OSV" in
+    http://*|https://*) source_kind="url"; return ;;
+  esac
+  if [ -e "$OSV" ]; then
+    source_kind="file"
+    return
+  fi
+  candidate="$OSV_DATASET_DIR/$osv_id.json"
+  if [ -e "$candidate" ]; then
+    [ -r "$candidate" ] || die "vulnerability record not readable: $candidate"
+    log "using $candidate"
+    OSV="$candidate"
+    source_kind="file"
+    return
+  fi
+  if [[ "$OSV" =~ ^(x_)?RHLW-[A-Za-z0-9.-]+$ ]]; then
+    source_kind="lightwell"
+    return
+  fi
+  if [[ "$osv_id" =~ ^[A-Z][A-Za-z0-9]*-[A-Za-z0-9.-]+$ ]]; then
+    log "$OSV is not in $OSV_DATASET_DIR — fetching $osv_id from $OSV_API_URL"
+    OSV="${OSV_API_URL%/}/$osv_id"
+    source_kind="url"
+    return
+  fi
+  die "vulnerability record not found: $OSV (a file in $OSV_DATASET_DIR, another file, a URL, a Lightwell id such as RHLW-2026-2d8697b26ccd16c3, or an OSV id such as GHSA-hfrx-6qgj-fp6c)"
+}
+
+# A dataset file names its CVE in aliases. One alias holds the run to it;
+# several do not, and the flag is how the caller chooses. An older Lightwell
+# id still carries the CVE in the id itself.
+fill_vulnerability() {
+  local cves cve_count
+  [ -n "$VULNERABILITY" ] && return
+  if [ "$source_kind" = lightwell ] && [[ "$OSV" =~ (CVE-[0-9]{4}-[0-9]+) ]]; then
+    VULNERABILITY="${BASH_REMATCH[1]}"
+    return
+  fi
+  [ "$source_kind" = file ] || return
+  command -v python3 >/dev/null 2>&1 || return
+  cves="$(python3 -I - "$OSV" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    doc = json.load(fh)
+aliases = doc.get("aliases") or []
+if isinstance(aliases, str):
+    aliases = [aliases]
+for alias in aliases:
+    if isinstance(alias, str) and alias.startswith("CVE-"):
+        print(alias)
+PY
+)" || return
+  cve_count="$(printf '%s\n' "$cves" | grep -c '^CVE-' || true)"
+  if [ "$cve_count" -eq 1 ]; then
+    VULNERABILITY="$(printf '%s\n' "$cves" | head -1)"
+    log "vulnerability $VULNERABILITY from $(basename "$OSV")"
+  elif [ "$cve_count" -gt 1 ]; then
+    log "$(basename "$OSV") names $(printf '%s\n' "$cves" | tr '\n' ' ' | sed 's/ *$//'); without --vulnerability the analysis is not held to one of them"
+  fi
+}
 
 OSV=""
 MODEL=""
@@ -113,6 +191,7 @@ VULNERABILITY=""
 REPO=""
 BRANCH="${APP_BRANCH:-}"
 FOLLOW=1
+RESOLVE_ONLY=0
 JUDGED=0
 MODEL_A=""
 MODEL_B=""
@@ -131,7 +210,8 @@ while [ $# -gt 0 ]; do
     --repo)      REPO="${2:?--repo needs a value}"; shift 2 ;;
     --vulnerability) VULNERABILITY="${2:?--vulnerability needs a value}"; shift 2 ;;
     --no-follow) FOLLOW=0; shift ;;
-    -h|--help)   sed -n '2,80p' "$0"; exit 0 ;;
+    --resolve-only) RESOLVE_ONLY=1; shift ;;
+    -h|--help)   sed -n '2,/^# END-HELP$/p' "$0" | sed '$d'; exit 0 ;;
     -*)          die "unknown argument: $1" ;;
     *)           OSV="$1"; shift ;;
   esac
@@ -140,13 +220,30 @@ done
 [ -n "$OSV" ] || die "a vulnerability record is required"
 if [ "$JUDGED" -eq 1 ]; then
   [ -z "$MODEL" ] || die "--model is the single sequence's; with --judged use --model-a, --model-b and --judge-model"
-  oc get serviceaccount "$ORCHESTRATOR_ACCOUNT" -n "${NAMESPACE}" >/dev/null 2>&1 \
-    || die "no $ORCHESTRATOR_ACCOUNT service account — the chart that defines remediate-judged is not deployed"
 else
   [ -z "$MODEL_A$MODEL_B$JUDGE_MODEL$COMBINE_MODEL" ] || die "--model-a, --model-b, --judge-model and --combine-model need --judged"
 fi
+
+resolve_record
+[ "$source_kind" != file ] || [ -r "$OSV" ] || die "vulnerability record not readable: $OSV"
+fill_vulnerability
+if [ "$RESOLVE_ONLY" -eq 1 ]; then
+  printf '%s %s\n' "$source_kind" "$OSV"
+  [ -z "$VULNERABILITY" ] || printf 'vulnerability %s\n' "$VULNERABILITY"
+  exit 0
+fi
+
+if [ "$JUDGED" -eq 1 ]; then
+  oc get serviceaccount "$ORCHESTRATOR_ACCOUNT" -n "${NAMESPACE}" >/dev/null 2>&1 \
+    || die "no $ORCHESTRATOR_ACCOUNT service account — the chart that defines remediate-judged is not deployed"
+fi
 command -v oc >/dev/null || die "oc is not installed"
 oc whoami >/dev/null 2>&1 || die "not logged in to a cluster"
+if oc get serviceaccount "$TRACE_ACCOUNT" -n "$NAMESPACE" >/dev/null 2>&1; then
+  trace_spec="
+    - pipelineTaskName: trace
+      serviceAccountName: $TRACE_ACCOUNT"
+fi
 
 # A GitHub App installation token lasts one hour, and a run can start long after
 # the one that minted it. With the App configured and no --repo, mint a fresh one
@@ -200,35 +297,15 @@ done
 oc get secret lightwell-lightwell -n "$NAMESPACE" >/dev/null 2>&1 \
   || echo "run-remediation: no lightwell-lightwell Secret — fine for an application on Maven Central only" >&2
 
-# Which form. A file wins over anything that merely looks like an id, so a
-# record saved under its own name still mounts; one that is not on disk is
-# fetched from the registry it was published in.
-osv_id="$(basename "$OSV" .json)"
-case "$OSV" in
-  http://*|https://*) source_kind="url" ;;
-  *) if [ -e "$OSV" ]; then source_kind="file"
-     elif [[ "$OSV" =~ ^(x_)?RHLW-[A-Za-z0-9.-]+$ ]]; then source_kind="lightwell"
-     elif [[ "$osv_id" =~ ^[A-Z][A-Za-z0-9]*-[A-Za-z0-9.-]+$ ]]; then
-       log "$OSV is not on disk — fetching $osv_id from $OSV_API_URL"
-       OSV="${OSV_API_URL%/}/$osv_id"
-       source_kind="url"
-     else die "vulnerability record not found: $OSV (a file, a URL, a Lightwell id such as RHLW-2026-2d8697b26ccd16c3, or an OSV id such as GHSA-hfrx-6qgj-fp6c)"
-     fi ;;
-esac
-[ "$source_kind" != file ] || [ -r "$OSV" ] || die "vulnerability record not readable: $OSV"
-
+# A Lightwell id is a URL under the credentialed base. The CVE, when the id
+# still carries one, was taken above. The hash id does not, and the record
+# may bundle that CVE's siblings, so the run says which one it is.
 if [ "$source_kind" = lightwell ]; then
   base="$(oc get secret lightwell-lightwell -n "$NAMESPACE" \
     -o go-template='{{with index .data "LW_OSV_BASE_URL"}}{{. | base64decode}}{{end}}' 2>/dev/null)"
   [ -n "$base" ] || die "LW_OSV_BASE_URL is not set in the lightwell-lightwell Secret — scripts/push-secrets.sh lightwell"
-  # The older id carries the CVE (x_RHLW-CVE-2026-68079-4.2.2), the hash id
-  # does not. The record may bundle that CVE's siblings, so the run says which
-  # one it is.
-  if [ -z "$VULNERABILITY" ] && [[ "$OSV" =~ (CVE-[0-9]{4}-[0-9]+) ]]; then
-    VULNERABILITY="${BASH_REMATCH[1]}"
-  fi
   [ -n "$VULNERABILITY" ] \
-    || echo "run-remediation: $OSV names no CVE; without --vulnerability the analysis is not held to one of the CVEs the record bundles" >&2
+    || log "$OSV names no CVE; without --vulnerability the analysis is not held to one of the CVEs the record bundles"
   OSV="${base%/}/$OSV.json"
   source_kind="url"
 fi

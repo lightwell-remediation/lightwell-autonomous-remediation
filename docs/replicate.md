@@ -261,25 +261,26 @@ The run takes the vulnerability record, in OSV format, as a file and mounts
 it as a ConfigMap, so it does not depend on any record source being reachable
 from the cluster.
 
-**Path A.** The pipeline fetches the record from Lightwell itself, with the
-credentials from step 2. Name it by its Lightwell id. Lightwell publishes
-records by hash (`RHLW-2026-<hash>`), so first find the one for your CVE and the
-version you build against; the script prints only record names, never the
-credentials or the URL:
+**Path A.** The record is the curated OSV file in
+[`lightwell/datasets/osv`](../lightwell/datasets/osv). The script mounts that
+file as a ConfigMap, so the run does not fetch one: the public record on
+osv.dev does not carry the Lightwell rebuild versions in this file. Pass the
+file, or its id — an id that names a file in that directory resolves to it:
 
 ```bash
-scripts/find-lightwell-record.sh CVE-2026-68079
-scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079
+scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vulnerability CVE-2026-68079
 ```
 
-The older `x_RHLW-CVE-2026-68079-4.2.2` form no longer exists on the server (404). The script still accepts that form, but a run with it
-fails in `analyze`.
+`--vulnerability` holds the analysis to that CVE. This file names one
+(`CVE-2026-68079`); omit the flag and the script reads the alias.
 
-The first phase downloads it into the run's workspace and every later phase
-reads that copy; the agent never sees the credentials. The record Lightwell
-serves is one advisory for every CVE the rebuild fixes — four here — so
-`--vulnerability` is what holds the analysis to one CVE. A record you
-already have on disk works as on path B.
+A Lightwell id that is not a file in the dataset (`RHLW-2026-<hash>`) is
+still fetched by the first phase from `LW_OSV_BASE_URL`, with the credentials
+from step 2. The agent never sees them.
+`scripts/find-lightwell-record.sh CVE-2026-68079` prints the id, and only
+record names. The older `x_RHLW-CVE-2026-68079-4.2.2` form no longer exists
+on the server (404). The script still accepts that form, but a run with it
+fails in `analyze`.
 
 **Path B.** The record is public (osv.dev) and committed here:
 
@@ -287,9 +288,9 @@ already have on disk works as on path B.
 scripts/run-remediation.sh deploy/pipelineruns/osv/GHSA-hfrx-6qgj-fp6c.json
 ```
 
-The committed file is mounted, so the run needs no network to get it. If the
-file is not on disk, or you pass only the id (`GHSA-hfrx-6qgj-fp6c`), the
-script fetches it from osv.dev instead, with no credentials.
+The committed file is mounted, so the run needs no network to get it. An id
+with no file in `lightwell/datasets/osv` and no path on disk, such as
+`GHSA-hfrx-6qgj-fp6c`, is fetched from osv.dev instead, with no credentials.
 
 **The dual-agent run.** The same record, with two candidates and an LLM judge
 that selects one, combines both, or rejects, and a pull request only when one
@@ -298,7 +299,7 @@ cluster, 17 minutes, candidate a (`claude-sonnet-4-6`) verified and selected ove
 candidate b (`claude-haiku-4-5`) that did not:
 
 ```bash
-scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079 --judged \
+scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vulnerability CVE-2026-68079 --judged \
   --model-a claude-sonnet-4-6 --model-b claude-haiku-4-5 \
   --judge-model claude-sonnet-4-6 --combine-model claude-sonnet-4-6
 ```
