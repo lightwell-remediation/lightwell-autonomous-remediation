@@ -135,8 +135,13 @@ The two Applications render from the bootstrap, and `make secrets` writes the
 Secret and the ConfigMap when `LW_USERNAME`, `LW_PASSWORD`,
 `LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are set. With
 `cluster.domain` set, `platform-nexus-lightwell` also renders a ConsoleLink
-to the Nexus route. A build that resolves through `maven-public`: pending,
-on `jthxh` (2026-12-22). Install and checks: [docs/nexus.md](../nexus.md).
+to the Nexus route. A build that resolves through `maven-public`: validated on `jthxh`,
+2026-12-22. Two remediation runs of CVE-2026-68079 on runtime 2.5.1 and 2.5.2,
+with `lightwell-lightwell` holding only `LW_OSV_BASE_URL` and no
+`LW_USERNAME`/`LW_PASSWORD` in any pipeline pod: Nexus's
+`lightwell-remediated` proxy served `4.2.2.rhlw-00008` (pom and jar), Maven
+Central artifacts came through `maven-central`, `patch-and-verify` passed and
+the second run opened the pull request. Install and checks: [docs/nexus.md](../nexus.md).
 
 ## Related Decisions
 
