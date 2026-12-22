@@ -47,6 +47,10 @@ if anyone wants llm-d style serving here.
 - OpenShift 4.19 or newer, cluster admin, `oc` and `helm` 3
 - A default StorageClass, the image registry Managed with real storage, and the
   `Build` and `ImageRegistry` capabilities enabled
+- OpenShift Data Foundation with a CephFS class (ReadWriteMany for the
+  dependency cache and the candidates volume) and NooBaa (TPA's bucket).
+  Required: preflight fails without either, see
+  [replicate.md — Bootstrap the cluster](../docs/replicate.md#3-bootstrap-the-cluster)
 - Egress from build pods to GitHub, npm and the Red Hat registries
 - `secrets/secrets.env` filled in, see the `secrets-setup` skill
 
@@ -173,12 +177,10 @@ comfortable. The validation cluster is a single node with 32 and 124.
 Storage: a default StorageClass, and an image registry that is Managed with
 storage behind it. The dependency cache asks for ReadWriteMany on
 `ocs-external-storagecluster-cephfs`, the CephFS class of an RHDP cluster; the
-default RBD class cannot do RWX. `make preflight` checks all three. Elsewhere
-point the remediation chart at your RWX class
-(`--set cache.storageClass=<class>`). `--set cache.accessMode=ReadWriteOnce`
-also works on a single node, where every pod shares the node the volume is
-attached to; on several nodes, a run scheduled on another node waits in
-`ContainerCreating` (Multi-Attach) until the volume is free.
+default RBD class cannot do RWX. `make preflight` checks all three. With
+internal ODF (AWS) the class is `ocs-storagecluster-cephfs`: set it for
+`cache` and `candidates` under `agents.remediationPipeline.values` in
+`deploy/values/local.yaml`. A cluster without ODF is not supported.
 
 Two sessions at a time is a documented budget, not a hard cap. The namespace
 has a LimitRange with defaults and a ceiling, and no ResourceQuota: a quota that

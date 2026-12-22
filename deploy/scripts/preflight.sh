@@ -81,18 +81,22 @@ else
   fail "no default StorageClass. MLflow and the Tekton workspaces both need PVCs"
 fi
 
-# The dependency cache is the one claim that names a class, because it needs
-# ReadWriteMany and a default RBD class cannot provide it. Read from the chart
-# so there is one place it is set. Not a hard failure: the class is a value,
-# and the remediation chart is installed later, with --set if need be.
+# ODF is a requirement (docs/replicate.md — Cluster): the dependency cache and
+# the candidates handoff need ReadWriteMany, which only its CephFS class gives,
+# and TPA keeps its documents in NooBaa. The class the charts name is read from
+# the chart so there is one place it is set. A different CephFS class, as on
+# AWS with internal ODF (ocs-storagecluster-cephfs), is a value to override,
+# not a failure: preflight does not read deploy/values/local.yaml.
 CACHE_VALUES="$SCRIPT_DIR/../gitops/deployments/agents/remediation-pipeline/values.yaml"
 CACHE_SC="$(awk '/^cache:/{c=1; next} c && /^[^ #]/{c=0} c && $1=="storageClass:"{gsub(/"/,"",$2); print $2; exit}' "$CACHE_VALUES" 2>/dev/null)"
-if [[ -z "$CACHE_SC" ]]; then
-  log_ok "dependency cache: default StorageClass ($DEFAULT_SC), make sure it can do ReadWriteMany"
-elif oc get sc "$CACHE_SC" >/dev/null 2>&1; then
+CEPHFS_SC="$(oc get sc -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.provisioner}{"\n"}{end}' 2>/dev/null \
+  | awk '$2 ~ /cephfs\.csi\.ceph\.com$/ {print $1; exit}')"
+if [[ -n "$CACHE_SC" ]] && oc get sc "$CACHE_SC" >/dev/null 2>&1; then
   log_ok "dependency cache StorageClass: $CACHE_SC"
+elif [[ -n "$CEPHFS_SC" ]]; then
+  log_skip "dependency cache StorageClass ${CACHE_SC:-<default>} does not exist here, but $CEPHFS_SC does: set agents.remediationPipeline.values.cache.storageClass and .candidates.storageClass to $CEPHFS_SC in deploy/values/local.yaml"
 else
-  log_skip "dependency cache StorageClass $CACHE_SC does not exist here; install the remediation chart with --set cache.storageClass=<an RWX class> (deploy/README.md — Capacity)"
+  fail "no CephFS StorageClass: this install requires OpenShift Data Foundation (docs/replicate.md — Cluster). The RWX dependency cache and candidates volume have nowhere to go"
 fi
 
 log_step "Operator channels"
@@ -145,7 +149,9 @@ else
 fi
 # Trusted Profile Analyzer (platform.tpa, ADR-0013) needs three things this
 # bootstrap does not install: a Keycloak to sign in against, document storage
-# (NooBaa from ODF, or set platform.tpa.storage.type=filesystem) and room.
+# (NooBaa from ODF, required) and room. storage.type=filesystem still renders
+# but is not supported: its PVC deadlocks the sync on a WaitForFirstConsumer
+# class (seen on an AWS cluster with EBS only, 2026-12-22).
 TPA_SUB="$(oc get subscriptions.operators.coreos.com -A \
   -o jsonpath='{range .items[?(@.spec.name=="rhtpa-operator")]}{.metadata.namespace}{"/"}{.metadata.name}{"\n"}{end}' 2>/dev/null | head -1)"
 if [[ -n "$TPA_SUB" ]]; then
@@ -162,7 +168,7 @@ else
 fi
 oc get storageclass openshift-storage.noobaa.io >/dev/null 2>&1 \
   && log_ok "NooBaa StorageClass present, TPA documents go to an ObjectBucketClaim" \
-  || log_skip "no openshift-storage.noobaa.io class: set platform.tpa.storage.type=filesystem"
+  || fail "no openshift-storage.noobaa.io class: this install requires OpenShift Data Foundation with NooBaa (docs/replicate.md — Cluster)"
 
 log_step "Capacity"
 # Rough: the platform plus two parallel sessions plus a build needs around

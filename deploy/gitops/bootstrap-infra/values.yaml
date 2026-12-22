@@ -148,7 +148,9 @@ platform:
     # rejects the Lightwell Maven ecosystem (TC-7303, fixed in 3.1.2).
     channel: stable-v3
     startingCSV: ""
-    # s3 needs ODF (NooBaa). Use filesystem on a cluster without it.
+    # s3 needs ODF (NooBaa), which is a requirement of this install.
+    # filesystem renders but is unsupported: its PVC deadlocks the sync on a
+    # WaitForFirstConsumer class (docs/replicate.md — Bootstrap the cluster).
     storage:
       type: s3
     # The Keycloak that already runs on the cluster. Verify the name and the

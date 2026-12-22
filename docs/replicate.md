@@ -152,6 +152,19 @@ GitOps). What the bootstrap needs from whichever one you pick: ODF with a
 RHBK operator with a `Keycloak` custom resource (TPA signs in against it, see
 `platform.tpa.keycloak.host` below). `make preflight` checks every one.
 
+**ODF with NooBaa is a requirement, not an option** (decided 2026-12-22).
+`make preflight` fails without a CephFS class or the
+`openshift-storage.noobaa.io` class. A cluster with only block storage — an
+AWS sandbox with EBS, for instance — is not supported: the cache and the
+candidates volume have no ReadWriteMany class, and TPA's `filesystem` mode
+leaves its volume `Pending` on a `WaitForFirstConsumer` class, which holds the
+`platform-tpa` sync before the instance is ever created. The item to order
+from **OpenShift Container Platform Cluster** is: Cloud Provider **cnv**,
+OpenShift **4.22**, cluster size **multinode**. Cloud Provider **aws** is
+expected to work too but has not been validated; there ODF is internal, so
+its CephFS class is `ocs-storagecluster-cephfs` and preflight prints the
+override to put in `deploy/values/local.yaml`.
+
 The *Field Sourced Content* item comes with OpenShift GitOps already installed. `make deploy-all`
 detects it and leaves the operator alone. It adds the cluster-admin lines to
 the ArgoCD RBAC policy without replacing it, and `make validate` judges only
