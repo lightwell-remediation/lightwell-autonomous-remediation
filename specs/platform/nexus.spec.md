@@ -91,6 +91,38 @@ The OSV record location is not a Maven repository. It SHALL remain on Secret
 - THEN it does not write Secret `nexus-lightwell` or ConfigMap `nexus-lightwell-repos`
 - AND Secret `lightwell-lightwell` is still written when the other Lightwell values are set
 
+### Requirement: Console Launcher
+
+When the chart is rendered with a cluster domain, it SHALL add a ConsoleLink
+named `nexus` in the application menu section `OpenShift Self Managed
+Services`. The address SHALL be the route the CoP chart creates,
+`https://nexus-<namespace>.<domain>`. The icon SHALL be the Nexus repository
+icon carried in the chart.
+
+The bootstrap Application `platform-nexus-lightwell` SHALL set that domain
+from `cluster.domain`. When the domain is empty, the chart SHALL NOT create
+the ConsoleLink.
+
+#### Scenario: Application Launcher
+
+- GIVEN the chart rendered with `clusterDomain` `apps.example.com` in namespace `nexus`
+- WHEN its console link is read
+- THEN a ConsoleLink named `nexus` is in the section `OpenShift Self Managed Services`
+- AND its address is `https://nexus-nexus.apps.example.com`
+- AND its icon is the PNG in `consoleLink.icon`
+
+#### Scenario: No Domain
+
+- GIVEN the chart rendered without `clusterDomain`
+- WHEN its resources are listed
+- THEN no ConsoleLink is present
+
+#### Scenario: Bootstrap Passes The Domain
+
+- GIVEN the bootstrap chart rendered with `cluster.domain` `apps.example.com` and Nexus enabled
+- WHEN Application `platform-nexus-lightwell` is read
+- THEN it sets `clusterDomain` to `apps.example.com`
+
 ## Design Decisions
 
 - Why two Applications, and why the CoP chart is not forked: see [ADR-0019](../../docs/adr/0019-nexus-lightwell-maven-front-end.md)

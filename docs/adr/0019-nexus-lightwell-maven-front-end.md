@@ -130,9 +130,10 @@ record fetch is unchanged.
 
 The two Applications render from the bootstrap, and `make secrets` writes the
 Secret and the ConfigMap when `LW_USERNAME`, `LW_PASSWORD`,
-`LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are set. A build that
-resolves through `maven-public` has not been run yet. Install and checks:
-[docs/nexus.md](../nexus.md).
+`LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are set. With
+`cluster.domain` set, `platform-nexus-lightwell` also renders a ConsoleLink
+to the Nexus route. A build that resolves through `maven-public` has not been
+run yet. Install and checks: [docs/nexus.md](../nexus.md).
 
 ## Related Decisions
 

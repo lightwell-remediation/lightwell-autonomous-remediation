@@ -1,0 +1,21 @@
+{{- if .Values.clusterDomain }}
+---
+# Entry in the console application launcher, in the same section as Trusted
+# Profile Analyzer and Developer Hub. The CoP chart names the route nexus,
+# and OpenShift hosts it at <route>-<namespace>.<apps domain>.
+apiVersion: console.openshift.io/v1
+kind: ConsoleLink
+metadata:
+  name: nexus
+  labels:
+    {{- include "lightwell.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  text: Nexus
+  location: ApplicationMenu
+  href: https://{{ .Values.nexus.routeName }}-{{ .Release.Namespace }}.{{ .Values.clusterDomain }}
+  applicationMenu:
+    section: OpenShift Self Managed Services
+    imageURL: data:image/png;base64,{{ .Values.consoleLink.icon }}
+{{- end }}

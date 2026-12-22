@@ -1,7 +1,10 @@
 # Nexus Lightwell registration
 
-One Job. It waits for `nexus-setup`, creates the `lightwell-validated` and
-`lightwell-remediated` Maven proxies, and puts them first in `maven-public`.
+One Job, plus a console launcher link. The Job waits for `nexus-setup`,
+creates the `lightwell-validated` and `lightwell-remediated` Maven proxies,
+and puts them first in `maven-public`. When `clusterDomain` is set, a
+ConsoleLink named `nexus` opens `https://nexus-<namespace>.<domain>` from the
+OpenShift application menu, with the Nexus repository icon.
 
 The chart names Secret `nexus-lightwell` and ConfigMap `nexus-lightwell-repos`.
 `make secrets` creates both. This chart does not render their values.

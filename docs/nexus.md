@@ -15,7 +15,7 @@ Two Argo CD Applications, both in the `nexus` namespace, both following
 | Application | Wave | What it is |
 |---|---|---|
 | `platform-nexus` | 7 | Red Hat CoP chart `sonatype-nexus` 1.1.12. Default repositories, Service `nexus`, route `nexus`, and the chart's `nexus-setup` job. Administrative user `admin` / `admin123` while `NEXUS_SECURITY_RANDOMPASSWORD` is `false`. |
-| `platform-nexus-lightwell` | 8 | One Job, `nexus-lightwell`. It waits until `nexus-setup` has completed, creates the `lightwell-validated` and `lightwell-remediated` Maven proxies, and puts them first in `maven-public`. |
+| `platform-nexus-lightwell` | 8 | One Job, `nexus-lightwell`. It waits until `nexus-setup` has completed, creates the `lightwell-validated` and `lightwell-remediated` Maven proxies, and puts them first in `maven-public`. It also adds a console launcher link to the Nexus route. |
 
 `includeRHRepositories` is false, so `nexus-setup` leaves `maven-public` as
 `maven-releases`, `maven-snapshots`, `maven-central`. The chart still creates
@@ -63,8 +63,13 @@ helm upgrade --install nexus redhat-cop/sonatype-nexus \
 make -C deploy secrets
 helm upgrade --install nexus-lightwell \
   deploy/gitops/deployments/platform/nexus-lightwell \
-  --namespace nexus
+  --namespace nexus \
+  --set clusterDomain="$(oc get ingresses.config cluster -o jsonpath='{.spec.domain}')"
 ```
+
+`clusterDomain` is what adds the console link. Without it the registration
+job still runs and the launcher entry is omitted. The bootstrap sets it from
+`cluster.domain`.
 
 The second command waits for Job `nexus-setup`. Run it after that job has
 succeeded, or let it wait.
@@ -85,6 +90,14 @@ oc get configmap nexus-lightwell-repos -n nexus -o jsonpath='{.data}' | jq 'keys
 The route host is `nexus-nexus.<cluster domain>`, edge TLS, target port
 `nexus-service`. The Secret's keys are `LW_USERNAME` and `LW_PASSWORD`. The
 ConfigMap's keys are `validated` and `remediated`. Do not print the values.
+
+The console application menu, section `OpenShift Self Managed Services`, has
+an entry named Nexus. It opens that same route and uses the Nexus repository
+icon.
+
+```bash
+oc get consolelink nexus
+```
 
 The chart admin is `admin` / `admin123`.
 
