@@ -203,7 +203,7 @@ cd deploy
 make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
-make tpa-dataset-load  # after TPA is Available: zip osv+cve and upload
+make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
 make tpa-load       # path A only: Lightwell records into TPA (workaround TC-7303)
 make tpa-onboard    # the application's baseline in TPA, once per application
 cd ..
@@ -214,7 +214,12 @@ the Trusted Profile Analyzer instance up (`deployment/server` Available).
 `tpa-dataset-load` is first of the three: it zips `lightwell/datasets/osv` and
 `lightwell/datasets/cve` (the zip is not in git) and posts that archive. The
 Lightwell importers stay off until TPA 3.2
-([workarounds](workarounds.md)). `tpa-load` still sends the broader Lightwell
+([workarounds](workarounds.md)). **`tpa-dataset-load` is required on path A**:
+without it TPA holds no advisory, and every SBOM, the one an application's
+GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
+2026-12-22; after the upload the same SBOM showed eleven advisories,
+GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
+`lightwell/datasets/` changes. `tpa-load` still sends the broader Lightwell
 record set through the API, because the importer rejects their
 `Red Hat Lightwell:Maven` ecosystem, and it needs the `LW_*` credentials.
 Skip all three on path B without TPA.

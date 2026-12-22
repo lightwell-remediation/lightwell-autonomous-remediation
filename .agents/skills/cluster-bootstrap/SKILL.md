@@ -42,7 +42,7 @@ make deploy-all     # preflight + gitops + secrets + deploy, then waits
 make build-image    # usually only follows the build that already started
 make validate
 # After deployment/server in trusted-profile-analyzer is Available:
-make tpa-dataset-load   # zip lightwell/datasets/osv and cve, upload
+make tpa-dataset-load   # required: zip lightwell/datasets/osv and cve, upload
 make tpa-load           # Lightwell records through the API (TC-7303)
 make tpa-onboard        # application baseline, once
 ```

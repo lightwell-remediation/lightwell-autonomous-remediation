@@ -33,7 +33,7 @@ make -C deploy preflight          # Keycloak, NooBaa, existing rhtpa Subscriptio
 make -C deploy secrets deploy
 make -C deploy validate           # CSV, deployments, token, API call, importer log
 # Wait until deployment/server is Available, then:
-make -C deploy tpa-dataset-load   # zip lightwell/datasets/osv and cve, upload
+make -C deploy tpa-dataset-load   # required: zip lightwell/datasets/osv and cve, upload
 make -C deploy tpa-load           # Lightwell records, through the API (TC-7303)
 make -C deploy tpa-onboard        # baseline of the application, once
 ```
