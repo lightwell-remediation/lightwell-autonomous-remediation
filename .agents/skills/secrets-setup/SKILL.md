@@ -73,19 +73,20 @@ Generated on the cluster when TPA is in-cluster, not keys in this file.
 Secret alone. Dependency Analytics also reads the TPA `oidc-cli` secret
 ([ADR-0017](../../../docs/adr/0017-dependency-analytics-tpa-front-end.md)).
 
-Lightwell credentials. Path B leaves them empty. `make secrets` writes Secret
-`lightwell-lightwell` for the runtime (Maven settings and the OSV fetch) when
-`LW_USERNAME`, `LW_PASSWORD` and `LW_MAVEN_REPO_URL` are set. It also writes
-Secret `nexus-lightwell` and ConfigMap `nexus-lightwell-repos` in the `nexus`
-namespace when `LW_MAVEN_VALIDATED_REPO_URL` is set as well
+Lightwell credentials. Path B leaves them empty. They reach Nexus only:
+`make secrets` writes Secret `nexus-lightwell` and ConfigMap
+`nexus-lightwell-repos` in the `nexus` namespace when `LW_USERNAME`,
+`LW_PASSWORD`, `LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are set.
+The pipeline resolves Maven through Nexus and holds no Lightwell credential;
+Secret `lightwell-lightwell` keeps only `LW_OSV_BASE_URL`
 ([ADR-0019](../../../docs/adr/0019-nexus-lightwell-maven-front-end.md)).
 The charts do not render those values.
 
 | Variable | Purpose |
 |---|---|
-| `LW_USERNAME` | Lightwell account. Copied into `lightwell-lightwell` and, with the validated URL, into `nexus-lightwell` |
-| `LW_PASSWORD` | Password for that account. Same two Secrets. Never printed |
-| `LW_MAVEN_REPO_URL` | Remediated Maven repository. The runtime's `settings.xml` reads it, and Nexus stores it as ConfigMap key `remediated` |
+| `LW_USERNAME` | Lightwell account. Copied into `nexus-lightwell` only |
+| `LW_PASSWORD` | Password for that account. Same Secret. Never printed |
+| `LW_MAVEN_REPO_URL` | Remediated Maven repository. Nexus stores it as ConfigMap key `remediated`. Local runs (`run-agent.sh` with podman) still read it through the application's `settings.xml` |
 | `LW_MAVEN_VALIDATED_REPO_URL` | Validated Maven repository. Not derived from the remediated URL. Nexus stores it as ConfigMap key `validated`. Empty skips both Nexus objects |
 | `LW_OSV_BASE_URL` | OSV records. Not a Maven repository, so Nexus does not proxy it |
 

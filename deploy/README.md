@@ -127,14 +127,15 @@ a laptop and in a pod. It prints no values and writes nothing to git.
 | `rhdh-github` | `rhdh-idp` | Developer Hub sign-in (`GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH`), organization import and publish (`GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY`), plus `GITHUB_TOKEN`. Both GitHub applications are created before install. The script creates the namespace when they are set |
 | `lightwell-git-source` | `lightwell-agents` | the image build, while this repo is private |
 | `lightwell-repo` | `openshift-gitops` | ArgoCD read access, while this repo is private |
-| `lightwell-lightwell` | `lightwell-agents` | the runtime's Maven settings and the OSV fetch (`LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`, and `LW_OSV_BASE_URL` when set). Nexus does not read this Secret |
+| `lightwell-lightwell` | `lightwell-agents` | `LW_OSV_BASE_URL` only, when set, for `run-remediation.sh` to turn a Lightwell id into a URL. No Lightwell credential: the pipeline resolves Maven through Nexus (ConfigMap `lightwell-maven-settings`, ADR-0019) |
 | `nexus-lightwell` | `nexus` | the registration job only. Username and password. Written when `LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are all set. The chart names the Secret and does not render it |
 | `rhda-backend-postgresql` | `trusted-profile-analyzer` | Dependency Analytics database. Generated when TPA is in-cluster. The backend also reads `oidc-cli` and ConfigMap `ingress-ca`, which the same run copies from the ingress CA |
 
 The same run writes ConfigMap `nexus-lightwell-repos` in `nexus`, keys
 `validated` and `remediated`. Those are repository URLs, not credentials, and
 the chart does not render them either. Without `LW_MAVEN_VALIDATED_REPO_URL`
-the script skips both Nexus objects and still writes `lightwell-lightwell`.
+the script skips both Nexus objects, and the pipeline cannot resolve a
+Lightwell rebuild.
 
 The two `git-source` and `repo` Secrets go away when the repository becomes
 public in Phase 4.

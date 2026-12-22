@@ -37,8 +37,22 @@ overwritten by that job.
   `LW_MAVEN_VALIDATED_REPO_URL` (validated). The validated URL is not derived
   from the remediated one. Leave them empty on path B: Nexus still installs,
   and the registration job leaves `maven-public` unchanged.
-- The OSV URL (`LW_OSV_BASE_URL`) is not part of Nexus. The pipeline still
-  reads it from Secret `lightwell-lightwell`.
+- The OSV URL (`LW_OSV_BASE_URL`) is not part of Nexus. It stays in Secret
+  `lightwell-lightwell`, now without any credential, so a record fetched by
+  URL from Lightwell fails in the pipeline: pass the dataset file.
+
+## The pipeline resolves through Nexus
+
+When `platform.nexus` is on, `bootstrap-infra` hands the remediation chart
+`maven.mirrorUrl`, the in-cluster `maven-public` group. The chart renders
+ConfigMap `lightwell-maven-settings`, a global settings file with one mirror
+of `*`, and every step that runs Maven mounts it and gets
+`MAVEN_ARGS=-gs /etc/lightwell/maven/settings.xml`. Maven merges it with the
+application's own `settings.xml`, which does not change. The mirror has no
+credentials ([Maven: mirrors](https://maven.apache.org/guides/mini/guide-mirror-settings.html)),
+so Nexus is read anonymously, and no pipeline pod or agent session receives
+`LW_USERNAME` or `LW_PASSWORD`. `make validate` fails if Secret
+`lightwell-lightwell` still holds them.
 
 ## Install
 

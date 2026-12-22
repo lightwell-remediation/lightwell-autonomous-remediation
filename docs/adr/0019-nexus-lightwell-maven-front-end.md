@@ -109,9 +109,12 @@ the pipeline that fetches it.
   `NEXUS_SECURITY_RANDOMPASSWORD` is `false`.
 - `maven-public` is rewritten by `nexus-setup` and again by the registration
   job. A registration that runs before `nexus-setup` completes is overwritten.
-- Path A builds still read `LW_MAVEN_REPO_URL` until they are pointed at
-  `maven-public`. The repository manager does not, by itself, change the
-  runtime.
+- Every Maven call of the remediation pipeline resolves through
+  `maven-public` (2026-12-22): a global settings file with a mirror of `*`,
+  ConfigMap `lightwell-maven-settings`, passed with `MAVEN_ARGS=-gs`. No
+  pipeline pod holds the Lightwell credentials. In exchange, a vulnerability
+  record served by URL from Lightwell can no longer be fetched in the
+  pipeline: runs take the dataset file until TPA serves the records.
 
 ## Version Pinning
 
@@ -132,8 +135,8 @@ The two Applications render from the bootstrap, and `make secrets` writes the
 Secret and the ConfigMap when `LW_USERNAME`, `LW_PASSWORD`,
 `LW_MAVEN_REPO_URL` and `LW_MAVEN_VALIDATED_REPO_URL` are set. With
 `cluster.domain` set, `platform-nexus-lightwell` also renders a ConsoleLink
-to the Nexus route. A build that resolves through `maven-public` has not been
-run yet. Install and checks: [docs/nexus.md](../nexus.md).
+to the Nexus route. A build that resolves through `maven-public`: pending,
+on `jthxh` (2026-12-22). Install and checks: [docs/nexus.md](../nexus.md).
 
 ## Related Decisions
 

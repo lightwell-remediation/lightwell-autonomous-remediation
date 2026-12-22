@@ -107,7 +107,7 @@ private sample with the answer stripped from every commit
 | An OpenShift 4.19+ cluster, cluster-admin | Everything | A and B. An RHDP OpenShift cluster works; sizing below |
 | RHDP MaaS endpoint and an API key **with access to `claude-sonnet-4-6`** | The agent's inference, on the hosted Red Hat Demo Platform MaaS | A and B. Every run was validated with `claude-sonnet-4-6`, and the other models available tried and failed ([model comparison](measurements/model-comparison-2026-10-19.md)). A MaaS key does not get that model by default: request access to it before starting. The `/v1/models` check below shows whether your key has it |
 | GitHub fine-grained PAT | Clone, push, open the pull request | A and B. Scoped to **your copy** of the application only (step 1): Contents and Pull requests read/write, Metadata read |
-| Lightwell username, password, both Maven repository URLs and the OSV records URL | Path A. `verify` still resolves the rebuild from `LW_MAVEN_REPO_URL` and the pipeline fetches the vulnerability record from `LW_OSV_BASE_URL`. Nexus uses the same username and password plus `LW_MAVEN_VALIDATED_REPO_URL` so a later client can resolve `maven-public` instead ([Nexus](nexus.md)). Without the remediated URL and the password, `verify` fails with an error that looks like a bad patch |
+| Lightwell username, password, both Maven repository URLs and the OSV records URL | Path A. They go to Nexus only: its proxies hold the credentials, and every Maven call of the pipeline resolves through `maven-public`, anonymously ([Nexus](nexus.md), [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)). No pipeline pod receives them. Both URLs are required; without `LW_MAVEN_VALIDATED_REPO_URL` the proxies are not created and `verify` fails with an error that looks like a bad patch. `LW_OSV_BASE_URL` only turns a Lightwell id into a URL; a record fetched by URL needs the credentials, so pass the dataset file |
 
 Sizing: 16 CPU / 48 GiB allocatable is the floor, 32 / 128 is comfortable. No
 GPU. Breakdown in [deploy/README.md — Capacity](../deploy/README.md#capacity).
@@ -408,7 +408,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 
 | Symptom | Cause |
 |---|---|
-| `verify` fails resolving dependencies (path A) | `lightwell-lightwell` Secret missing or incomplete — `scripts/push-secrets.sh lightwell` |
+| `verify` fails resolving dependencies (path A) | The Lightwell proxies are not in `maven-public`: set both repository URLs, `make secrets`, then delete Job `nexus-lightwell` so it runs again ([Nexus](nexus.md#troubleshooting)) |
 | `LW_OSV_BASE_URL is not set` (path A) | Add it to `secrets/secrets.env`, then `scripts/push-secrets.sh lightwell` |
 | `analyze` fails with "the run is for CVE-…" | The analysis picked a sibling CVE from the advisory; the gate refused it before anything was spent on a patch. Re-run |
 | `demonstrate` (or a later phase) fails with `stopped: api_error` and `Claude's response exceeded the 4096 output token maximum` | The agent tried to write a whole file in one reply, past the cap that keeps each request inside the MaaS gateway's ~60 s window ([agent-runtime.md — Known limitations](agent-runtime.md#known-limitations)). `demonstrate` and `patch` retry this once on their own when the session changed nothing; it was seen in both on 2026-10-27, before those retries existed. If it reaches you, nothing was pushed: re-run |

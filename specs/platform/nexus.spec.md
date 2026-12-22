@@ -76,7 +76,8 @@ URLs SHALL be created only by that same step, as ConfigMap
 The registration job SHALL be the only workload that reads that Secret.
 
 The OSV record location is not a Maven repository. It SHALL remain on Secret
-`lightwell-lightwell` and SHALL NOT be required for the Nexus proxies.
+`lightwell-lightwell` and SHALL NOT be required for the Nexus proxies. That
+Secret SHALL hold no Lightwell username or password.
 
 #### Scenario: Deploy Does Not Blank The Secret
 
@@ -89,7 +90,40 @@ The OSV record location is not a Maven repository. It SHALL remain on Secret
 - GIVEN `LW_MAVEN_VALIDATED_REPO_URL` is empty
 - WHEN the credential step runs
 - THEN it does not write Secret `nexus-lightwell` or ConfigMap `nexus-lightwell-repos`
-- AND Secret `lightwell-lightwell` is still written when the other Lightwell values are set
+- AND Secret `lightwell-lightwell` is still written when `LW_OSV_BASE_URL` is set
+
+### Requirement: The Pipeline Resolves Through Nexus
+
+When `platform.nexus` is enabled, every pipeline step that runs Maven SHALL
+resolve every artifact, Maven Central and the Lightwell rebuilds alike,
+through the `maven-public` group: a global settings file with one mirror of
+`*`, mounted from ConfigMap `lightwell-maven-settings` and passed with
+`MAVEN_ARGS=-gs`. The mirror SHALL have no credentials; Nexus is read
+anonymously. No pipeline pod and no agent session SHALL receive
+`LW_USERNAME` or `LW_PASSWORD`. The application's own `settings.xml` SHALL
+NOT need to change.
+
+#### Scenario: Rebuild Resolved Without The Lightwell Credential
+
+- GIVEN the Lightwell proxies lead `maven-public`
+- AND the application depends on a Lightwell rebuild such as `4.2.2.rhlw-00008`
+- WHEN a remediation run builds and verifies the application
+- THEN Maven downloads the rebuild from the Nexus group
+- AND no step of the run has `LW_USERNAME` or `LW_PASSWORD` in its environment
+
+#### Scenario: Nexus Disabled
+
+- GIVEN `platform.nexus.enabled` is false
+- WHEN the remediation pipeline renders
+- THEN it renders no `lightwell-maven-settings` and sets no `MAVEN_ARGS`
+- AND Maven reaches Maven Central directly, so a Lightwell rebuild cannot be resolved
+
+#### Scenario: Credentials Left From An Older Install
+
+- GIVEN Secret `lightwell-lightwell` still carries `LW_USERNAME` and `LW_PASSWORD`
+- WHEN `make secrets` runs
+- THEN the Secret keeps only `LW_OSV_BASE_URL`
+- AND `make validate` fails while either credential is still there
 
 ### Requirement: Console Launcher
 

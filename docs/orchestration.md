@@ -117,7 +117,7 @@ Two prerequisites, both of which fail in misleading ways if skipped:
 
 | Missing | What it looks like |
 |---|---|
-| The `lightwell-lightwell` Secret (`LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`) | `verify` fails with a Maven resolution error that reads like a bad patch |
+| The Lightwell proxies in Nexus `maven-public` (both repository URLs and the credentials in `secrets.env`, then `make secrets`). The pipeline resolves every artifact through Nexus and holds no Lightwell credential ([ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)) | `verify` fails with a Maven resolution error that reads like a bad patch |
 | An image built from the current `agent-runtime/` | `run-agent.sh` rejects a role, or a gate module is "not found" |
 
 ```bash

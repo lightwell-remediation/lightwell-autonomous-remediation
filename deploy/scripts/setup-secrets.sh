@@ -189,13 +189,18 @@ else
   log_ok "rhdh-github in $RHDH_NS (Developer Hub sign-in, discovery and template publish)"
 fi
 
+# The pipeline holds no Lightwell credential (ADR-0019): Maven resolves the
+# rebuilds through Nexus, and the record is a dataset file mounted as a
+# ConfigMap. lightwell-lightwell keeps only the OSV base URL, which
+# run-remediation.sh reads to turn a Lightwell id into a URL. Applied whole,
+# so a namespace that still has LW_USERNAME/LW_PASSWORD from an older install
+# loses them.
+if [[ -n "${LW_OSV_BASE_URL:-}" ]]; then
+  apply_secret lightwell-lightwell --from-literal="LW_OSV_BASE_URL=$LW_OSV_BASE_URL"
+fi
+
 if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:-}" ]]; then
-  apply_secret lightwell-lightwell \
-    --from-literal="LW_USERNAME=$LW_USERNAME" \
-    --from-literal="LW_PASSWORD=$LW_PASSWORD" \
-    --from-literal="LW_MAVEN_REPO_URL=$LW_MAVEN_REPO_URL" \
-    ${LW_OSV_BASE_URL:+--from-literal="LW_OSV_BASE_URL=$LW_OSV_BASE_URL"}
-  # Nexus. The chart references nexus-lightwell and nexus-lightwell-repos
+  # Nexus, the only workload that holds the Lightwell credentials. The chart references nexus-lightwell and nexus-lightwell-repos
   # and does not create them (ADR-0007), the same way the Developer Hub chart
   # references rhdh-github. Both repository URLs are required; nothing is derived.
   if [[ -n "${LW_MAVEN_VALIDATED_REPO_URL:-}" ]]; then
@@ -214,7 +219,7 @@ if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:
     log_skip "LW_MAVEN_VALIDATED_REPO_URL is unset, skipping the Nexus Lightwell repositories"
   fi
 else
-  log_skip "no Lightwell credentials, skipping lightwell-lightwell (fine on path B)"
+  log_skip "no Lightwell credentials, skipping the Nexus Lightwell repositories (fine on path B)"
 fi
 
 

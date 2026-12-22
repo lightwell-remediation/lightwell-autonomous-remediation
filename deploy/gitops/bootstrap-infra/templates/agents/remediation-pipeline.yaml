@@ -35,6 +35,10 @@ spec:
           agent: {{ include "bootstrap.imageRef" (dict "ctx" . "name" "lightwell-agent-runtime") | quote }}
         tracing:
           exporter: {{ .Values.agents.tracing.exporter | quote }}
+        # Maven resolves through the in-cluster Nexus group when it is
+        # installed, so the pipeline needs no Lightwell credentials (ADR-0019).
+        maven:
+          mirrorUrl: {{ if .Values.platform.nexus.enabled }}{{ printf "http://nexus.%s.svc.cluster.local:8081/repository/maven-public/" .Values.platform.nexus.namespace | quote }}{{ else }}""{{ end }}
         {{- with .Values.agents.remediationPipeline.values }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
