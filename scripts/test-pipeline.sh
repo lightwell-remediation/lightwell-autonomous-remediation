@@ -74,8 +74,8 @@ readonly EXPECTATIONS=(
   "no-action-needed|Succeeded|baseline,demonstrate,patch-and-verify,deliver|0"
   "red-baseline|Failed|demonstrate,patch-and-verify,deliver|0"
   "retry-then-verified|Succeeded||2"
-  "retry-then-regression|Failed|sbom,deliver|2"
-  "cannot-verify|Failed|sbom,deliver|2"
+  "retry-then-regression|Failed|deliver|2"
+  "cannot-verify|Failed|deliver|2"
 )
 
 # The dual-agent run. A failed candidate does not fail its candidate task —
@@ -87,13 +87,13 @@ readonly EXPECTATIONS=(
 readonly NO_COMBINE="publish-judgement,combine,settle"
 readonly JUDGED_EXPECTATIONS=(
   "judged-selected|Succeeded|$NO_COMBINE|Succeeded|Failed|-"
-  "judged-rejected|Failed|$NO_COMBINE,adopt,sbom,deliver|Succeeded|Succeeded|-"
+  "judged-rejected|Failed|$NO_COMBINE,adopt,deliver|Succeeded|Succeeded|-"
   "judged-combine|Succeeded||Succeeded|Succeeded|Succeeded"
   "judged-combine-fallback|Succeeded||Succeeded|Succeeded|Failed"
-  "judged-no-candidate|Failed|judge,$NO_COMBINE,adopt,sbom,deliver|Failed|Failed|-"
-  "judged-red-baseline|Failed|publish-base,candidate-a,candidate-b,collect,judge,$NO_COMBINE,adopt,sbom,deliver|-|-|-"
-  "judged-nothing-needed|Succeeded|judge,$NO_COMBINE,adopt,sbom,deliver|Succeeded|Succeeded|-"
-  "judged-bad-judgement|Failed|$NO_COMBINE,adopt,sbom,deliver|Succeeded|Failed|-"
+  "judged-no-candidate|Failed|judge,$NO_COMBINE,adopt,deliver|Failed|Failed|-"
+  "judged-red-baseline|Failed|publish-base,candidate-a,candidate-b,collect,judge,$NO_COMBINE,adopt,deliver|-|-|-"
+  "judged-nothing-needed|Succeeded|judge,$NO_COMBINE,adopt,deliver|Succeeded|Succeeded|-"
+  "judged-bad-judgement|Failed|$NO_COMBINE,adopt,deliver|Succeeded|Failed|-"
 )
 
 wanted=("$@")
