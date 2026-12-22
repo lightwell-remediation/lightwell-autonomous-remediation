@@ -674,6 +674,29 @@ Tasks:
       layer on top of the NetworkPolicy, and the Maven build still has to reach the
       Lightwell repositories from inside it
 - [ ] Deploy EvalHub for automated evaluation
+- [ ] **Evaluate the `analyze` role against VEX-Bench** (possible improvement
+      to assess). [VEX-Bench](https://github.com/steven1518/vex-bench) (Red Hat
+      Research + Purdue, EMNLP 2026, MIT;
+      [post](https://research.redhat.com/blog/2026/09/29/vex-bench-a-benchmark-for-evaluating-llm-agents-on-software-supply-chain-vulnerability-triage/))
+      scores whether an agent decides correctly if a CVE in a dependency is
+      exploitable in a downstream project, with a CISA VEX justification. That
+      is the task of `analyze` (reachability verdict, `no-action-needed`), not of
+      `patch` or `verify`, so it is an offline eval, not a pipeline step. Uses:
+      - Pick the MaaS model per role with data: run the Java subset with each
+        model behind MaaS (the paper puts GLM-5.1 within a few points of the
+        best closed models at about a tenth of the cost)
+      - Run it from EvalHub as the `analyze` part of the evaluation;
+        `specs/evaluation/patch-quality.spec.md` still covers the patch
+      - Consider adopting the VEX justification vocabulary (`code_not_present`,
+        `code_not_reachable`, `requires_configuration`, `requires_environment`)
+        in the analysis document, and emitting a VEX document. Needs an ADR:
+        VEX treats `code_not_reachable` as `not_affected`, while
+        `prompts/analyze.md` keeps a not-reachable component affected and still
+        upgrades it. Check first whether TPA ingests per-product VEX usefully
+      Before committing to it: the benchmark hands the agent a CVE id, not a
+      Lightwell record, so its numbers are not comparable 1:1 with ours; only
+      part of its 75 cases are Java; and plugging `run-agent.sh` into its
+      Docker runner has not been sized yet
 - [ ] NeMo Guardrails via TrustyAI (optional)
 - [ ] **Install TPA in the pipeline's cluster**, as part of the GitOps
       bootstrap, with the Lightwell integration and OSV records loaded,
