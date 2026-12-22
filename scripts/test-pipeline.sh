@@ -71,8 +71,8 @@ oc whoami >/dev/null 2>&1 || die "not logged in to a cluster"
 #   <scenario>|<expected status>|<comma-separated tasks that must be skipped>|<attempts of patch-and-verify>
 readonly EXPECTATIONS=(
   "delivered|Succeeded||1"
-  "no-action-needed|Succeeded|baseline,demonstrate,patch-and-verify,sbom,deliver|0"
-  "red-baseline|Failed|demonstrate,patch-and-verify,sbom,deliver|0"
+  "no-action-needed|Succeeded|baseline,demonstrate,patch-and-verify,deliver|0"
+  "red-baseline|Failed|demonstrate,patch-and-verify,deliver|0"
   "retry-then-verified|Succeeded||2"
   "retry-then-regression|Failed|sbom,deliver|2"
   "cannot-verify|Failed|sbom,deliver|2"

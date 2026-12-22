@@ -55,7 +55,7 @@ claim → checkout → baseline → green? → publish-base
                                                     → settle: c if verified,     │
                                                       else the judge's fallback ─┤
                                                                                  ↓
-                                                               adopt → sbom → deliver
+                                                               adopt → deliver
 
 finally: outcome · trace · cleanup
 ```
@@ -80,7 +80,6 @@ exactly as in `remediate`.
 | `combine` | The same candidate task, starting `<run>-c` of `remediate-combination` | cli | `lightwell-orchestrator` | verdict not `combine` |
 | `settle` | By rule, not judgement: the combination if it reached `verified`, the judge's fallback otherwise. Writes `out/settlement.json` | agent | agent | verdict not `combine` |
 | `adopt` | Applies the delivered candidate's diff to the parent's checkout with `git apply` and copies its documents into `out/`. A diff that does not apply fails here | agent | agent | verdict `rejected` |
-| `sbom` | Regenerates the inventory from the delivered tree and validates it in TPA — once per run, not per candidate | agent | agent | verdict `rejected` |
 | `deliver` | Opens the one pull request. The runtime appends the judgement section to the body | agent | agent | verdict `rejected` |
 | `outcome` *(finally)* | The run's single exit status, from task statuses and the workspace's documents | agent | agent | — |
 | `trace` *(finally)* | Exports the judge and delivery sessions into the run's MLflow experiment | agent | `lightwell-tracer` | — |

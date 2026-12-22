@@ -919,9 +919,23 @@ if [[ " ${DELIVER_ROLES[*]} " == *" $ROLE "* ]]; then
       } catch { process.stdout.write("vulnerability"); }
     ' "$ANALYSIS_FILE")-$(date +%Y%m%d%H%M%S)"
 
+    # The pull request carries a new application version: the pom's version
+    # gains a fourth number (1.0.1 -> 1.0.1.1, then 1.0.1.2). The agent never
+    # touches MAJOR.MINOR.PATCH, which belong to the application's maintainers.
+    # A project with no pom.xml, or one whose version is a property, has
+    # nothing to raise.
+    bump_application_version() {
+      [[ -f "$REPO_DIR/pom.xml" ]] || return 0
+      local bumped
+      bumped="$(node "${BUMP_VERSION:-$SCRIPT_DIR/lib/bump-version.js}" "$REPO_DIR/pom.xml")" || return 1
+      [[ -z "$bumped" ]] || log "application version: ${bumped% *} -> ${bumped#* }"
+    }
+
     delivered=0
     if ! git -C "$REPO_DIR" checkout -q -b "$branch"; then
       delivery_fail "cannot create branch $branch"
+    elif ! bump_application_version; then
+      delivery_fail "cannot raise the application version in pom.xml"
     elif ! git -C "$REPO_DIR" add -A; then
       delivery_fail "cannot stage the change"
     # One commit, not the history of the attempts: a reviewer reads the diff,

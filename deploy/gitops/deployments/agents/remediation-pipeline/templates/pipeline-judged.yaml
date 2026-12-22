@@ -9,7 +9,7 @@ spec:
   description: >-
     A dual-agent remediation: claim → checkout → baseline → green? → two
     candidates in parallel, each its own PipelineRun of remediate-candidate →
-    collect → judge → selected? → adopt → sbom → deliver. On combine, a third
+    collect → judge → selected? → adopt → deliver. On combine, a third
     child, remediate-combination (<run>-c), patches the base candidate with
     what the judge asked for and verifies it; settle delivers it if it
     verified and the judge's fallback otherwise. One claim, one baseline, at
@@ -388,36 +388,8 @@ spec:
         - name: source
           workspace: source
 
-    - name: sbom
-      runAfter: [adopt]
-      when:
-        - input: $(tasks.judge.results.terminal-state)
-          operator: in
-          values: ["selected", "combine"]
-      taskRef:
-        name: remediation-sbom
-        kind: Task
-      params:
-        - name: image
-          value: $(params.image)
-        - name: replay
-          value: $(params.replay)
-        - name: application
-          value: $(params.application)
-        - name: run-name
-          value: $(context.pipelineRun.name)
-        - name: app-branch
-          value: $(params.app-branch)
-        - name: cache-claim
-          value: $(params.cache-claim)
-        - name: github-secret
-          value: $(params.github-secret)
-      workspaces:
-        - name: source
-          workspace: source
-
     - name: deliver
-      runAfter: [sbom]
+      runAfter: [adopt]
       when:
         - input: $(tasks.judge.results.terminal-state)
           operator: in

@@ -88,9 +88,9 @@ spec:
           echo "the judge rejected both candidates: $(field rationale)" >&2
         elif [ "$verdict" = "combine" ]; then
           echo "the judge asked for a combination (base $(field base), fallback $(field fallback)), and neither it" >&2
-          echo "nor the fallback was delivered — see the combine, settle, adopt, sbom and deliver tasks" >&2
+          echo "nor the fallback was delivered — see the combine, settle, adopt and deliver tasks" >&2
         else
-          echo "the selected candidate was not delivered — see the adopt, sbom and deliver tasks" >&2
+          echo "the selected candidate was not delivered — see the adopt and deliver tasks" >&2
         fi
         echo "something needed doing and did not get done" >&2
         exit 1
