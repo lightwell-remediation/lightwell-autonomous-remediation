@@ -35,9 +35,15 @@ for a regression that verification reports.
 There is no `sbom` task: the application repository regenerates its own
 bill of materials with a GitHub Action when the pull request is opened, so the
 pipeline does not build one. What the runtime does add to the pull request is
-a version: `deliver` raises the pom's project version by a fourth number
-(`1.0.1` → `1.0.1.1`, then `1.0.1.2`), starting at 1 when there is none and
-never touching MAJOR.MINOR.PATCH (`agent-runtime/lib/bump-version.js`).
+a version: after the remediation commit, `deliver` adds a second commit,
+`chore(release): set version …`, that sets a fourth component of the pom's
+project version to the short hash of the remediation commit (`1.0.1` →
+`1.0.1.9c1d7e2`, `1.0.1-SNAPSHOT` → `1.0.1.9c1d7e2-SNAPSHOT`). A hash cannot
+collide the way a counter would when two remediations start from the same
+release, and it names the commit the build came from. An existing fourth
+component is replaced; MAJOR.MINOR.PATCH are never touched
+(`agent-runtime/lib/bump-version.js`). A project whose version is inherited or
+a property gets no second commit.
 
 `trace` runs in `finally`, beside `outcome`, so a failed run is traced too.
 It sends each session's transcript to the configured tracing backend and

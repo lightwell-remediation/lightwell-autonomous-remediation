@@ -920,28 +920,36 @@ if [[ " ${DELIVER_ROLES[*]} " == *" $ROLE "* ]]; then
     ' "$ANALYSIS_FILE")-$(date +%Y%m%d%H%M%S)"
 
     # The pull request carries a new application version: the pom's version
-    # gains a fourth number (1.0.1 -> 1.0.1.1, then 1.0.1.2). The agent never
+    # gains a fourth component, the short hash of the remediation commit
+    # (1.0.1 -> 1.0.1.9c1d7e2). A hash cannot collide where a counter would:
+    # two remediations of the same release get two versions. The agent never
     # touches MAJOR.MINOR.PATCH, which belong to the application's maintainers.
-    # A project with no pom.xml, or one whose version is a property, has
-    # nothing to raise.
-    bump_application_version() {
+    # The hash names a commit, so the version goes in a second commit on top
+    # of it; a project with no pom.xml, or whose version is a property, gets
+    # no second commit.
+    set_application_version() {
       [[ -f "$REPO_DIR/pom.xml" ]] || return 0
-      local bumped
-      bumped="$(node "${BUMP_VERSION:-$SCRIPT_DIR/lib/bump-version.js}" "$REPO_DIR/pom.xml")" || return 1
-      [[ -z "$bumped" ]] || log "application version: ${bumped% *} -> ${bumped#* }"
+      local hash bumped
+      hash="$(git -C "$REPO_DIR" rev-parse --short=7 HEAD)" || return 1
+      bumped="$(node "${BUMP_VERSION:-$SCRIPT_DIR/lib/bump-version.js}" "$REPO_DIR/pom.xml" "$hash")" || return 1
+      [[ -n "$bumped" ]] || return 0
+      log "application version: ${bumped% *} -> ${bumped#* }"
+      git -C "$REPO_DIR" commit -q -m "chore(release): set version ${bumped#* }" \
+        -m "Marks the build of $hash, the remediation commit." -- pom.xml
     }
 
     delivered=0
     if ! git -C "$REPO_DIR" checkout -q -b "$branch"; then
       delivery_fail "cannot create branch $branch"
-    elif ! bump_application_version; then
-      delivery_fail "cannot raise the application version in pom.xml"
     elif ! git -C "$REPO_DIR" add -A; then
       delivery_fail "cannot stage the change"
-    # One commit, not the history of the attempts: a reviewer reads the diff,
-    # and a retry's intermediate states cost attention and tell them nothing.
+    # One commit for the change, not the history of the attempts: a reviewer
+    # reads the diff, and a retry's intermediate states cost attention and
+    # tell them nothing. The version commit follows it.
     elif ! git -C "$REPO_DIR" commit -q -m "$pr_title" -m "$commit_msg"; then
       delivery_fail "nothing to commit — the working tree carries no change"
+    elif ! set_application_version; then
+      delivery_fail "cannot set the application version in pom.xml"
     elif ! git -C "$REPO_DIR" push -q origin "$branch" 2>"$OUT_DIR/delivery.log"; then
       delivery_fail "cannot push $branch — $(tail -1 "$OUT_DIR/delivery.log" 2>/dev/null)"
     else

@@ -1,32 +1,41 @@
 #!/usr/bin/env node
 // bump-version.js — mark the application version a remediation pull request
-// carries, by adding a fourth number to the project version in pom.xml.
+// carries, by setting a fourth component of the project version in pom.xml
+// to the short hash of the remediation commit.
 //
 // Done by the runtime, not the model: editing a version is a command, and the
-// numbering has to be the same on every run (docs/adr/0005-determinism-boundary.md).
+// rule has to be the same on every run (docs/adr/0005-determinism-boundary.md).
 //
 // The three numbers of semantic versioning belong to the application's own
-// maintainers; the agent never touches them. It only owns a fourth:
-//   1.0.1        -> 1.0.1.1   (none yet: start at 1)
-//   1.0.1.1      -> 1.0.1.2   (already one: increment it)
-//   1.0.1-SNAPSHOT -> 1.0.1.1-SNAPSHOT   (a qualifier is kept as it is)
+// maintainers; the agent never touches them. It only owns a fourth, and a
+// commit hash there cannot collide: two remediations of the same release get
+// two different versions, where a counter would give both the same.
+//   1.0.1            + 9c1d7e2 -> 1.0.1.9c1d7e2
+//   1.0.1.4          + 9c1d7e2 -> 1.0.1.9c1d7e2   (a fourth component is replaced)
+//   1.0.1.ab12cd3    + 9c1d7e2 -> 1.0.1.9c1d7e2   (an earlier remediation's hash too)
+//   1.0.1-SNAPSHOT   + 9c1d7e2 -> 1.0.1.9c1d7e2-SNAPSHOT   (a qualifier is kept)
 //
 // Only the project's own <version> (a direct child of <project>) is edited,
 // never the parent's, a dependency's or a plugin's. A version that is a
 // property reference (${revision}) is left alone: the number lives elsewhere.
 //
-// Usage: bump-version.js <pom.xml>
+// Usage: bump-version.js <pom.xml> <short-hash>
 // Prints "<old> <new>" on a change. Prints nothing and exits 0 when there is
-// nothing to bump (no project version, or a property reference). Exits 1 on
-// an unreadable file or a version that is not numeric.
+// nothing to set (no project version, a property reference, or the version
+// already carries that hash). Exits 1 on an unreadable file, a hash that is
+// not lowercase hex, or a version that is not MAJOR.MINOR.PATCH.
 
 "use strict";
 
 const fs = require("fs");
 
-const file = process.argv[2];
-if (!file) {
-  console.error("usage: bump-version.js <pom.xml>");
+const [file, hash] = process.argv.slice(2);
+if (!file || !hash) {
+  console.error("usage: bump-version.js <pom.xml> <short-hash>");
+  process.exit(1);
+}
+if (!/^[0-9a-f]{4,40}$/.test(hash)) {
+  console.error(`"${hash}" is not a short commit hash`);
   process.exit(1);
 }
 
@@ -65,14 +74,17 @@ if (!found) process.exit(0);
 const current = xml.slice(found.start, found.end).trim();
 if (current.includes("${")) process.exit(0);
 
-const parts = current.match(/^(\d+(?:\.\d+){2})(?:\.(\d+))?([-.+].*)?$/);
+// The fourth component, if any, is a counter or an earlier hash: lowercase
+// hex either way. Anything after it is a qualifier and is kept.
+const parts = current.match(/^(\d+(?:\.\d+){2})(?:\.([0-9a-f]+))?([-.+].*)?$/);
 if (!parts) {
   console.error(`version "${current}" is not MAJOR.MINOR.PATCH[.N][-qualifier]`);
   process.exit(1);
 }
 
-const [, base, fourth, qualifier = ""] = parts;
-const next = `${base}.${fourth === undefined ? 1 : Number(fourth) + 1}${qualifier}`;
+const [, base, , qualifier = ""] = parts;
+const next = `${base}.${hash}${qualifier}`;
+if (next === current) process.exit(0);
 
 fs.writeFileSync(file, xml.slice(0, found.start) + next + xml.slice(found.end));
 process.stdout.write(`${current} ${next}\n`);

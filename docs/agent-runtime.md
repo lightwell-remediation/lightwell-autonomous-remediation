@@ -48,7 +48,7 @@ agent-runtime/
 │   ├── test-results.js             # a test run, as a comparable list
 │   ├── tpa-verdict.js              # what TPA says about the vulnerability, before and after
 │   ├── tpa-section.js              # that verdict as a section of the PR body
-│   ├── bump-version.js             # the pom version a pull request carries: a fourth number
+│   ├── bump-version.js             # the pom version a pull request carries: the commit hash as a fourth component
 │   ├── trace-summary.js            # what did it spend its turns on?
 │   └── capture-trace.js            # keep each session's transcript in out/traces
 └── test/                           # gates and branches, without spending inference
@@ -58,7 +58,7 @@ agent-runtime/
     ├── run-agent-judge.test.sh     # run-agent.sh around judge and combination sessions, harness stubbed
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
-    ├── bump-version.test.sh        # the fourth number added to the pom version
+    ├── bump-version.test.sh        # the commit hash set as the pom's fourth version component
     ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
     ├── tpa.test.sh                 # conclusions drawn from TPA's answers
     ├── trace-capture.test.sh       # trace capture and export
