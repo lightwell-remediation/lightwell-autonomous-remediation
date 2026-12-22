@@ -800,6 +800,16 @@ Tasks:
       cluster-wide. Instance chart `rhdh`, namespace `rhdh-idp`.
       ([2.1 install](https://docs.redhat.com/en/documentation/red_hat_developer_hub/2.1/install-proc_install_the_operator_for_install),
       [blog](https://www.redhat.com/en/blog/red-hat-developer-hub-21-agent-ready-extended-support-new-plugin-architectures)).
+- [ ] Script that creates an application through the Developer Hub
+      software template (`apache-cxf-template` in `rhdh-catalog`) instead of
+      the form: it calls the scaffolder API with the values this cluster
+      already knows (RHDA backend, Nexus `maven-public`, TPA and SSO routes,
+      realm `trustify`, client `cli`), reads the client secret from Secret
+      `oidc-cli` in `trusted-profile-analyzer` so it never goes through a
+      clipboard, waits for the task, and checks the repository's Actions
+      variables and first workflow runs. Hand-typed values broke the first
+      try on jthxh (2026-12-22): a leading space in the RHDA URL and a client
+      secret Keycloak rejected. Then `run-remediation.sh --repo` takes over
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
