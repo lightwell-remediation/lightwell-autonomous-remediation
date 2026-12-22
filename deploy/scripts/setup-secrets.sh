@@ -158,7 +158,12 @@ fi
 #   OAuth app        GITHUB_APP_CLIENT_ID_AUTH, GITHUB_APP_CLIENT_SECRET_AUTH
 #   integration app  GITHUB_APP_APP_ID_INTEGRATION, GITHUB_APP_CLIENT_ID_INTEGRATION,
 #                    GITHUB_APP_CLIENT_SECRET_INTEGRATION, GITHUB_APP_PRIVATE_KEY
-# GITHUB_TOKEN is the agents' PAT, also used by the integration.
+# RHDH_GITHUB_TOKEN is the integration's token: it reads the catalog and
+# creates the repositories a software template publishes, across the
+# organization. It is not GITHUB_TOKEN, which is the agents' token: one hour,
+# one repository (ADR-0012), and handing it to Developer Hub fails the template
+# with a 401 once it expires. Without RHDH_GITHUB_TOKEN the agents' token is
+# used, with a warning, so an older secrets.env still brings the instance up.
 RHDH_NS="${RHDH_NS:-rhdh-idp}"
 rhdh_missing=()
 for key in GITHUB_APP_CLIENT_ID_AUTH GITHUB_APP_CLIENT_SECRET_AUTH GITHUB_APP_APP_ID_INTEGRATION \
@@ -170,15 +175,21 @@ for key in GITHUB_APP_CLIENT_ID_AUTH GITHUB_APP_CLIENT_SECRET_AUTH GITHUB_APP_AP
 done
 if ((${#rhdh_missing[@]})); then
   log_skip "rhdh-github: set ${rhdh_missing[*]} (two GitHub applications, see secrets.template.env)"
-elif [[ -z "${GITHUB_TOKEN:-}" || "${GITHUB_TOKEN}" == "CHANGE_ME" ]]; then
-  log_skip "rhdh-github: GITHUB_TOKEN is not set"
+elif [[ -z "${RHDH_GITHUB_TOKEN:-}${GITHUB_TOKEN:-}" ]] || \
+     [[ "${RHDH_GITHUB_TOKEN:-CHANGE_ME}" == "CHANGE_ME" && "${GITHUB_TOKEN:-CHANGE_ME}" == "CHANGE_ME" ]]; then
+  log_skip "rhdh-github: neither RHDH_GITHUB_TOKEN nor GITHUB_TOKEN is set"
 else
+  rhdh_token="${RHDH_GITHUB_TOKEN:-}"
+  if [[ -z "$rhdh_token" || "$rhdh_token" == "CHANGE_ME" ]]; then
+    rhdh_token="$GITHUB_TOKEN"
+    log_warn "rhdh-github: RHDH_GITHUB_TOKEN is not set, using the agents' GITHUB_TOKEN; software templates fail with 401 once it expires or when it sees only APP_REPO"
+  fi
   oc get namespace "$RHDH_NS" >/dev/null 2>&1 || {
     log_info "creating namespace $RHDH_NS"
     oc create namespace "$RHDH_NS" >/dev/null
   }
   oc create secret generic rhdh-github -n "$RHDH_NS" \
-    --from-literal="GITHUB_TOKEN=$GITHUB_TOKEN" \
+    --from-literal="GITHUB_TOKEN=$rhdh_token" \
     --from-literal="GITHUB_APP_CLIENT_ID_AUTH=$GITHUB_APP_CLIENT_ID_AUTH" \
     --from-literal="GITHUB_APP_CLIENT_SECRET_AUTH=$GITHUB_APP_CLIENT_SECRET_AUTH" \
     --from-literal="GITHUB_APP_APP_ID_INTEGRATION=$GITHUB_APP_APP_ID_INTEGRATION" \

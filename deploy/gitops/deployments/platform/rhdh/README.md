@@ -33,9 +33,14 @@ The instance stays unready until that secret exists.
 | OAuth app | Authentication | `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH` |
 | GitHub App | Organization import, repository discovery, template publish | `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` |
 
-`GITHUB_TOKEN` is the same PAT the agents use. Quote the private key in
-`secrets.env` so its newlines survive `source`. A token that can only see
-`APP_REPO` discovers that repository and no others.
+The integration reads the catalog and publishes templates with the
+`GITHUB_TOKEN` key of `rhdh-github`, which `make secrets` fills from
+`RHDH_GITHUB_TOKEN`: a long-lived token on the whole organization. It is not
+the agents' `GITHUB_TOKEN`, a one-hour token for one repository
+([ADR-0012](../../../../../docs/adr/0012-per-deployment-app-repo-and-github-app-token.md)):
+with it, a template fails with `401 Unauthorized` on
+`commits/main/status` once it expires. Quote the private key in
+`secrets.env` so its newlines survive `source`.
 
 Organization import reads `github.organization` (default
 `lightwell-remediation`) on the schedule in `github.schedule`.
