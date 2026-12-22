@@ -163,7 +163,12 @@ Manual, `bhr6s` (OpenShift 4.22.25, RHOAI 3.5), 2026-12-17:
   token, wrote it to `secrets.env` and applied the Secrets (the unattended
   `deploy-all` chain was not run end to end).
 - [ ] From scratch on a cluster that never had the manual install (the Job
-  creating the Route and Authorino TLS).
+  creating the Route and Authorino TLS). First attempt, `fzl25`, 2026-12-22:
+  Route, Authorino TLS and the subscription came up, but every authenticated
+  call returned 500 because `odh-model-controller` had skipped the Authorino
+  TLS EnvoyFilter before TLS was on. Fixed by hand with an annotation on the
+  Gateway, and `maas-finish` now does it
+  ([workarounds](../workarounds.md#odh-model-controller-builds-the-authorino-tls-envoyfilter-only-once)).
 - [ ] `make validate` covers the MaaS (the catalogue answers, a model replies).
 
 ## Related Decisions
