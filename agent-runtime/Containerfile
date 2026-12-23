@@ -68,6 +68,7 @@ ENV SECRETS_FILE=/dev/null \
     CHECK_PATCH=/opt/agent-runtime/lib/check-patch.js \
     CHECK_VERIFICATION=/opt/agent-runtime/lib/check-verification.js \
     CHECK_DELIVERY=/opt/agent-runtime/lib/check-delivery.js \
+    BUMP_VERSION=/opt/agent-runtime/lib/bump-version.js \
     CHECK_EXPLOIT=/opt/agent-runtime/lib/check-exploit.js \
     CHECK_JUDGEMENT=/opt/agent-runtime/lib/check-judgement.js \
     ASSESS_EXPLOIT=/opt/agent-runtime/lib/assess-exploit.js \

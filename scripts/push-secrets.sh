@@ -8,16 +8,14 @@
 #
 #   lightwell-maas       MAAS_BASE_URL, MAAS_API_KEY, MAAS_MODEL, MAAS_SMALL_MODEL
 #   lightwell-github     APP_REPO, GITHUB_TOKEN, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL
-#   lightwell-lightwell  LW_USERNAME, LW_PASSWORD, LW_MAVEN_REPO_URL,
-#                        LW_OSV_BASE_URL (optional — skipped when all are empty)
+#   lightwell-lightwell  LW_OSV_BASE_URL (optional — skipped when empty). No
+#                        Lightwell credential: Maven resolves the rebuilds
+#                        through Nexus, which alone holds them (ADR-0019)
 #   lightwell-tpa        TPA_URL, TPA_TOKEN_URL, TPA_CLIENT_ID, TPA_CLIENT_SECRET
 #                        (optional — skipped when all four are empty)
 #
-# lightwell-lightwell is optional because an application on Maven Central
-# alone does not need it. For one that builds against the Lightwell
-# repository it is the easiest to forget and the worst to debug: without it
-# Maven cannot resolve the Lightwell rebuild and `verify` fails with a
-# dependency resolution error that reads like a bad patch.
+# lightwell-lightwell is optional: it only turns a Lightwell id into a record
+# URL. The Lightwell credentials go to Nexus (make secrets), never here.
 #
 # Values are never printed. Only which keys were set.
 #
@@ -59,7 +57,7 @@ set +a
 readonly SECRET_SETS=(
   "maas|MAAS_BASE_URL MAAS_API_KEY MAAS_MODEL ?MAAS_SMALL_MODEL"
   "github|APP_REPO GITHUB_TOKEN GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL"
-  "?lightwell|LW_USERNAME LW_PASSWORD LW_MAVEN_REPO_URL ?LW_OSV_BASE_URL"
+  "?lightwell|LW_OSV_BASE_URL"
   "?tpa|TPA_URL TPA_TOKEN_URL TPA_CLIENT_ID TPA_CLIENT_SECRET"
 )
 

@@ -212,9 +212,19 @@ for s in lightwell-maas lightwell-github; do
     && log_ok "secret $s" \
     || fail "no secret $s, run make secrets"
 done
-oc get secret lightwell-lightwell -n "$NAMESPACE" >/dev/null 2>&1 \
-  && log_ok "secret lightwell-lightwell" \
-  || log_skip "no secret lightwell-lightwell: fine on path B, path A needs it (docs/replicate.md)"
+# The pipeline must not hold the Lightwell credentials: Maven resolves the
+# rebuilds through Nexus, which alone holds them (ADR-0019).
+lw_keys="$(oc get secret lightwell-lightwell -n "$NAMESPACE" -o jsonpath='{.data}' 2>/dev/null)"
+if [[ "$lw_keys" == *LW_PASSWORD* || "$lw_keys" == *LW_USERNAME* ]]; then
+  fail "secret lightwell-lightwell still carries Lightwell credentials: run make secrets (they belong to Nexus only)"
+else
+  log_ok "no Lightwell credentials in $NAMESPACE"
+fi
+if oc get configmap lightwell-maven-settings -n "$NAMESPACE" >/dev/null 2>&1; then
+  log_ok "Maven resolves through Nexus (configmap lightwell-maven-settings)"
+else
+  log_skip "no configmap lightwell-maven-settings: Maven goes to Maven Central directly and cannot resolve a Lightwell rebuild (platform.nexus off)"
+fi
 
 log_step "Trusted Profile Analyzer"
 TPA_NS="${TPA_NS:-trusted-profile-analyzer}"

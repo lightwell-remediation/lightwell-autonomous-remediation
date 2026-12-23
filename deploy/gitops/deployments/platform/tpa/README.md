@@ -18,7 +18,9 @@ Status: installed and validated on a cluster on 2026-11-27 (`make validate` gree
 - A Keycloak (RHBK) custom resource on the cluster. Check
   `oc get keycloak -A` and set `platform.tpa.keycloak.{namespace,crName,host}`
   in `deploy/values/local.yaml`. Without one set `platform.tpa.enabled: false`.
-- ODF with NooBaa for the bucket, or `platform.tpa.storage.type: filesystem`.
+- ODF with NooBaa for the bucket. `platform.tpa.storage.type: filesystem`
+  still renders but is not supported: on a `WaitForFirstConsumer` class its
+  PVC (wave 3) stays `Pending` and the instance (wave 5) is never created.
 - `make secrets` before the Application syncs: it generates `rhtpa-db`,
   `oidc-cli`, `rhtpa-users`, builds `rhtpa-rhlw-creds` from `LW_USERNAME` and
   `LW_PASSWORD`, and fills `lightwell-tpa` for the pipeline. No credential is in
@@ -31,7 +33,7 @@ make -C deploy preflight          # Keycloak, NooBaa, existing rhtpa Subscriptio
 make -C deploy secrets deploy
 make -C deploy validate           # CSV, deployments, token, API call, importer log
 # Wait until deployment/server is Available, then:
-make -C deploy tpa-dataset-load   # zip lightwell/datasets/osv and cve, upload
+make -C deploy tpa-dataset-load   # required: zip lightwell/datasets/osv and cve, upload
 make -C deploy tpa-load           # Lightwell records, through the API (TC-7303)
 make -C deploy tpa-onboard        # baseline of the application, once
 ```

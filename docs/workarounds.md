@@ -253,3 +253,52 @@ On a clean cluster, after the first sync: `oc get maassubscription
 lightwell-agents -n models-as-a-service` reports `Active` without anyone
 touching the operator. Only the "already Ready, nothing to do" path was run
 on a live cluster; the restart path needs a cluster where Kuadrant starts first.
+
+## odh-model-controller builds the Authorino TLS EnvoyFilter only once
+
+- **Date**: 2026-12-22
+- **Affected version**: RHOAI 3.5.6 (`odh-model-controller`, controller
+  `gateway-auth-bootstrap`) with Red Hat Connectivity Link 1.4.3, seen on a
+  clean RHDP cluster (`fzl25`) with `platform.maas`
+- **Bug/Issue**: no upstream issue found or verified
+- **Expected resolution**: unknown. Delete this entry when the controller
+  watches the `Authorino` CR, or when Authorino TLS can be declared before the
+  Gateway exists (ADR-0018, open question on the TLS bootstrap)
+
+### Problem
+
+The Gateway carries `security.opendatahub.io/authorino-tls-bootstrap: "true"`.
+`odh-model-controller` reconciles it and, only if Authorino already listens
+with TLS, creates the EnvoyFilter `<gateway>-authn-ssl`, which gives the
+gateway's cluster towards Authorino (port 50051) a TLS transport socket. The
+`maas-finish` Job turns Authorino TLS on a few seconds after the Gateway is
+created. The controller saw TLS disabled, logged
+`Authorino TLS is not enabled, skipping EnvoyFilter creation`, and never looked
+again: it does not watch Authorino.
+
+The gateway then speaks plaintext gRPC to a TLS listener. Every call that goes
+through the AuthPolicy, even one with a bogus token, returns
+`500 Internal Server Error.`, the gateway logs
+`kuadrant_wasm_shim: gRPC status code is not OK`, and `make maas-key` fails
+eight times with `no JSON`. `/maas-api/health` still answers 200, because it
+is not behind the policy.
+
+### Workaround
+
+`maas-finish` (`maas-infra`, wave 6) annotates the Gateway once Authorino has
+rolled out with TLS, which makes the controller reconcile it again, and waits
+for `<gateway>-authn-ssl` to exist. By hand:
+
+```bash
+oc annotate gateway maas-default-gateway -n openshift-ingress \
+  lightwell.dev/authorino-tls="$(date +%s)" --overwrite
+oc get envoyfilter maas-default-gateway-authn-ssl -n openshift-ingress
+```
+
+### How to verify the fix
+
+`curl -X POST https://maas.<domain>/maas-api/v1/api-keys -H 'Authorization:
+Bearer bogus'` answers 401, not 500, and `make maas-key` mints a key. On
+`fzl25` the annotation by hand fixed it at once: 401 for a bogus token, a key
+minted, the catalogue listing four models and Sonnet replying. The Job path
+itself has not yet run on a fresh cluster.

@@ -1,0 +1,29 @@
+{{- if .Values.maven.mirrorUrl }}
+# Global Maven settings for every step that runs Maven (MAVEN_ARGS=-gs, see
+# remediation.agentEnv). One mirror of "*": Maven Central and the Lightwell
+# rebuilds both come from the Nexus group, which holds the Lightwell
+# credentials in its own proxies (ADR-0019). The mirror has no <server>
+# entry, so Maven reads it anonymously, and the credentials the application's
+# settings.xml names for its own repository are never needed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lightwell-maven-settings
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+data:
+  settings.xml: |
+    <settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+      <mirrors>
+        <mirror>
+          <id>lightwell-nexus</id>
+          <name>Nexus maven-public (Maven Central and the Lightwell proxies)</name>
+          <url>{{ .Values.maven.mirrorUrl }}</url>
+          <mirrorOf>*</mirrorOf>
+        </mirror>
+      </mirrors>
+    </settings>
+{{- end }}

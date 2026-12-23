@@ -14,7 +14,7 @@ Pipeline, running it, and testing it without spending anything.
 ## The sequence
 
 ```
-claim → analyse → remediable? → baseline → green? → demonstrate → patch+verify → sbom → deliver
+claim → analyse → remediable? → baseline → green? → demonstrate → patch+verify → deliver
                       │ no                    │ no                     ↺ once                 │
                       ↓                       ↓                                               ↓
               nothing to do, run       red baseline, run                    pull request, run
@@ -32,22 +32,26 @@ The same refusal during `patch` is re-run once inside the step instead, when
 the session left the tree as it found it: the Task's own retry stays reserved
 for a regression that verification reports.
 
-`sbom` rebuilds the application's bill of materials from the remediated
-tree. After verification so it describes a tree that passed, and before
-delivery because delivery commits the working tree in one go — a pull
-request whose inventory still names the version just fixed brings the alert
-straight back. It is a plain command, so it is a Task rather than a session
-([ADR-0005](adr/0005-determinism-boundary.md)), and it is skipped for an
-application that publishes no inventory.
+There is no `sbom` task: the application repository regenerates its own
+bill of materials with a GitHub Action when the pull request is opened, so the
+pipeline does not build one. What the runtime does add to the pull request is
+a version: after the remediation commit, `deliver` adds a second commit,
+`chore(release): set version …`, that sets a fourth component of the pom's
+project version to the short hash of the remediation commit (`1.0.1` →
+`1.0.1.9c1d7e2`, `1.0.1-SNAPSHOT` → `1.0.1.9c1d7e2-SNAPSHOT`). A hash cannot
+collide the way a counter would when two remediations start from the same
+release, and it names the commit the build came from. An existing fourth
+component is replaced; MAJOR.MINOR.PATCH are never touched
+(`agent-runtime/lib/bump-version.js`). A project whose version is inherited or
+a property gets no second commit.
 
 `trace` runs in `finally`, beside `outcome`, so a failed run is traced too.
 It sends each session's transcript to the configured tracing backend and
 never fails the run ([ADR-0010](adr/0010-agent-tracing.md)).
 
 Only `claim` and `outcome` run on the `cli` image. Everything else uses the
-agent image, including `baseline` and `sbom`, which run no session at all:
-the baseline and the post-change suite are compared against each other, and
-Syft scans the jar that verification built, so all three have to come from
+agent image, including `baseline`, which runs no session at all:
+the baseline and the post-change suite are compared against each other, so both have to come from
 one toolchain.
 
 ## The dual-agent run
@@ -119,7 +123,7 @@ Two prerequisites, both of which fail in misleading ways if skipped:
 
 | Missing | What it looks like |
 |---|---|
-| The `lightwell-lightwell` Secret (`LW_USERNAME`, `LW_PASSWORD`, `LW_MAVEN_REPO_URL`) | `verify` fails with a Maven resolution error that reads like a bad patch |
+| The Lightwell proxies in Nexus `maven-public` (both repository URLs and the credentials in `secrets.env`, then `make secrets`). The pipeline resolves every artifact through Nexus and holds no Lightwell credential ([ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)) | `verify` fails with a Maven resolution error that reads like a bad patch |
 | An image built from the current `agent-runtime/` | `run-agent.sh` rejects a role, or a gate module is "not found" |
 
 ```bash
@@ -235,7 +239,6 @@ to Kubeflow. Use `pipelines.tekton.dev`.
   builds and tests the remediated tree before it delivers, and the workflow
   that would have gone red is not published to the demo repository
   (ROADMAP — Out of scope for Milestone 1).
-- **TPA on this cluster.** The `sbom` task's `validate` step uploads the
-  regenerated inventory to a TPA on a separate cluster for Milestone 1
-  ([workarounds](workarounds.md)); the application's baseline is registered
-  once with `scripts/tpa-onboard.sh`.
+- **TPA on this cluster.** The pipeline no longer uploads an inventory to TPA
+  (the `sbom` task was removed); `scripts/tpa-onboard.sh` still registers the
+  application's baseline once.

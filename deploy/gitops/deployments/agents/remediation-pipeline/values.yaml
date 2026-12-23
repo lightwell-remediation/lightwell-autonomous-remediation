@@ -37,12 +37,6 @@ secrets:
   # reads, so they are consumed with envFrom rather than a mapping.
   maas: lightwell-maas        # MAAS_BASE_URL, MAAS_API_KEY, MAAS_MODEL, MAAS_SMALL_MODEL
   github: lightwell-github    # APP_REPO, GITHUB_TOKEN, GIT_AUTHOR_NAME, GIT_AUTHOR_EMAIL
-  # LW_USERNAME / LW_PASSWORD / LW_MAVEN_REPO_URL for the Lightwell Maven
-  # repository, which the application's settings.xml reads from env. Optional
-  # so the replay scenarios run without it; a real run needs it, and without
-  # it Maven fails in a way that reads like a bad patch rather than a missing
-  # credential.
-  lightwell: lightwell-lightwell
   # TPA_URL, TPA_TOKEN_URL, TPA_CLIENT_ID, TPA_CLIENT_SECRET for the Trusted
   # Profile Analyzer the regenerated inventory is validated against. Optional:
   # without it the sbom task's validate step records that there was nothing to
@@ -153,3 +147,14 @@ tracing:
 # scripts/test-pipeline.sh turns each scenario directory into a ConfigMap at
 # the time it runs. Keeping them out means the GitOps-managed tree carries
 # only what a real run needs.
+
+maven:
+  # Every Maven call in the pipeline resolves through this repository group
+  # (ADR-0019): a global settings.xml with one mirror of "*", passed with
+  # MAVEN_ARGS=-gs. The Lightwell rebuilds come from Nexus's proxies, so no
+  # pipeline pod and no agent session holds the Lightwell credentials; only
+  # the nexus-lightwell registration job does. Nexus is read anonymously.
+  # bootstrap-infra sets it to the in-cluster maven-public group when
+  # platform.nexus is on. Empty: no mirror, Maven reaches Maven Central
+  # directly and a Lightwell rebuild cannot be resolved.
+  mirrorUrl: ""

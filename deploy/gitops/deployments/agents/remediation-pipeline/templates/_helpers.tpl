@@ -13,10 +13,17 @@ envFrom:
       name: {{ .Values.secrets.maas }}
   - secretRef:
       name: {{ .Values.secrets.github }}
-  - secretRef:
-      name: {{ .Values.secrets.lightwell }}
-      optional: true
 env:
+  {{- if .Values.maven.mirrorUrl }}
+  # Maven resolves through Nexus (maven.mirrorUrl, ADR-0019). The global
+  # settings carry the mirror; the application's own settings.xml still
+  # applies. LW_MAVEN_REPO_URL is only there so that settings.xml, which
+  # names a repository from it, sees a valid URL: the mirror replaces it.
+  - name: MAVEN_ARGS
+    value: "-gs /etc/lightwell/maven/settings.xml"
+  - name: LW_MAVEN_REPO_URL
+    value: {{ .Values.maven.mirrorUrl | quote }}
+  {{- end }}
   # Overrides the GITHUB_TOKEN envFrom brings in: each run names the Secret its
   # token comes from, so every application can have one scoped to its own
   # repository (ADR-0011). secretKeyRef.name is one of the fields Tekton
@@ -67,12 +74,24 @@ against a scratch cache sets the parameter instead of rebinding a workspace.
 - name: maven-cache
   persistentVolumeClaim:
     claimName: $(params.cache-claim)
+{{- if .Values.maven.mirrorUrl }}
+- name: maven-settings
+  configMap:
+    name: lightwell-maven-settings
+{{- end }}
 {{- end -}}
 
+{{/* The cache and, when Maven resolves through Nexus, its global settings:
+every step that runs Maven mounts both. */}}
 {{- define "remediation.cacheMount" -}}
 volumeMounts:
   - name: maven-cache
     mountPath: /home/claude-agent/.m2
+  {{- if .Values.maven.mirrorUrl }}
+  - name: maven-settings
+    mountPath: /etc/lightwell/maven
+    readOnly: true
+  {{- end }}
 {{- end -}}
 
 {{- define "remediation.githubSecretParam" -}}

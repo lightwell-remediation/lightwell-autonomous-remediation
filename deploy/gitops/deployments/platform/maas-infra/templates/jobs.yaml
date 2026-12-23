@@ -79,8 +79,13 @@ rules:
   - apiGroups: [route.openshift.io]
     resources: [routes, routes/custom-host]
     verbs: [get, create]
+  # patch: maas-finish annotates the Gateway once Authorino TLS is on, so
+  # odh-model-controller re-reads it (docs/workarounds.md).
   - apiGroups: [gateway.networking.k8s.io]
     resources: [gateways]
+    verbs: [get, patch]
+  - apiGroups: [networking.istio.io]
+    resources: [envoyfilters]
     verbs: [get]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -274,4 +279,14 @@ spec:
                 SSL_CERT_FILE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt \
                 REQUESTS_CA_BUNDLE=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
               wait_for "Authorino to roll out" authorino_rolled_out
+              # odh-model-controller (gateway-auth-bootstrap) builds the TLS
+              # EnvoyFilter towards Authorino only if Authorino already had TLS
+              # when it reconciled the Gateway, and it does not watch Authorino.
+              # Without this nudge the gateway speaks plaintext to a TLS
+              # listener and every authenticated call is a 500
+              # (docs/workarounds.md).
+              oc annotate gateway/{{ .Values.gateway.name }} -n {{ $gwns }} \
+                lightwell.dev/authorino-tls="$(date +%s)" --overwrite
+              wait_for "the Authorino TLS EnvoyFilter" \
+                oc get envoyfilter {{ .Values.gateway.name }}-authn-ssl -n {{ $gwns }}
               echo "finish: MaaS route and Authorino TLS in place"

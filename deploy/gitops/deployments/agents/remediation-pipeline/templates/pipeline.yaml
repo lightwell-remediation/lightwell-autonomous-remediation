@@ -8,7 +8,7 @@ metadata:
 spec:
   description: >-
     analyse → remediable? → baseline → green? → demonstrate → patch → verify
-    → sbom → deliver, with one bounded retry from verification back into
+    → deliver, with one bounded retry from verification back into
     patching.
 
     Behaviour contract: specs/agents/orchestration-strategy.spec.md for the
@@ -270,46 +270,12 @@ spec:
           value: verification.retry.json
       workspaces: *phaseWorkspaces
 
-    # ── Regenerate the bill of materials ─────────────────────────────────
-    # After verification, so it describes a tree that passed. Before
-    # delivery, because delivery commits the working tree in one go and the
-    # file has to be there already. Not a step inside patch-and-verify:
-    # that task retries, and the inventory is built once, from the attempt
-    # that succeeded.
-    - name: sbom
-      runAfter: [patch-and-verify]
-      when:
-        - input: $(tasks.patch-and-verify.results.terminal-state)
-          operator: in
-          values: ["verified"]
-      taskRef:
-        name: remediation-sbom
-        kind: Task
-      params:
-        - name: image
-          value: $(params.image)
-        - name: replay
-          value: $(params.replay)
-        - name: application
-          value: $(params.application)
-        - name: run-name
-          value: $(context.pipelineRun.name)
-        - name: app-branch
-          value: $(params.app-branch)
-        - name: cache-claim
-          value: $(params.cache-claim)
-        - name: github-secret
-          value: $(params.github-secret)
-      workspaces:
-        - name: source
-          workspace: source
-
     # ── Deliver ──────────────────────────────────────────────────────────
     # Its own task, consuming a candidate it did not have to produce. That is
     # what lets Milestone 2 put a judge between verification and delivery
     # without restructuring the sequence.
     - name: deliver
-      runAfter: [sbom]
+      runAfter: [patch-and-verify]
       when:
         - input: $(tasks.patch-and-verify.results.terminal-state)
           operator: in
