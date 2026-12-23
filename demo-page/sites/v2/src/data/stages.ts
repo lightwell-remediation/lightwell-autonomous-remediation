@@ -330,13 +330,15 @@ export const stages: StageDefinition[] = [
     story: 'Why did a candidate need a second attempt? Open its patch session.',
     category: 'now',
     description:
-      'Each child exports its sessions into the parent’s experiment, suffixed with its letter. A retry is a second trace in the same session.',
+      'Each child exports its sessions into the parent’s experiment, suffixed with its letter. A retry is a second trace in the same session, and each trace shows every tool call and model turn.',
     bullets: [
       'Experiment `lightwell/‹run›`',
       'Sessions `‹run›-patch-a`, `‹run›-patch-b`, …',
       'Run 2: ten sessions, one experiment',
     ],
-    image: 'judged-mlflow-sessions.png',
+    // One session's trace in MLflow: the deliver session, its tool calls and
+    // model turns on the timeline, and the prompt it was given.
+    image: 'judged-mlflow-trace.png',
   },
   {
     id: 14,

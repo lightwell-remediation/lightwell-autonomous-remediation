@@ -49,7 +49,7 @@ on in the header, and then holds every page for the chosen interval.
 | `judged-children-list.png` | 5 | The PipelineRuns list: parent and `-a` / `-b` |
 | `judged-judge-log.png` | 8 | The `judge` task log: the gate's summary |
 | `judged-pr-judgement.png` | 12 | Run 2's pull request, its Judgement section — the PR body rendered by GitHub's markdown API (`gh api markdown`), since the capturing browser had no GitHub login for the private repository |
-| `judged-mlflow-sessions.png` | 13 | The MLflow experiment and its `-a` / `-b` sessions |
+| `judged-mlflow-trace.png` | 13 | One session's trace in MLflow: the deliver session, its tool calls, model turns and prompt |
 | `architecture-m2.png`, `architecture-m2-wide.png` | 0, 17 | From v1 |
 
 All captures are from run 2 (`wtpl9`), captured 2026-12-01 at 1920×1080; the judge's log is cropped below the line naming the Lightwell repository URL. A missing file renders as a visible to-do, as in v1.
