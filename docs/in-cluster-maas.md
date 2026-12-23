@@ -109,6 +109,11 @@ the vendor.
   `DISABLE_PROMPT_CACHING=1` for any model whose id does not start with
   `claude-`; with them a plain and a tool-calling turn complete. Which hop
   translates (the Gateway or TMM) was not isolated.
+  `scripts/test-glm-maas.sh` checks it on a cluster: the three requests on
+  the wire (plain, `thinking`, `cache_control`), then a plain and a
+  tool-calling turn of Claude Code in a container with the runtime's
+  switches. Exit 0 means GLM works the way the runtime drives it;
+  `--no-switches` shows the refusal.
 - **Claude Code does not know the GLM model id** and assumes a 1M-token context,
   so automatic compaction may not trigger on a very long session. No error was
   seen in the one judged run.
