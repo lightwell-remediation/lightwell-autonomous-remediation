@@ -10,7 +10,6 @@ export type Phase =
   | 'baseline'
   | 'demonstrate'
   | 'patch-verify'
-  | 'sbom'
   | 'deliver';
 
 export interface Metric {

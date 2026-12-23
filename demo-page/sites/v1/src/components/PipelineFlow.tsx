@@ -6,7 +6,10 @@ import type { Phase } from '../types';
  * editable in review and exportable for the D2 slide template.
  *
  *   claim -> analyse -> [remediable?] -> baseline -> [green?] -> demonstrate
- *         (retry x1) -> patch+verify (retry x1) -> sbom -> deliver
+ *         (retry x1) -> patch+verify (retry x1) -> deliver
+ *
+ * No sbom phase: the application's GitHub Action regenerates the SBOM on the
+ * pull request, so the pipeline no longer does.
  *
  * Two modes:
  *   'strip' - one row, lit up to the current phase. Sits on every step page so
@@ -28,14 +31,14 @@ const PHASES: PhaseDef[] = [
   { id: 'baseline', label: 'baseline', agent: false },
   { id: 'demonstrate', label: 'demonstrate', agent: true },
   { id: 'patch-verify', label: 'patch + verify', agent: true },
-  { id: 'sbom', label: 'sbom', agent: false },
   { id: 'deliver', label: 'deliver', agent: true },
 ];
 
 const NODE_W = 138;
 const NODE_H = 38;
 const GAP = 18;
-const X0 = 23;
+/** Centres the six phases in the 1120-wide viewBox. */
+const X0 = 101;
 /** patch + verify. Agent B in the Milestone 2 overlay hangs above it. */
 const PATCH_I = 4;
 /** Phases with retries: 1 in the Pipeline. patch + verify is the bounded
@@ -89,7 +92,7 @@ export function PipelineFlow({ mode, active, accent, darkMode: d }: Props) {
       aria-label={
         active
           ? `Remediation pipeline, currently at ${active}`
-          : 'The remediation pipeline: claim, analyse, baseline, demonstrate, patch and verify, sbom, deliver'
+          : 'The remediation pipeline: claim, analyse, baseline, demonstrate, patch and verify, deliver'
       }
     >
       <defs>
@@ -205,12 +208,12 @@ export function PipelineFlow({ mode, active, accent, darkMode: d }: Props) {
       {/* ---- What a delivered run ends in (full only) --------------------- */}
       {full && (
         <g>
-          <path d={`M${nodeX(6) + NODE_W / 2},${arcBase} L${nodeX(6) + NODE_W / 2},192`}
+          <path d={`M${nodeX(5) + NODE_W / 2},${arcBase} L${nodeX(5) + NODE_W / 2},192`}
             stroke="#34d399" strokeWidth="1.2" markerEnd="url(#pf-a-ok)" />
-          <rect x={nodeX(6) + NODE_W / 2 - 86} y={196} width="172" height="36" rx="6"
+          <rect x={nodeX(5) + NODE_W / 2 - 86} y={196} width="172" height="36" rx="6"
             fill="none" stroke="#34d399" strokeWidth="1.1" opacity="0.75" />
-          <text x={nodeX(6) + NODE_W / 2} y={211} fontSize="10" fill="#34d399" textAnchor="middle">pull request opened,</text>
-          <text x={nodeX(6) + NODE_W / 2} y={224} fontSize="10" fill="#34d399" textAnchor="middle">run succeeds</text>
+          <text x={nodeX(5) + NODE_W / 2} y={211} fontSize="10" fill="#34d399" textAnchor="middle">pull request opened,</text>
+          <text x={nodeX(5) + NODE_W / 2} y={224} fontSize="10" fill="#34d399" textAnchor="middle">run succeeds</text>
         </g>
       )}
 

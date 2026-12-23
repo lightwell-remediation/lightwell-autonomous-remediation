@@ -16,7 +16,7 @@ make budget     # the autoplay budget must come to 300s
 
 ## How it is put together
 
-13 pages. Page 0 is a full-bleed image; pages 1-12 are the stages.
+12 pages. Page 0 is a full-bleed image; pages 1-11 are the stages.
 
 | Pages | Act | Category / colour |
 |---|---|---|
@@ -39,7 +39,7 @@ two modes:
 
 - `flow: 'full'` — the whole sequence with both gates, their terminal outcomes,
   the retry bounds, and the Milestone 2 overlay (Agent B and the judge) in dashed
-  cyan. Used on pages 2 and 11, and it is what `sequence-m2.png` was going to be.
+  cyan. Used on pages 2 and 10, and it is what `sequence-m2.png` was going to be.
 - `flow: 'strip'` — the same row of phases with `phase:` lit and everything
   before it filled. Sits on every step page, so the audience always sees what has
   already happened.
@@ -61,13 +61,14 @@ is visible instead of silent.
 | `run-baseline.png` | 5 | The green baseline suite |
 | `run-demonstrate.png` | 6 | **The generated test failing.** The most important frame in the video |
 | `run-patch-verify.png` | 7 | Verification passing: the generated test green after the patch |
-| `run-pull-request.png` | 9 | The pull request, body included |
+| `run-pull-request.png` | 8 | The pull request, body included |
 
 `architecture-m2.png` is page 0; `architecture-m2-wide.png`, the same diagram
-laid out wide, is the image on page 12 (Next). Pages 8 and 10 need
-no capture: page 8 draws the before and after Trusted Profile Analyzer scan
-from the `vulnDelta` field, page 10 a per-task table from the `durations`
-field, both in `stages.ts` and both from PipelineRun `remediate-8ksnt`. Take the run screenshots from
+laid out wide, is the image on page 11 (Next). Page 9 needs no capture:
+it draws a per-task table from the `durations` field in `stages.ts`, from
+PipelineRun `remediate-8ksnt`. There is no sbom page: the pipeline no longer
+has that task, the application's GitHub Action rebuilds the SBOM on the pull
+request. Take the run screenshots from
 that same run, so the numbers on screen and in the captures agree.
 
 Wide captures work best: the screenshot column is 4 of 7 and caps at 430px tall
@@ -81,7 +82,7 @@ Autoplay is what holds the five minutes. Each stage carries its own
 
 ```
 page 0:  25s
-stages:  40 25 10 25 10 30 30 18 25 20 17 25
+stages:  40 25 10 25 10 30 30 33 25 22 25
 total:  300s
 ```
 
@@ -121,7 +122,7 @@ total:  300s
   rather than let it run. Descriptions are two sentences at most; the detail
   belongs in the ADRs, which the bullets point at.
 - **Headroom is the test.** The tightest pages leave about 45px above the footer.
-  If you add a bullet, re-check pages 1, 2, 7, 9 and 11.
+  If you add a bullet, re-check pages 1, 2, 7, 8 and 10.
 
 ## Continuous integration
 

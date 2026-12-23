@@ -6,8 +6,8 @@ import type { StageDefinition } from '../types';
  * Act 1 (problem)  -> stage 1
  * Act 2 (future)   -> page 0, the architecture image slide
  * Act 3 (future)   -> stage 2, the sequence
- * Act 4 (now)      -> stages 3-10, one page per pipeline phase plus the numbers
- * Act 5 (next)     -> stage 12, closing the video, after stage 11 on replicability
+ * Act 4 (now)      -> stages 3-9, one page per pipeline phase plus the numbers
+ * Act 5 (next)     -> stage 11, closing the video, after stage 10 on replicability
  *
  * autoplaySeconds across every page, including the image slide in App.tsx,
  * sums to 300. Keep it there: it is the video length.
@@ -41,11 +41,11 @@ export const stages: StageDefinition[] = [
     slug: 'the-sequence',
     short: 'The sequence',
     title: 'The sequence',
-    subtitle: 'Seven phases, two gates, two bounded retries',
+    subtitle: 'Six phases, two gates, two bounded retries',
     story: 'Every phase is a document in and a document out, which is why the whole thing replays for free.',
     category: 'future',
     description:
-      'A Tekton Pipeline, one Task per phase, each gate a condition on the last result. Four phases run an agent; three are plain commands.',
+      'A Tekton Pipeline, one Task per phase, each gate a condition on the last result. Four phases run an agent; two are plain commands.',
     bullets: [
       'Gates end the run honestly: not reachable, or a red baseline',
       'A retry is a number, not a second copy of the phases',
@@ -185,37 +185,6 @@ export const stages: StageDefinition[] = [
   },
   {
     id: 8,
-    slug: 'sbom',
-    short: 'sbom',
-    title: 'The scanner that raised the alert clears it',
-    subtitle: 'An automated validation loop, closed',
-    story: 'A pull request whose inventory still named the broken version would bring the advisory straight back.',
-    category: 'now',
-    description:
-      'Syft rebuilds the SBOM from the verified tree, and Trusted Profile Analyzer scans it again. CVE-2026-68079 is no longer reported.',
-    bullets: [
-      'Same scanner, before and after: no new tool to trust',
-      'No critical vulnerabilities left: 2 before, 0 after',
-      'Total vulnerabilities halved, 8 to 4',
-      'The pull request links both SBOMs for the reviewer',
-    ],
-    metrics: [{ label: 'duration', value: '36s' }],
-    // Trusted Profile Analyzer, the two SBOMs the delivered PR links: the
-    // baseline and the remediated branch. PRs #30 and #31 report the same. The CVE states are the PR's own
-    // table; the images are TPA's vulnerability summary for each SBOM.
-    vulnDelta: {
-      cve: 'CVE-2026-68079',
-      beforeState: 'affected',
-      afterState: 'not reported',
-      beforeImage: 'tpa-sbom-before.png',
-      afterImage: 'tpa-sbom-after.png',
-    },
-    phase: 'sbom',
-    flow: 'strip',
-    autoplaySeconds: 18,
-  },
-  {
-    id: 9,
     slug: 'deliver',
     short: 'deliver',
     title: 'A pull request a human can trust',
@@ -223,7 +192,7 @@ export const stages: StageDefinition[] = [
     story: 'This is the artifact a human reviews. Everything before it exists to make this reviewable in minutes.',
     category: 'now',
     description:
-      'A pull request with the patch, the test, the inventory, and how far its own evidence goes. It does not claim the application is fixed.',
+      'A pull request with the patch, the test, and how far its own evidence goes. It does not claim the application is fixed. The application’s own GitHub Action rebuilds the SBOM on it, and Trusted Profile Analyzer scans it.',
     bullets: [
       'A token scoped to that one repository',
       'A human reviews and promotes. Nothing self-merges',
@@ -237,10 +206,10 @@ export const stages: StageDefinition[] = [
     image: 'run-pull-request.png',
     phase: 'deliver',
     flow: 'strip',
-    autoplaySeconds: 25,
+    autoplaySeconds: 33,
   },
   {
-    id: 10,
+    id: 9,
     slug: 'what-it-costs',
     short: 'What it costs',
     title: 'What a remediation costs',
@@ -274,16 +243,18 @@ export const stages: StageDefinition[] = [
         { task: 'baseline', agent: false, duration: '13s' },
         { task: 'demonstrate', agent: true, duration: '2m33s', cost: 0.255 },
         { task: 'patch + verify', agent: true, duration: '4m45s', cost: 0.473 },
-        { task: 'sbom', agent: false, duration: '36s' },
         { task: 'deliver', agent: true, duration: '1m16s', cost: 0.1 },
+        // The wall clock was measured with the former sbom task (36s) between
+        // patch + verify and deliver; the SBOM now comes from the
+        // application's GitHub Action.
         { task: 'outcome', agent: false, duration: '5s' },
       ],
       wallClock: '10m41s',
     },
-    autoplaySeconds: 20,
+    autoplaySeconds: 25,
   },
   {
-    id: 11,
+    id: 10,
     slug: 'reproducible',
     short: 'Replicable',
     title: 'Another team can run this',
@@ -301,10 +272,10 @@ export const stages: StageDefinition[] = [
     ],
     flow: 'full',
     layout: 'stacked',
-    autoplaySeconds: 17,
+    autoplaySeconds: 22,
   },
   {
-    id: 12,
+    id: 11,
     slug: 'next-steps',
     short: 'Next',
     title: 'What Milestone 2 adds',
