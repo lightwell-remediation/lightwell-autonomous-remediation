@@ -150,7 +150,7 @@ export const stages: StageDefinition[] = [
     story: 'Analyse, demonstrate a failing test, patch until it passes. Then stop, and hand everything over.',
     category: 'now',
     description:
-      'A candidate seeds its workspace from the parent, then runs the phases the single sequence runs. It never pushes, never opens a pull request, and never regenerates the inventory.',
+      'A candidate seeds its workspace from the parent, then runs the phases the single sequence runs. It never pushes and never opens a pull request.',
     bullets: [
       'A test that fails on the vulnerable code, before any change',
       'Patch and verify, with one bounded retry on a regression',
@@ -304,14 +304,13 @@ export const stages: StageDefinition[] = [
     story: 'The rationale, the candidate not delivered, and the models: appended by the runtime, not phrased by a model.',
     category: 'now',
     description:
-      'The parent applies the chosen diff, builds the inventory once and opens the pull request, with the verdict, why, and what was not delivered.',
+      'The parent applies the chosen diff, marks the pom version with the commit hash and opens the pull request, with the verdict, why, and what was not delivered. The application’s own GitHub Action regenerates the SBOM on it.',
     bullets: [
-      'One inventory, from the delivered tree',
+      'A version per remediation: 1.0.0.‹hash›',
       'A token scoped to one repository',
       'A human reviews. Nothing self-merges',
     ],
     metrics: [
-      { label: 'sbom', value: '1m17s' },
       { label: 'deliver', value: '1m33s' },
     ],
     // Run 2's pull request, its Judgement section rendered by GitHub's
@@ -359,7 +358,7 @@ export const stages: StageDefinition[] = [
     runs: [
       {
         run: RUN_1,
-        caption: 'The parent: a verified, b regressed, the judge selected a',
+        caption: 'The parent: a verified, b regressed, the judge selected a. Measured when the pipeline still had an sbom task (1m23s), since moved to the application’s GitHub Action',
         tasks: [
           { task: 'claim', agent: false, duration: '9s' },
           { task: 'checkout', agent: false, duration: '33s' },
@@ -369,7 +368,6 @@ export const stages: StageDefinition[] = [
           { task: 'collect', agent: false, duration: '14s' },
           { task: 'judge', agent: true, duration: '1m15s', cost: 0.148 },
           { task: 'adopt', agent: false, duration: '9s' },
-          { task: 'sbom', agent: false, duration: '1m23s' },
           { task: 'deliver', agent: true, duration: '1m38s', cost: 0.124 },
         ],
         wallClock: '19m33s',
