@@ -75,12 +75,19 @@ node "$BRIEF" "$tmp/missing.json" >/dev/null 2>&1 \
   && nok "a missing policy produced a brief" || ok "a missing policy fails"
 
 # The runtime hands the brief to the harness.
-grep -qF -- '--append-system-prompt "$POLICY_BRIEF"' "$RUNTIME" \
+grep -qF -- '--append-system-prompt "$SESSION_POLICY"' "$RUNTIME" \
   && ok "run-agent.sh passes the brief to claude" \
   || nok "run-agent.sh does not pass the brief to claude"
 grep -qF -- '|| die "cannot describe the policy' "$RUNTIME" \
   && ok "run-agent.sh dies when the brief cannot be built" \
   || nok "run-agent.sh launches without a brief"
+
+# In the image, run-agent.sh sits in /usr/local/bin and finds lib/ through
+# an environment variable per script: without it the brief cannot be built and
+# every role exits 2 before its session (seen on jthxh, 2026-12-23).
+grep -qE '^\s*POLICY_BRIEF=/opt/agent-runtime/lib/policy-brief\.js' "$SCRIPT_DIR/../Containerfile" \
+  && ok "the image points POLICY_BRIEF at lib/policy-brief.js" \
+  || nok "the Containerfile does not set POLICY_BRIEF"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))
