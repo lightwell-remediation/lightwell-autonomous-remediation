@@ -101,6 +101,19 @@ the vendor.
   long as one on Sonnet (patch about 9.5 min against 5, measured). Claude Code
   2.1.210 or later can bound it with `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS=10000`
   (minimum 10 s); it is not wired into the runtime.
+- **The Messages-to-Chat-Completions translation in front of GLM refuses two
+  fields Claude Code sends**: `thinking` and `cache_control` on the system
+  blocks, each a 400 on the first turn (seen 2026-12-23 on jthxh: the GLM
+  candidate of a judged run failed in `analyze` and the judge delivered the
+  other). `run-agent.sh` sets `CLAUDE_CODE_DISABLE_THINKING=1` and
+  `DISABLE_PROMPT_CACHING=1` for any model whose id does not start with
+  `claude-`; with them a plain and a tool-calling turn complete. Which hop
+  translates (the Gateway or TMM) was not isolated.
+  `scripts/test-glm-maas.sh` checks it on a cluster: the three requests on
+  the wire (plain, `thinking`, `cache_control`), then a plain and a
+  tool-calling turn of Claude Code in a container with the runtime's
+  switches. Exit 0 means GLM works the way the runtime drives it;
+  `--no-switches` shows the refusal.
 - **Claude Code does not know the GLM model id** and assumes a 1M-token context,
   so automatic compaction may not trigger on a very long session. No error was
   seen in the one judged run.

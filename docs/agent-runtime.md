@@ -678,6 +678,7 @@ removes it.
 |---|---|
 | Minimum Claude Code version | `--permission-prompts none` does not exist before 2.1.2xx. The upstream image pins 2.1.123; the bootstrap builds it with `claudeCodeVersion` from `deploy/gitops/bootstrap-infra/values.yaml` (2.1.295) |
 | Permission rules match a prefix | A command the agent wrote across several lines with `\` is denied even when the allowlist covers it. Prompts must ask for single-line commands and pass long arguments by file |
+| A model that is not Claude goes without `thinking` and prompt caching | For a model id not starting with `claude-`, `run-agent.sh` exports `CLAUDE_CODE_DISABLE_THINKING=1` and `DISABLE_PROMPT_CACHING=1`: the translation in front of GLM answers 400 to both fields ([in-cluster MaaS](in-cluster-maas.md) — Known limits). Set either beforehand to override |
 | Only the happy path is tested | Untested: a build still failing after the patch, a vulnerability the agent cannot fix, multi-module repositories, and defects with no dependency to bump |
 
 ## Not decided here
