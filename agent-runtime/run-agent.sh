@@ -766,6 +766,15 @@ readonly SETTINGS_FILE
 [[ -r "$SETTINGS_FILE" ]] || die "settings file not readable: $SETTINGS_FILE"
 log "policy=$(basename "$SETTINGS_FILE")"
 
+# The session is told its policy up front instead of finding it by being
+# denied: a denial costs a turn, and the translator in front of a non-Claude
+# model rejects the error result and ends the session. Generated from the file
+# the harness enforces, so the brief and the policy cannot disagree
+# (agent-runtime.spec.md — Session Knows Its Policy).
+POLICY_BRIEF="$(node "${POLICY_BRIEF_JS:-$SCRIPT_DIR/lib/policy-brief.js}" "$SETTINGS_FILE")" \
+  || die "cannot describe the policy in $SETTINGS_FILE"
+readonly POLICY_BRIEF
+
 cd "$REPO_DIR"
 log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
 
@@ -779,6 +788,7 @@ log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
 set +e
 claude --bare -p "$TASK" \
   --settings "$SETTINGS_FILE" \
+  --append-system-prompt "$POLICY_BRIEF" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
   --permission-prompts none \

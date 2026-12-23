@@ -190,6 +190,38 @@ end successfully having done something nobody asked for.
 - AND any attempt to modify, commit, or push is denied
 - AND the run is reported as a failure, per Honest Exit Status
 
+### Requirement: Session Knows Its Policy
+
+The runtime SHALL tell each session, before its first turn, which tool calls
+the policy it runs under allows and which it denies, and that anything else is
+refused.
+
+That statement SHALL be generated from the policy file the harness enforces,
+not restated by hand in a role prompt, so the two cannot drift. A session that
+learns its limits by being denied spends turns on calls that cannot succeed,
+and a denied call is a tool error: the translator in front of a non-Claude
+model can reject the error result outright and end the session.
+
+#### Scenario: The Policy Reaches the Session
+
+- GIVEN a role with its own policy file
+- WHEN the runtime launches that role
+- THEN the session's system prompt lists that file's allowed and denied rules
+- AND says that a call matching no allowed rule is refused
+
+#### Scenario: A Policy Change Needs No Prompt Change
+
+- GIVEN a change that grants a role a new command in its policy file
+- WHEN the role is next launched
+- THEN the session is told about the new command
+- AND no role prompt was edited
+
+#### Scenario: An Unreadable Policy Stops the Run
+
+- GIVEN a policy file the runtime cannot parse
+- WHEN the runtime prepares the session
+- THEN the run fails before the harness starts
+
 ### Requirement: Role Output Contract
 
 Where a role is contracted to produce a document, the runtime SHALL verify that
