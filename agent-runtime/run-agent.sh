@@ -217,6 +217,26 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL="$MAAS_MODEL"
 export ANTHROPIC_DEFAULT_OPUS_MODEL="$MAAS_MODEL"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="${MAAS_SMALL_MODEL:-$MAAS_MODEL}"
 
+# A model that is not Claude is reached through a Messages-to-Chat-Completions
+# translation (GLM via the TMM MaaS), and that translation refuses two fields
+# Claude Code sends on every turn: `thinking` ("cannot be translated to Chat
+# Completions") and `cache_control` on the system blocks ("`system` must be a
+# string or array of text blocks"). Both answers are 400s, so the session ends
+# on its first turn with nothing written. Claude Code has a switch for each,
+# documented as the compatibility options for gateways that reject them
+# (https://code.claude.com/docs/en/env-vars). Claude models keep both: they
+# accept the fields, and caching is what keeps a long session affordable.
+# Set either variable beforehand to override. Measured 2026-12-23 on jthxh with
+# glm-53-flash-messages: 400 without them, a plain and a tool-calling turn
+# completing with them.
+case "$MAAS_MODEL" in
+  claude-*) ;;
+  *)
+    export CLAUDE_CODE_DISABLE_THINKING="${CLAUDE_CODE_DISABLE_THINKING:-1}"
+    export DISABLE_PROMPT_CACHING="${DISABLE_PROMPT_CACHING:-1}"
+    ;;
+esac
+
 # ── Output budget ────────────────────────────────────────────────────────
 # The gateway drops a request that runs past roughly 60 seconds, so the real
 # ceiling is throughput × 60s. Claude Code otherwise asks for 32,000 output
