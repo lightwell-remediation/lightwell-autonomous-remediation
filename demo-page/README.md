@@ -8,7 +8,7 @@ own dependencies; neither imports from the other.
 | [`sites/v1/`](sites/v1/) | The single remediation sequence (`remediate`): one agent, one pipeline, one pull request. The page the DemoJam submission video was recorded from | 5-minute video, 300s autoplay budget | `make dev-v1` → http://localhost:5173 |
 | [`sites/v2/`](sites/v2/) | The dual-agent pipeline (`remediate-judged`): two candidates in parallel, an LLM judge, a combination when it asks for one, one pull request — from two real runs | Live demo, no time budget | `make dev-v2` → http://localhost:5174 |
 
-v1 is kept as it was recorded. Its README is
+v1 is kept as it was recorded, except that the sbom phase is gone from both sites: the pipeline no longer has it (the application's GitHub Action rebuilds the SBOM on the pull request). Its README is
 [`sites/v1/README.md`](sites/v1/README.md); v2's is
 [`sites/v2/README.md`](sites/v2/README.md), and the numbers behind it are in
 [`sites/v2/MEASUREMENTS.md`](sites/v2/MEASUREMENTS.md). What the pipeline does:

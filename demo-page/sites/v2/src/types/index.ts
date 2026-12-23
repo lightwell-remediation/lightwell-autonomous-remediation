@@ -13,7 +13,6 @@ export type Phase =
   | 'collect'
   | 'judge'
   | 'adopt'
-  | 'sbom'
   | 'deliver';
 
 export interface Metric {

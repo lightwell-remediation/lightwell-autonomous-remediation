@@ -31,7 +31,6 @@ const STEPS: Step[] = [
   { id: 'collect', label: 'collect', agent: false },
   { id: 'judge', label: 'judge', agent: true },
   { id: 'adopt', label: 'adopt', agent: false },
-  { id: 'sbom', label: 'sbom', agent: false },
   { id: 'deliver', label: 'deliver', agent: true },
 ];
 
@@ -215,7 +214,7 @@ const MERGE_X = 662;
 /** x and width of the main-row boxes. */
 const M = {
   claim: [8, 72], checkout: [90, 84], baseline: [184, 84],
-  collect: [670, 74], judge: [762, 66], adopt: [848, 66], sbom: [924, 60], deliver: [994, 78],
+  collect: [670, 74], judge: [762, 66], adopt: [848, 66], deliver: [934, 78],
 } as const;
 const G = { green: 282, verified: 753, verdict: 838 };
 
@@ -250,7 +249,7 @@ function Full({ accent, d }: { accent: string; d: boolean }) {
 
   return (
     <svg viewBox="0 86 1120 296" width="100%" preserveAspectRatio="xMidYMid meet" role="img"
-      aria-label="The dual-agent run: claim, checkout and baseline once; two candidates in parallel; collect; the judge, which selects, asks for a combination or rejects; adopt, sbom and deliver one pull request">
+      aria-label="The dual-agent run: claim, checkout and baseline once; two candidates in parallel; collect; the judge, which selects, asks for a combination or rejects; adopt and deliver one pull request">
       <Markers accent={accent} p={p} />
 
       {/* the two child runs */}
@@ -279,9 +278,7 @@ function Full({ accent, d }: { accent: string; d: boolean }) {
       {arrow(`M${G.verdict + 6},${CY} L${M.adopt[0] - 2},${CY}`, 'sel', accent, 'url(#jf-acc)')}
       <text x={M.adopt[0] + 2} y={CY - NH / 2 - 6} fontSize="9.5" fill={accent} className="mono">selected</text>
       {main('adopt', false)}
-      {arrow(`M${right('adopt')},${CY} L${M.sbom[0] - 2},${CY}`)}
-      {main('sbom', false)}
-      {arrow(`M${right('sbom')},${CY} L${M.deliver[0] - 2},${CY}`)}
+      {arrow(`M${right('adopt')},${CY} L${M.deliver[0] - 2},${CY}`)}
       {main('deliver', true)}
 
       {/* baseline gate */}

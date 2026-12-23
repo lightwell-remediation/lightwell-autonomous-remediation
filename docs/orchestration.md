@@ -224,7 +224,9 @@ accumulate.
 
 **`lightwell.dev/application` must be a label on the PipelineRun**, not only a
 param. The claim lists on it; a run without it is invisible to every claim,
-including the next one's.
+including the next one's. Developer Hub lists an application's pipelines by
+it too, so the candidate and combination runs of `remediate-judged` carry it,
+and the claim skips them with `!lightwell.dev/candidate-of`.
 
 **`pipeline` is an ambiguous short name** with RHOAI installed — it resolves
 to Kubeflow. Use `pipelines.tekton.dev`.

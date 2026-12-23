@@ -41,9 +41,12 @@ spec:
         # A PipelineRun with no completionTime has not finished. Reading the
         # field directly beats interpreting conditions, which carry different
         # reasons for cancelled, timed out and still-running.
+        # Candidates and combinations carry the application label too, so the
+        # portal lists them with their parent; they are part of the run that
+        # holds the claim, not other runs, hence !candidate-of.
         listing="$(
           oc get pipelineruns.tekton.dev \
-            -l "lightwell.dev/application=$(params.application)" \
+            -l "lightwell.dev/application=$(params.application),!lightwell.dev/candidate-of" \
             -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.completionTime}{"\n"}{end}' \
           2>&1
         )"
