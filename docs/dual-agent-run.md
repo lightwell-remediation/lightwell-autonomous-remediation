@@ -161,7 +161,7 @@ a ReadWriteMany storage class, and everything `remediate` needs
 ([orchestration.md — Setting the namespace up](orchestration.md#setting-the-namespace-up)).
 
 ```bash
-scripts/run-remediation.sh RHLW-2026-2d8697b26ccd16c3 --vulnerability CVE-2026-68079 --judged
+scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vulnerability CVE-2026-68079 --judged
 scripts/run-remediation.sh <record> --judged --model-a <id> --model-b <id> --judge-model <id> --combine-model <id>
 scripts/run-remediation.sh <record> --judged --image <wip-ref>   # children inherit the image
 ```

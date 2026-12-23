@@ -1,0 +1,43 @@
+# Runs after redhat-cop/sonatype-nexus 1.1.12 and its nexus-setup job.
+# make secrets (part of make deploy-all) writes Secret nexus-lightwell and
+# ConfigMap nexus-lightwell-repos. This chart only names them.
+
+nexus:
+  serviceName: nexus
+  # CoP chart route name. OpenShift publishes it as <route>-<namespace>.<domain>.
+  routeName: nexus
+  servicePort: 8081
+  setupJob: nexus-setup
+  # Chart default while NEXUS_SECURITY_RANDOMPASSWORD is false.
+  adminUser: admin
+  adminPassword: admin123
+
+lightwell:
+  secret: nexus-lightwell
+  repositoriesConfigMap: nexus-lightwell-repos
+  group: maven-public
+  # These stay after the Lightwell proxies. Lightwell is inserted in front.
+  groupMembersAfter:
+    - maven-releases
+    - maven-snapshots
+    - maven-central
+  repositories:
+    - name: lightwell-validated
+      urlEnv: LW_MAVEN_VALIDATED_REPO_URL
+    - name: lightwell-remediated
+      urlEnv: LW_MAVEN_REMEDIATED_REPO_URL
+
+# Same image the CoP nexus-setup job uses. It provides oc and curl.
+setup:
+  image: quay.io/openshift/origin-jenkins-agent-base:latest
+  pullPolicy: IfNotPresent
+
+# Empty omits the launcher entry. The bootstrap sets this from cluster.domain.
+clusterDomain: ""
+
+# Application launcher icon: the Sonatype Nexus Repository mark
+# (the green repository icon). One line on purpose: folding it would put
+# spaces into the base64.
+consoleLink:
+  # yamllint disable-line rule:line-length
+  icon: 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

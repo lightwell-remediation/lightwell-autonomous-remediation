@@ -1,0 +1,87 @@
+{{- $names := list -}}
+{{- $envs := list -}}
+{{- range .Values.lightwell.repositories }}
+{{- $names = append $names .name -}}
+{{- $envs = append $envs .urlEnv -}}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nexus-lightwell
+  labels:
+    {{- include "lightwell.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "lightwell.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: nexus-lightwell
+      containers:
+        - name: setup
+          image: {{ .Values.setup.image }}
+          imagePullPolicy: {{ .Values.setup.pullPolicy }}
+          command: ["/bin/bash", "/etc/nexus-lightwell/setup.sh"]
+          env:
+            - name: NEXUS_SERVICE
+              value: {{ .Values.nexus.serviceName | quote }}
+            - name: NEXUS_PORT
+              value: {{ .Values.nexus.servicePort | quote }}
+            - name: SETUP_JOB
+              value: {{ .Values.nexus.setupJob | quote }}
+            - name: NEXUS_ADMIN_USER
+              value: {{ .Values.nexus.adminUser | quote }}
+            - name: NEXUS_ADMIN_PASSWORD
+              value: {{ .Values.nexus.adminPassword | quote }}
+            - name: NEXUS_GROUP
+              value: {{ .Values.lightwell.group | quote }}
+            - name: LIGHTWELL_PROXY_NAMES
+              value: {{ join "," $names | quote }}
+            - name: LIGHTWELL_PROXY_URL_VARS
+              value: {{ join "," $envs | quote }}
+            - name: GROUP_MEMBERS_AFTER
+              value: {{ join "," .Values.lightwell.groupMembersAfter | quote }}
+            - name: LW_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.lightwell.secret }}
+                  key: LW_USERNAME
+                  optional: true
+            - name: LW_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.lightwell.secret }}
+                  key: LW_PASSWORD
+                  optional: true
+            - name: LW_MAVEN_VALIDATED_REPO_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.lightwell.repositoriesConfigMap }}
+                  key: validated
+                  optional: true
+            - name: LW_MAVEN_REMEDIATED_REPO_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ .Values.lightwell.repositoriesConfigMap }}
+                  key: remediated
+                  optional: true
+          volumeMounts:
+            - name: setup
+              mountPath: /etc/nexus-lightwell
+              readOnly: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: setup
+          configMap:
+            name: nexus-lightwell-setup
+            defaultMode: 0555

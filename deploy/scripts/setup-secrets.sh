@@ -195,6 +195,24 @@ if [[ -n "${LW_USERNAME:-}" && -n "${LW_PASSWORD:-}" && -n "${LW_MAVEN_REPO_URL:
     --from-literal="LW_PASSWORD=$LW_PASSWORD" \
     --from-literal="LW_MAVEN_REPO_URL=$LW_MAVEN_REPO_URL" \
     ${LW_OSV_BASE_URL:+--from-literal="LW_OSV_BASE_URL=$LW_OSV_BASE_URL"}
+  # Nexus. The chart references nexus-lightwell and nexus-lightwell-repos
+  # and does not create them (ADR-0007), the same way the Developer Hub chart
+  # references rhdh-github. Both repository URLs are required; nothing is derived.
+  if [[ -n "${LW_MAVEN_VALIDATED_REPO_URL:-}" ]]; then
+    NEXUS_NS="${NEXUS_NS:-nexus}"
+    oc get namespace "$NEXUS_NS" >/dev/null 2>&1 || oc create namespace "$NEXUS_NS" >/dev/null
+    oc create secret generic nexus-lightwell -n "$NEXUS_NS" \
+      --from-literal="LW_USERNAME=$LW_USERNAME" \
+      --from-literal="LW_PASSWORD=$LW_PASSWORD" \
+      --dry-run=client -o yaml | oc apply -f - >/dev/null
+    oc create configmap nexus-lightwell-repos -n "$NEXUS_NS" \
+      --from-literal="validated=${LW_MAVEN_VALIDATED_REPO_URL}" \
+      --from-literal="remediated=${LW_MAVEN_REPO_URL}" \
+      --dry-run=client -o yaml | oc apply -f - >/dev/null
+    log_ok "nexus-lightwell and nexus-lightwell-repos in $NEXUS_NS"
+  else
+    log_skip "LW_MAVEN_VALIDATED_REPO_URL is unset, skipping the Nexus Lightwell repositories"
+  fi
 else
   log_skip "no Lightwell credentials, skipping lightwell-lightwell (fine on path B)"
 fi

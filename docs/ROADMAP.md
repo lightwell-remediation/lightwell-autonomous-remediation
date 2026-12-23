@@ -697,6 +697,17 @@ Tasks:
       [guide](dependency-analytics.md). Prepared 2026-12-17 (chart renders;
       not yet installed on a cluster). The plugin backend URL is the
       `rhda-backend` route.
+- [ ] **Nexus as the Lightwell Maven front end.** Two Applications: wave 7 is
+      the CoP chart (`platform-nexus`, default repositories and the chart
+      administrative user); wave 8 (`platform-nexus-lightwell`) registers the
+      validated and remediated proxies at the front of `maven-public`.
+      [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md),
+      [`specs/platform/nexus.spec.md`](../specs/platform/nexus.spec.md),
+      [guide](nexus.md). Prepared 2026-12-18. `make secrets` writes Secret
+      `nexus-lightwell` and ConfigMap `nexus-lightwell-repos`; the charts do
+      not render them. Path A builds still resolve `LW_MAVEN_REPO_URL`
+      directly until a build is pointed at `maven-public`. The OSV fetch stays
+      on Secret `lightwell-lightwell`.
 
 ### Phase 6: Multi-Agent Engine (dual-agent + LLM-as-a-Judge)
 
