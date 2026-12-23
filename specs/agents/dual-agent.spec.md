@@ -69,6 +69,16 @@ delivered.
 - THEN it is refused before doing anything
 - AND the dual-agent run and its candidates are unaffected
 
+#### Scenario: Candidates Are Listed With Their Application
+
+- GIVEN a dual-agent run against an application
+- WHEN its candidates and its combination run
+- THEN each child run carries the application label of its parent
+- AND anything that lists an application's runs by that label (the portal's
+  pipeline view) shows the children beside the parent
+- AND the claim, which lists by the same label, still counts only parents:
+  a child is never "another run" for its parent or its siblings
+
 ### Requirement: Candidates Are Independent
 
 Each candidate SHALL start from the run's checkout and baseline, and from

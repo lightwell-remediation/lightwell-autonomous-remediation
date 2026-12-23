@@ -69,7 +69,7 @@ exactly as in `remediate`.
 
 | Task | What it does | Image | Identity | Skipped when |
 |---|---|---|---|---|
-| `claim-application` | Refuses to start while another run remediates the same application. Only the parent carries the `lightwell.dev/application` label, so its own candidates never trip it | cli | `lightwell-run-claim` | — |
+| `claim-application` | Refuses to start while another run remediates the same application. Candidates and the combination carry the parent's `lightwell.dev/application` label, so Developer Hub lists them with the application; the claim skips runs labelled `lightwell.dev/candidate-of`, so they never trip it | cli | `lightwell-run-claim` | — |
 | `checkout` | Clones the requested branch once and records the commit. A replay creates an empty repository instead | agent | agent | — |
 | `baseline` | Runs the application's suite on the unmodified checkout — the same Task `remediate` uses, run once for both candidates | agent | agent | — |
 | `publish-base` | Copies the checkout (without `target/`) and the baseline to the handoff, `<run>/base/` | agent | agent | baseline red |

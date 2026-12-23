@@ -66,7 +66,10 @@ spec:
       default: ""
     - name: application
       type: string
-      description: Label-safe application, for the candidate's trace tags.
+      description: >-
+        Label-safe application, for the candidate's trace tags and the
+        lightwell.dev/application label of the child run, so the portal lists
+        it with its parent. The claim skips children (candidate-of).
       default: ""
     - name: repository
       type: string
@@ -141,6 +144,7 @@ spec:
             app.kubernetes.io/part-of: lightwell
             lightwell.dev/candidate-of: $parent
             lightwell.dev/candidate: "$(params.candidate)"
+            lightwell.dev/application: "$(params.application)"
           annotations:
             tekton.dev/auto-cleanup-pvc: "true"
           ownerReferences:
