@@ -216,10 +216,7 @@ without it TPA holds no advisory, and every SBOM, the one an application's
 GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
 2026-12-22; after the upload the same SBOM showed eleven advisories,
 GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
-`lightwell/datasets/` changes. Do **not** run `make tpa-load`: it
-needs the Lightwell credentials in the cluster, which the bootstrap no longer
-puts there ([ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)), and the
-records it uploads carry no vulnerability ([workarounds](workarounds.md)).
+`lightwell/datasets/` changes.
 Skip both on path B without TPA.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
