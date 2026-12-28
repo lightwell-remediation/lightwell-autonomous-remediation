@@ -87,8 +87,8 @@ raising only as feedback on the default.
 ### 6. MLflow tracing only works where hooks run
 
 `setup_mlflow` in the entrypoint runs `mlflow autolog claude`, which writes a
-Claude Code `Stop` hook. A headless runtime that isolates its sessions with
-`claude --bare` skips hooks, so tracing silently never happens. Setting
+Claude Code `Stop` hook. A headless runtime that isolates its sessions (with
+`claude --bare`, or as ours does with `--setting-sources ""`, ADR-0020) skips hooks, so tracing silently never happens. Setting
 `MLFLOW_TRACKING_URI` still makes the entrypoint write the service account
 token into the Claude settings for that hook.
 

@@ -26,6 +26,7 @@ One-line summaries of Accepted ADRs. Full rationale lives in [`docs/adr/`](adr/)
 - **Dependency Analytics in front of TPA (Proposed)** — [ADR-0017](adr/0017-dependency-analytics-tpa-front-end.md): `platform.rhda` runs the IDE backend in the TPA namespace after TPA; the public route is the plugin's backend URL, and the backend calls TPA with the `cli` client.
 - **Developer Hub** — [ADR-0016](adr/0016-red-hat-developer-hub.md): the portal is the 2.1 operator, cluster-wide in `rhdh-operator` on channel `fast-2.1`, plus one Backstage instance in `rhdh-idp`. Supersedes the Developer Hub row of ADR-0006.
 - **Nexus for Lightwell Maven (Proposed)** — [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md): `platform-nexus` installs the CoP chart; `platform-nexus-lightwell` registers the validated and remediated proxies at the front of `maven-public`. `make secrets` writes the proxy password and the two URLs; the charts do not.
+- **Session isolation without `--bare` (Proposed)** — [ADR-0020](adr/0020-session-isolation-without-bare.md): `--bare` gave the model three tools and a ~300-character system prompt; sessions run with `--setting-sources "" --strict-mcp-config --disable-slash-commands --tools Bash,Read,Edit,Write,Glob,Grep`, held by `agent-runtime/test/session-isolation.test.sh`.
 
 ## Observability
 
