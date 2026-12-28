@@ -10,15 +10,23 @@ is [`../rhdh-operator`](../rhdh-operator). Decision:
 | ConfigMap | `rhdh-app-config` | Title, GitHub sign-in, catalog, this cluster |
 | ConfigMap | `rhdh-dynamic-plugins` | GitHub sign-in, discovery and publish, Kubernetes, Topology, Tekton |
 | PersistentVolumeClaim | `dynamic-plugins-root` | Cache for dynamic plugins, so a restart does not reinstall them |
-| Secret | `rhdh-secrets` | `BACKEND_SECRET`. Committed value is `CHANGE_ME` |
+| Secret | `rhdh-secrets` | `BACKEND_SECRET`, random, created by `make secrets`. Not in the chart |
 | ServiceAccount | `rhdh` | Read-only identity for this cluster |
 | Secret | `rhdh-k8s-token` | Token for that service account. The API fills it in |
 | ClusterRole | `rhdh-reader` | Pods, routes, Tekton pipeline runs, and the other reads the plugins make |
 | Backstage | `developer-hub` | `rhdh.redhat.com/v1alpha5`, local database, route enabled |
 | ConsoleLink | `red-hat-developer-hub` | Application launcher entry, when `clusterDomain` is set |
 
-`BACKEND_SECRET` is a placeholder. A real value does not go in this chart
+`BACKEND_SECRET` signs the backend's service-to-service tokens, and
+`backend.auth.externalAccess` (type `legacy`) accepts a token signed with it, so
+it must not be a known value. `make secrets` creates `rhdh-secrets` with 32
+random bytes (base64url, which is how Backstage reads it) when it is missing or
+still `CHANGE_ME`, and never rotates a good one
 ([ADR-0007](../../../../../docs/adr/0007-in-cluster-credential-delivery.md)).
+
+On a cluster installed before this change, Argo CD prunes the chart's old
+`rhdh-secrets` when it syncs: run `make secrets` right after, and Developer Hub
+picks up the new value on its next restart.
 
 ## GitHub
 

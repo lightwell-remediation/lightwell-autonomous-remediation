@@ -78,8 +78,10 @@ Applications `platform-rhdh-operator` (wave 5) and `platform-rhdh` (wave 6).
 Both are on in the default values. This supersedes the Developer Hub row of
 ADR-0006 (channel `fast`, disabled, single namespace).
 
-The backend secret stays a placeholder in git. A real value is not rendered
-into the Application spec ([ADR-0007](0007-in-cluster-credential-delivery.md)).
+The backend secret is not in git. `make secrets` creates `rhdh-secrets` with a
+random value ([ADR-0007](0007-in-cluster-credential-delivery.md)); it used to be
+the placeholder `CHANGE_ME` in the chart, which made the legacy external-access
+token signable by anyone who read the repository (found 2026-12-28).
 
 ## Consequences
 

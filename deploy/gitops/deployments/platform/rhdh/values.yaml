@@ -101,10 +101,11 @@ cluster:
   tokenSecret: rhdh-k8s-token
 
 # Secret referenced by spec.application.extraEnvs.secrets. The key name is the
-# one the app config interpolates as ${BACKEND_SECRET}.
+# one the app config interpolates as ${BACKEND_SECRET}. The chart does not create
+# it: make secrets generates a random value once (ADR-0007), the way it does
+# for rhdh-github.
 backend:
   secretName: rhdh-secrets
-  secret: CHANGE_ME
 
 # Extra environment on the Backstage deployment, from the original instance
 # manifest. Disabling TLS verification is what that manifest set.
