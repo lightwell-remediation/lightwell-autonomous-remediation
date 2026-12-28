@@ -21,6 +21,9 @@ delivered a pull request: path B with no Lightwell Secret in the namespace at
 all, path A with the record fetched from Lightwell by the pipeline. Earlier
 runs, 2026-10-15 to 2026-10-26: OpenShift 4.21.36, RHOAI 3.5.1.
 
+The `prepare-demo-cluster` skill runs this whole guide on a new cluster, creates the
+Developer Hub application through its API and launches a judged remediation.
+
 | Step | What you get | Time |
 |---|---|---|
 | [0. Try it with nothing](#0-try-it-with-nothing) | Every pipeline branch replayed on a laptop | 1 min |
