@@ -8,7 +8,7 @@
 # (gitignored) with those two directories at the root of the archive, then
 # POSTs it to /api/v3/dataset.
 #
-# Run it after TPA is up, and before tpa-onboard:
+# Run it after TPA is up:
 #   make -C deploy deploy-all
 #   make -C deploy tpa-dataset-load
 #

@@ -402,8 +402,11 @@ Tasks:
       advisories and for the baseline's, and leaves `out/tpa.json`; the
       runtime appends the comparison to the pull request body. Optional
       Secret, never fatal on TPA's account. Tested against recorded
-      responses (`agent-runtime/test/tpa.test.sh`) (David)
+      responses (`agent-runtime/test/tpa.test.sh`). `validate-sbom.sh` was
+      removed 2026-12-28 with the `sbom` task (David)
 - [x] **Register the demo application's baseline.** `scripts/tpa-onboard.sh`
+      (removed 2026-12-28: the application's GitHub Action uploads its
+      inventory, and no pipeline task reads a baseline)
       uploads `sbom.json` from the default branch once, labelled
       `role=baseline`. By hand for now; the first piece of onboarding an
       application. Registered 2026-10-23: TPA lists CVE-2026-68079 as

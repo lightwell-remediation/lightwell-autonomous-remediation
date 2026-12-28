@@ -280,7 +280,7 @@ SHALL NOT upload it: the instance is not ready at the end of that command.
 - WHEN `make tpa-dataset-load` runs
 - THEN it writes a gitignored zip whose entries are `osv/*.json` and `cve/*.json`
 - AND it posts that zip to the instance's dataset API
-- AND that step is the one that precedes `make tpa-load` and `make tpa-onboard`
+- AND that step is the one that precedes `make tpa-load`
 
 #### Scenario: TPA Not Ready Yet
 

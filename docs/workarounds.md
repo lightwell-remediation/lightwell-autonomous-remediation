@@ -33,7 +33,8 @@ route. Nothing in the pipeline knows it is remote: the URL, the Keycloak
 token endpoint and an OIDC client (client-credentials grant) live in the
 optional `lightwell-tpa` Secret, filled from `secrets/secrets.env` by
 `scripts/push-secrets.sh tpa`. The application's baseline inventory is
-registered once with `scripts/tpa-onboard.sh`.
+registered once with `scripts/tpa-onboard.sh` (removed 2026-12-28; the
+application's GitHub Action uploads its inventory instead).
 
 What this costs:
 
@@ -57,10 +58,9 @@ What this costs:
 
 When TPA runs on the pipeline's cluster with the Lightwell OSV records
 loaded: point the four `TPA_*` values in `secrets/secrets.env` at it, run
-`scripts/push-secrets.sh tpa` and `scripts/tpa-onboard.sh`, and do a real run.
-The pull request's *Inventory validated in Trusted Profile Analyzer* section
-should show the vulnerability affected in the baseline and gone on the branch.
-Then delete this entry. No code changes — the instance is configuration.
+`scripts/push-secrets.sh tpa`, and do a real run.
+(Stale since 2026-12-28: the `sbom` task and its pull request section are
+gone.) Then delete this entry. No code changes — the instance is configuration.
 
 ## TPA 3.1.1 refuses Lightwell credentials mounted from a Secret
 
@@ -115,7 +115,7 @@ The importers are declared and **disabled**
 (`lightwell.importers.*` / `platform.tpa.lightwellImporters`, all false).
 
 After `make deploy-all`, once `deployment/server` in `trusted-profile-analyzer`
-is Available, and before `make tpa-load` and `make tpa-onboard`:
+is Available, and before `make tpa-load`:
 
 ```bash
 make -C deploy tpa-dataset-load

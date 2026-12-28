@@ -202,13 +202,11 @@ make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
 make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
-make tpa-onboard    # the application's baseline in TPA, once per application
 cd ..
 ```
 
-`tpa-dataset-load` and `tpa-onboard` come last because they need
-the Trusted Profile Analyzer instance up (`deployment/server` Available).
-`tpa-dataset-load` is first of the three: it zips `lightwell/datasets/osv` and
+`tpa-dataset-load` comes last because it needs the Trusted Profile Analyzer
+instance up (`deployment/server` Available). It zips `lightwell/datasets/osv` and
 `lightwell/datasets/cve` (the zip is not in git) and posts that archive. The
 Lightwell importers stay off until TPA 3.2
 ([workarounds](workarounds.md)). **`tpa-dataset-load` is required on path A**:
@@ -217,7 +215,8 @@ GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
 2026-12-22; after the upload the same SBOM showed eleven advisories,
 GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
 `lightwell/datasets/` changes.
-Skip both on path B without TPA.
+Skip it on path B without TPA. The application's own inventory reaches TPA from
+its GitHub Action, so there is no baseline to register by hand.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
@@ -399,9 +398,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   (preflight prints the Keycloak it finds), or `platform.tpa.enabled: false`
   to run without TPA: the run records that there was nothing to validate
   against and delivers without that section. On path A the importers need
-  the `LW_*` values to load the Lightwell records. The instance is written and
-  pending validation on a cluster. Register the baseline once with
-  `scripts/tpa-onboard.sh` before the first run. The same bootstrap installs
+  the `LW_*` values to load the Lightwell records. The same bootstrap installs
   Red Hat Dependency Analytics in that namespace (`platform.rhda`,
   [ADR-0017](adr/0017-dependency-analytics-tpa-front-end.md)). Its route is
   the backend URL for the IDE plugin, so a workstation analyzes against this

@@ -16,7 +16,6 @@ agent-runtime/
 ├── run-agent.sh                    # same entrypoint locally and in the container
 ├── run-suite.sh                    # the test suite, run the same way every time
 ├── generate-sbom.sh                # rebuild the inventory after a remediation
-├── validate-sbom.sh                # send it to Trusted Profile Analyzer, record the verdict
 ├── tpa.sh                          # the few TPA calls this project makes, in one place
 ├── trace-export.py                 # sends out/traces to a backend after the run
 ├── claude/                         # one permission policy per role
@@ -125,7 +124,7 @@ chmod 600 secrets/secrets.env
 | `LW_USERNAME` / `LW_PASSWORD` | local runs | Resolve the Lightwell repository through the application's `settings.xml`, and fetch an `--osv` URL. In the cluster the pipeline has neither: Maven resolves through Nexus (`MAVEN_ARGS=-gs`, ConfigMap `lightwell-maven-settings`, ADR-0019) |
 | `LW_MAVEN_REPO_URL` | for builds | The Lightwell remediated repository. The application's `settings.xml` reads it as `${env.LW_MAVEN_REPO_URL}`, so the URL is in no repository. Nexus stores the same URL as the `lightwell-remediated` proxy ([nexus.md](nexus.md)) |
 | `LW_MAVEN_VALIDATED_REPO_URL` | for Nexus | The Lightwell validated repository. Not derived from `LW_MAVEN_REPO_URL`. `make secrets` copies it into ConfigMap `nexus-lightwell-repos`. The runtime does not read it |
-| `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Validate the regenerated inventory in Trusted Profile Analyzer (`validate-sbom.sh`, `tpa-onboard.sh`). Read only by the `sbom` task's `validate` step; never reach the agent |
+| `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Trusted Profile Analyzer credentials. No pipeline task reads them since the `sbom` task and `validate-sbom.sh` were removed; `scripts/push-secrets.sh tpa` still writes them to `lightwell-tpa`. Never reach the agent |
 | `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | for PRs | Commit identity the agent uses. `push-secrets.sh` requires both |
 | `LW_OSV_BASE_URL` | path A | Directory of the Lightwell OSV records. With it, a Lightwell id such as `RHLW-2026-<hash>` is fetched by the pipeline itself |
 | `LW_REMEDIATED_VERSION` | no | The Lightwell rebuild that fixes the demo CVE. Read only by `test/fixtures.test.sh` and `scripts/verify-backport-resolves.sh` |
