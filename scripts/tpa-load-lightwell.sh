@@ -12,7 +12,9 @@
 # the importer accepts the records.
 #
 # Records come from LW_OSV_BASE_URL with the credentials in the
-# lightwell-lightwell Secret, the token from lightwell-tpa. Nothing is printed
+# lightwell-lightwell Secret, the token from lightwell-tpa. Since ADR-0019 that
+# Secret holds no credential, so the script needs LW_USERNAME and LW_PASSWORD
+# added to it by hand; `make tpa-dataset-load` is the supported load. Nothing is printed
 # but counts and record names; everything downloaded is deleted on exit.
 #
 # Usage: tpa-load-lightwell.sh [--namespace lightwell-agents] [--only <RHLW-id>...]
@@ -35,7 +37,11 @@ sec() { oc get secret "$1" -n "$ns" -o "jsonpath={.data.$2}" 2>/dev/null | base6
 LW_U="$(sec lightwell-lightwell LW_USERNAME)"; LW_P="$(sec lightwell-lightwell LW_PASSWORD)"
 LW_B="$(sec lightwell-lightwell LW_OSV_BASE_URL)"
 TPA_URL="$(sec lightwell-tpa TPA_URL)"
-[ -n "$LW_U" ] && [ -n "$LW_B" ] || { echo "no lightwell-lightwell Secret in $ns" >&2; exit 2; }
+[ -n "$LW_U" ] && [ -n "$LW_B" ] || {
+  echo "lightwell-lightwell in $ns has no LW_USERNAME/LW_OSV_BASE_URL: since ADR-0019 the cluster holds no Lightwell credential." >&2
+  echo "Use 'make tpa-dataset-load' (the supported load), or add the credentials to that Secret by hand for this one script." >&2
+  exit 2
+}
 [ -n "$TPA_URL" ] || { echo "no lightwell-tpa Secret in $ns" >&2; exit 2; }
 
 TPA_ID="$(sec lightwell-tpa TPA_CLIENT_ID)"; TPA_SECRET="$(sec lightwell-tpa TPA_CLIENT_SECRET)"

@@ -1,7 +1,7 @@
 ---
 name: provision-app-repo
 description: >-
-  Create a private application repository from the template for a new
+  Create an application repository from the template for a new
   deployment and mint a GitHub token scoped to that repository only, then
   update secrets/secrets.env and the lightwell-github Secret. Use for every
   new cluster or deployment, when GITHUB_TOKEN expired (401, "Authentication
@@ -11,7 +11,7 @@ description: >-
 
 # Provision the application repository
 
-One private copy of the template per deployment, and a token that reaches that
+One copy of the template per deployment, and a token that reaches that
 copy and nothing else. Never run the agent against the template or against a
 repository that still has an earlier run's `remediate/*` branch: a full clone
 would hand the next run the answer ([replicate.md](../../../docs/replicate.md) step 1).
@@ -67,7 +67,7 @@ On a **fresh cluster run it before `make deploy-all`**: it ends with
 namespace does not exist yet. That is expected; `secrets.env` is already
 updated and `make deploy-all` creates the Secret from it.
 
-Creates `lightwell-remediation/lw-apache-cxf-demo-<guid>` (private) from
+Creates `lightwell-remediation/lw-apache-cxf-demo-<guid>`  from
 `lw-apache-cxf-demo-template`, mints the token, writes `APP_REPO` and
 `GITHUB_TOKEN` to `secrets/secrets.env`, updates `lightwell-github`, and checks
 that the token can push to the copy, cannot write to the template, and that no
@@ -106,7 +106,6 @@ Needs the `delete_repo` scope on the `gh` login:
 ## Rules
 
 - Never print, paste or commit the token or the `.pem` (`no-secrets` skill before any commit).
-- A repository that is not private is refused.
 - After every run: never merge the agent's pull request, close it and delete its `remediate/*` branch, or tear the repo down.
 
 ## Related skills

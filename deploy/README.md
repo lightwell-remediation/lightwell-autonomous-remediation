@@ -66,7 +66,6 @@ make deploy-all     # preflight + gitops + secrets + deploy, then waits
 make build-image    # usually has nothing to start, the chain fires itself
 make validate
 make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
-make tpa-load          # path A: Lightwell records into TPA (TC-7303, docs/workarounds.md)
 make tpa-onboard       # baseline of the application in TPA, once per application
 ```
 

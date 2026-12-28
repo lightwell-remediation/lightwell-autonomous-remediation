@@ -36,7 +36,7 @@ help:
 	@echo "  make build-image    Build the agent runtime image (FORCE=1 to rebuild)"
 	@echo "  make validate       Prove the cluster can host an agent run"
 	@echo "  make tpa-dataset-load  After TPA is up: zip osv+cve and upload"
-	@echo "  make tpa-load       Load the Lightwell records into TPA (workaround TC-7303)"
+	@echo "  make tpa-load       Legacy: needs LW_* in the cluster, not part of the install"
 	@echo "  make tpa-onboard    Register the application baseline in TPA"
 	@echo ""
 	@echo "Pieces:"
@@ -91,7 +91,7 @@ deploy-all: preflight gitops secrets deploy
 	@echo "Next: make validate, once the DataScienceCluster is Ready and the"
 	@echo "runtime image has built (both start on their own, ~10 minutes)."
 	@echo "When deployment/server in trusted-profile-analyzer is Available:"
-	@echo "  make tpa-dataset-load && make tpa-load && make tpa-onboard"
+	@echo "  make tpa-dataset-load && make tpa-onboard"
 
 # After deploy-all, once deployment/server in trusted-profile-analyzer is
 # Available. Zips lightwell/datasets/osv and cve (the zip is gitignored) and

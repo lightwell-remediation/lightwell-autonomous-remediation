@@ -13,19 +13,16 @@ defines how the runtime uses it. This spec defines where both come from.
 
 ## Requirements
 
-### Requirement: One Private Repository Per Deployment
+### Requirement: One Repository Per Deployment
 
 Each deployment SHALL remediate its own repository, created from the template.
-The repository SHALL be private, and provisioning SHALL refuse a repository that
-is not.
-
 The template itself SHALL NOT be the target of a run.
 
 #### Scenario: New Deployment
 
 - GIVEN a deployment name and the template
 - WHEN provisioning runs
-- THEN a private repository named after the template and the deployment exists
+- THEN a repository named after the template and the deployment exists
 - AND `APP_REPO` in `secrets/secrets.env` names it
 
 #### Scenario: Re-run
