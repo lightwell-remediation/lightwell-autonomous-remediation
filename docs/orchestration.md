@@ -117,6 +117,30 @@ scripts/remediate.sh --replay agent-runtime/test/fixtures/scenarios/delivered
 Scenarios and what each covers:
 [`agent-runtime/test/fixtures/scenarios/README.md`](../agent-runtime/test/fixtures/scenarios/README.md).
 
+## Measuring the patch stage
+
+Patching is the least stable phase, and a full run spends twenty to thirty
+minutes and two sessions before it starts. `remediate-patch` runs only patch
+and verify, with the same Task and the same one retry, from recorded inputs:
+checkout and baseline are real, the recorded test is placed and **measured**
+(a test that passes on this checkout stops the run), and nothing is pushed.
+Its status is the verification's.
+
+```bash
+scripts/test-patch.sh --repo <owner>/<copy-of-the-cxf-template>            # one run, ~5 minutes
+scripts/test-patch.sh --repo <owner>/<copy> --runs 5 --model claude-sonnet-4-6  # five at once
+```
+
+It ends with one line per run and per attempt — patch turns, how the session
+stopped, denied tool calls, the patch state and the verification — and
+`k of N verified`. Measure before and after any change to a prompt, a policy
+or the harness flags: run to run variance is large, so one run proves little.
+
+The runs carry `lightwell.dev/patch-of`, not `lightwell.dev/application`, so
+they never hold the claim a real run on the same application takes. Inputs:
+[`agent-runtime/test/fixtures/patch-inputs/`](../agent-runtime/test/fixtures/patch-inputs/README.md).
+Contract: [orchestration-strategy.spec.md — The Patch Stage Can Be Measured on Its Own](../specs/agents/orchestration-strategy.spec.md).
+
 ## Setting the namespace up
 
 Two prerequisites, both of which fail in misleading ways if skipped:

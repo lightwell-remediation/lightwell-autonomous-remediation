@@ -422,6 +422,53 @@ Status).
 - THEN it exits non-zero
 - AND the phase that stopped it is identifiable from its output
 
+### Requirement: The Patch Stage Can Be Measured on Its Own
+
+The orchestration SHALL be able to run patch and verify, with their bounded
+retry, from recorded analysis and demonstration inputs, against a real
+checkout and a real baseline, without starting the analysis or the
+demonstration sessions and without delivering anything.
+
+Patching is where runs are least stable: the same inputs have produced a
+verified change, a version bump that leaves the exploit test red, and a
+session that spent its whole turn budget without writing its document. A
+change meant to make it more stable can only be judged by running it several
+times, and a full run spends twenty to thirty minutes and two sessions before
+patching even starts. Holding the inputs fixed also makes two attempts
+comparable: what differs between them is the patch stage and nothing before
+it.
+
+The recorded inputs are documents and the test the demonstration wrote, not
+verdicts. Whether that test fails against the unmodified application is
+measured again in the run, by the runtime, exactly as after a real
+demonstration ([`exploit-test-generation.spec.md`](exploit-test-generation.spec.md)
+— The Test Must Fail Before the Change).
+
+#### Scenario: Patch and Verify From Recorded Inputs
+
+- GIVEN a recorded analysis, a recorded test intent and the test it names
+- AND an application whose suite is green on the unmodified checkout
+- WHEN the patch stage is run on its own
+- THEN the application is cloned and its baseline measured as in a full run
+- AND the test is placed and measured, and the run continues only if it fails
+- AND patch and verify run with the same bounded retry as in a full run
+- AND no analysis or demonstration session is started
+
+#### Scenario: Nothing Leaves the Run
+
+- GIVEN a patch-stage run, verified or not
+- WHEN it completes
+- THEN no branch is pushed and no pull request is opened
+- AND its outcome is the verification's: success only where it verified
+- AND its sessions are traced like a full run's
+
+#### Scenario: Recorded Inputs That No Longer Apply
+
+- GIVEN recorded inputs whose test passes against the unmodified checkout
+- WHEN the patch stage is run on its own
+- THEN it stops before patching
+- AND says the recorded test demonstrates nothing on this checkout
+
 ## What the implementation has to face
 
 Established against the Phase 0.5 cluster. These were written before the
