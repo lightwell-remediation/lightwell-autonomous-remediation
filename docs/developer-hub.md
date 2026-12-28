@@ -26,6 +26,26 @@ The previous cluster stops signing in, which is expected. The GitHub **App** use
 for organization import and publish (`GITHUB_APP_*_INTEGRATION`) has no URL to
 change.
 
+## 2a. The same, from the command line
+
+`scripts/dh-create-app.sh <name>` fills the template in through the
+Scaffolder API (`POST /api/scaffolder/v2/tasks`), with every cluster value read
+from the cluster, and waits for the task. The result is what the form gives: the
+repository, the four `TPA_*` Actions variables, the `TPA_OIDC_CLIENT_SECRET`
+Actions secret and the catalog entry (validated 2026-12-28 on ln5ds).
+
+```bash
+scripts/dh-create-app.sh <name> --check     # sign in and find the template, create nothing
+scripts/dh-create-app.sh <name>             # create it; prints the repository URL
+```
+
+It signs in with the legacy external-access token the chart configures
+(`backend.auth.externalAccess`, secret `BACKEND_SECRET` in `rhdh-secrets`): a
+10-minute HS256 JWT with `sub: backstage-server`. Backstage reads the secret as
+base64url and signs with the decoded bytes, and the script does the same
+([Backstage auth architecture](https://github.com/backstage/backstage/blob/master/beps/0003-auth-architecture-evolution/README.md)).
+The template publishes the repository **public**.
+
 ## 2. Create the application from the software template
 
 Sign in with GitHub, then **Create** and pick the Lightwell software template
