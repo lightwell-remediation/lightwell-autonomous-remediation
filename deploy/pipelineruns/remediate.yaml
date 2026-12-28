@@ -37,7 +37,7 @@ spec:
     # against a cold dependency cache adds more than fifteen.
     pipeline: 1h0m0s
   # Your own copy of the application, never the public template (see
-  # docs/replicate.md). With Lightwell: a private copy of
+  # docs/replicate.md). With Lightwell: a copy of
   # lw-apache-cxf-demo-template and a record exported from Lightwell. Without
   # it: a copy of document-intake-service and the public record, for example
   # https://api.osv.dev/v1/vulns/GHSA-hfrx-6qgj-fp6c (also committed under

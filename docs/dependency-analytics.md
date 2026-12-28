@@ -120,7 +120,7 @@ the database and the cache. Delete the PVCs `rhda-backend-postgresql` and
 | Pod `CreateContainerConfigError` on `oidc-cli` or `rhda-backend-postgresql` | `make secrets` has not created them | `make -C deploy secrets` |
 | Deployment not Ready, ImageStream has no tag | The Maven build has not finished | `oc logs bc/rhda-backend -n trusted-profile-analyzer` |
 | Plugin still reports the hosted service | The backend URL setting was not changed | Set `redhat.dependency.analytics.exhort.backendUrl` to the route |
-| Report has no TPA vulnerabilities | TPA has no records yet, or the `cli` token is rejected | `make tpa-load`, then restart `deployment/server` if the realm was reimported (see the [TPA chart](../deploy/gitops/deployments/platform/tpa/README.md)) |
+| Report has no TPA vulnerabilities | TPA has no records yet, or the `cli` token is rejected | `make tpa-dataset-load`, then restart `deployment/server` if the realm was reimported (see the [TPA chart](../deploy/gitops/deployments/platform/tpa/README.md)) |
 
 ## References
 

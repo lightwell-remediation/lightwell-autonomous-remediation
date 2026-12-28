@@ -1,4 +1,4 @@
-# ADR-0012: One Private Repository Per Deployment, Token From a GitHub App
+# ADR-0012: One Repository Per Deployment, Token From a GitHub App
 
 ## Status
 Proposed
@@ -48,7 +48,7 @@ key and exchanges it for an installation token restricted to one repository
 
 ## Decision
 
-Option A. `scripts/provision-app-repo.sh` creates a private repository from the
+Option A. `scripts/provision-app-repo.sh` creates a repository from the
 template per deployment, adds it to the App installation, mints a token scoped
 to it and writes `APP_REPO` and `GITHUB_TOKEN` to `secrets/secrets.env` and the
 `lightwell-github` Secret. `scripts/run-remediation.sh` renews the token before
@@ -80,7 +80,7 @@ The Secret keeps the same keys, so the runtime is unchanged.
 
 **2026-11-18**, RHDP cluster, OpenShift 4.22, path A:
 
-- The copy is created private from the template, and the token is minted and
+- The copy is created from the template, and the token is minted and
   written to `secrets/secrets.env` and the `lightwell-github` Secret
 - The token reads its repository with contents and pull requests write, cannot
   see another private repository of the organization (404), and cannot write to

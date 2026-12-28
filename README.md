@@ -94,7 +94,7 @@ only).
 |---|---|
 | OpenShift 4.19+, cluster-admin | 16 CPU / 48 GiB minimum, no GPU. Validated on RHDP *Field Sourced Content – OpenShift Base*, OCP 4.22 |
 | RHDP MaaS API key **with access to `claude-sonnet-4-6`** | The model every run was validated with. Not enabled for a MaaS key by default: request access to it |
-| Your own copy of the application | From a template; **private** on path A, since the agent's pull requests show Lightwell data |
+| Your own copy of the application | From a template, one per deployment |
 | GitHub fine-grained PAT | Scoped to that copy |
 | Lightwell credentials | Path A only |
 
@@ -150,6 +150,7 @@ secrets/         Credential template — real values are gitignored
 - [Replicate the demo](docs/replicate.md)
 - [Cluster bootstrap](deploy/README.md)
 - [Dependency Analytics](docs/dependency-analytics.md) — IDE plugin backend for the in-cluster Trusted Profile Analyzer
+- [Developer Hub](docs/developer-hub.md) — OAuth callback per cluster and onboarding an application from the template
 - [Nexus](docs/nexus.md) — Maven repository manager; the Lightwell proxies are a second Application
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)

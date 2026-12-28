@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# provision-app-repo.sh — one private application repository per deployment,
+# provision-app-repo.sh — one application repository per deployment,
 # and a GitHub token that can reach that repository and nothing else.
 #
 # The agent clones the application, pushes a branch and opens a pull request,
@@ -7,7 +7,7 @@
 # still holds an earlier run's remediate/* branch (a full clone would hand the
 # next run the answer — docs/replicate.md step 1). This script:
 #
-#   1. creates <owner>/<template>-<name> as a PRIVATE copy of the template
+#   1. creates <owner>/<template>-<name> as a copy of the template
 #   2. adds that repository to the GitHub App installation
 #   3. mints an installation token scoped to that repository only (valid 1 h)
 #   4. writes APP_REPO and GITHUB_TOKEN into secrets/secrets.env
@@ -179,17 +179,15 @@ if [ "$mode" = "teardown" ]; then
   die "could not delete $app_repo — gh needs the delete_repo scope: gh auth refresh -h github.com -s delete_repo"
 fi
 
-# ---- 1. create the private copy -------------------------------------------
+# ---- 1. create the copy -------------------------------------------
 if [ "$mode" = "provision" ]; then
   if gh repo view "$app_repo" >/dev/null 2>&1; then
     log "repository exists, reusing it"
   else
     gh repo create "$app_repo" --private --template "$GH_APP_OWNER/$template_name" >/dev/null \
       || die "could not create $app_repo from $GH_APP_OWNER/$template_name"
-    log "created $app_repo (private, from $template_name)"
+    log "created $app_repo (from $template_name)"
   fi
-  [ "$(gh repo view "$app_repo" --json isPrivate --jq .isPrivate)" = "true" ] \
-    || die "$app_repo is not private — a public copy would publish every pull request"
 fi
 
 repo_id=""

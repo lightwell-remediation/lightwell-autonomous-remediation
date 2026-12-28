@@ -68,8 +68,6 @@ run against the template itself.
 | | Path A — with Lightwell | Path B — without Lightwell |
 |---|---|---|
 | Template | [`lw-apache-cxf-demo-template`](https://github.com/lightwell-remediation/lw-apache-cxf-demo-template) | [`document-intake-service`](https://github.com/lightwell-remediation/document-intake-service) |
-| Your copy | **Must be private** | Private recommended |
-| Why | Every pull request the agent opens shows Lightwell-only data: the rebuild's version in `pom.xml`, the Lightwell advisory id in the body | No Lightwell data, but a pull request or a leftover branch hands the next run the answer |
 
 ```bash
 # Path A
@@ -204,12 +202,11 @@ make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
 make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
-make tpa-load       # path A only: Lightwell records into TPA (workaround TC-7303)
 make tpa-onboard    # the application's baseline in TPA, once per application
 cd ..
 ```
 
-`tpa-dataset-load`, `tpa-load` and `tpa-onboard` come last because they need
+`tpa-dataset-load` and `tpa-onboard` come last because they need
 the Trusted Profile Analyzer instance up (`deployment/server` Available).
 `tpa-dataset-load` is first of the three: it zips `lightwell/datasets/osv` and
 `lightwell/datasets/cve` (the zip is not in git) and posts that archive. The
@@ -219,10 +216,11 @@ without it TPA holds no advisory, and every SBOM, the one an application's
 GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
 2026-12-22; after the upload the same SBOM showed eleven advisories,
 GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
-`lightwell/datasets/` changes. `tpa-load` still sends the broader Lightwell
-record set through the API, because the importer rejects their
-`Red Hat Lightwell:Maven` ecosystem, and it needs the `LW_*` credentials.
-Skip all three on path B without TPA.
+`lightwell/datasets/` changes. Do **not** run `make tpa-load`: it
+needs the Lightwell credentials in the cluster, which the bootstrap no longer
+puts there ([ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)), and the
+records it uploads carry no vulnerability ([workarounds](workarounds.md)).
+Skip both on path B without TPA.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
@@ -233,6 +231,11 @@ Applications are Synced and Healthy (Developer Hub, Nexus, and the Lightwell reg
 runtime image is built in the internal registry, and two agent-shaped tasks
 run in parallel against MaaS. Details, presets for a cluster that already has
 RHOAI, and what is deliberately not GitOps: [deploy/README.md](../deploy/README.md).
+
+**Developer Hub (optional for the run, needed to onboard the application).**
+Before signing in, point the GitHub OAuth app at the new cluster, then create
+the application from the software template:
+[developer-hub.md](developer-hub.md).
 
 ## 4. The remediation pipeline
 
@@ -324,14 +327,16 @@ scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vul
 
 Watch it in the console under **Pipelines** in `lightwell-agents`. The
 phases: claim → analyse → baseline → demonstrate → patch and verify (one
-bounded retry) → regenerate the SBOM → deliver → outcome.
+bounded retry) → deliver → outcome.
 
 What success looks like:
 
 - The run ends `delivered` and prints the pull request URL.
 - The pull request contains the exploit test (red before the change, green
-  after), the source change, the regenerated `sbom.json`, and a body that says
-  what was proven and what was not.
+  after), the source change, a `chore(release)` commit that sets the version, and
+  a body that says what was proven and what was not. The application's own
+  GitHub Action regenerates the SBOM and uploads it to TPA when the pull
+  request opens ([orchestration.md](orchestration.md)).
 - Path A moves Apache CXF to the Lightwell rebuild; path B moves
   `commons-fileupload` to the release the record names, plus the code change
   that turns its new limit on.
@@ -388,7 +393,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   no CI on the generated branch. Both are Milestone 2.
 - **No Agent Sandbox / OpenShell yet.** The agent's isolation is the pod plus
   a per-role permission policy ([agent-runtime.md](agent-runtime.md)).
-- **Developer Hub needs two GitHub applications before install.** The operator and the instance come up with the bootstrap ([ADR-0016](adr/0016-red-hat-developer-hub.md)). Create an OAuth app for sign-in and a GitHub App for organization import, discovery and template publish, and put both in `secrets/secrets.env` before `make secrets`. Add `RHDH_GITHUB_TOKEN`, a long-lived token on the whole organization that the integration uses to read the catalog and publish templates; the agents' `GITHUB_TOKEN` lasts one hour and sees one repository, and a template run with it fails with `401 Unauthorized`. The chart only references `rhdh-github`. The instance loads the catalog location from the chart (domains, systems, groups, users and software templates), caches dynamic plugins on a PersistentVolumeClaim, and Topology and Tekton read this cluster. The catalog entities themselves are not files in the chart.
+- **Developer Hub needs two GitHub applications before install.** Per cluster, the OAuth app's callback must be changed to its route ([developer-hub.md](developer-hub.md)). The operator and the instance come up with the bootstrap ([ADR-0016](adr/0016-red-hat-developer-hub.md)). Create an OAuth app for sign-in and a GitHub App for organization import, discovery and template publish, and put both in `secrets/secrets.env` before `make secrets`. Add `RHDH_GITHUB_TOKEN`, a long-lived token on the whole organization that the integration uses to read the catalog and publish templates; the agents' `GITHUB_TOKEN` lasts one hour and sees one repository, and a template run with it fails with `401 Unauthorized`. The chart only references `rhdh-github`. The instance loads the catalog location from the chart (domains, systems, groups, users and software templates), caches dynamic plugins on a PersistentVolumeClaim, and Topology and Tekton read this cluster. The catalog entities themselves are not files in the chart.
 - **Trusted Profile Analyzer needs a Keycloak and ODF.** The bootstrap
   installs TPA in the same cluster (`platform.tpa`,
   [ADR-0013](adr/0013-trusted-profile-analyzer-in-cluster.md)), signs it in
