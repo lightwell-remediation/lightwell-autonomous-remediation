@@ -148,6 +148,13 @@ if oc get ns "$RHDH_NS" >/dev/null 2>&1; then
     oc get secret rhdh-github -n "$RHDH_NS" >/dev/null 2>&1 \
       && log_ok "secret rhdh-github" \
       || fail "no secret rhdh-github in $RHDH_NS, run make secrets"
+    backend="$(oc get secret rhdh-secrets -n "$RHDH_NS" -o jsonpath='{.data.BACKEND_SECRET}' 2>/dev/null | base64 -d 2>/dev/null)"
+    if [[ -z "$backend" || "$backend" == "CHANGE_ME" ]]; then
+      fail "rhdh-secrets/BACKEND_SECRET is missing or the placeholder: run make secrets"
+    else
+      log_ok "secret rhdh-secrets (random backend secret)"
+    fi
+    unset backend
   else
     fail "no Backstage CRD, the Developer Hub operator has not installed it"
   fi

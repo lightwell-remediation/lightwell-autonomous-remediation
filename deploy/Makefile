@@ -37,7 +37,6 @@ help:
 	@echo "  make validate       Prove the cluster can host an agent run"
 	@echo "  make tpa-dataset-load  After TPA is up: zip osv+cve and upload"
 	@echo "  make tpa-load       Legacy: needs LW_* in the cluster, not part of the install"
-	@echo "  make tpa-onboard    Register the application baseline in TPA"
 	@echo ""
 	@echo "Pieces:"
 	@echo "  make gitops         Install the GitOps operator and configure ArgoCD"
@@ -91,12 +90,12 @@ deploy-all: preflight gitops secrets deploy
 	@echo "Next: make validate, once the DataScienceCluster is Ready and the"
 	@echo "runtime image has built (both start on their own, ~10 minutes)."
 	@echo "When deployment/server in trusted-profile-analyzer is Available:"
-	@echo "  make tpa-dataset-load && make tpa-onboard"
+	@echo "  make tpa-dataset-load"
 
 # After deploy-all, once deployment/server in trusted-profile-analyzer is
 # Available. Zips lightwell/datasets/osv and cve (the zip is gitignored) and
 # posts it. Importers stay off until TPA 3.2 (docs/workarounds.md).
-# Runs before tpa-load and tpa-onboard.
+# Runs before tpa-load.
 tpa-dataset-load:
 	@../scripts/tpa-dataset-load.sh --namespace $(AGENT_NS)
 
@@ -113,9 +112,6 @@ maas-key:
 # Application healthy, and make secrets before it. Re-runnable.
 tpa-load:
 	@../scripts/tpa-load-lightwell.sh --namespace $(AGENT_NS)
-
-tpa-onboard:
-	@../scripts/tpa-onboard.sh
 
 build-image:
 	@scripts/build-image.sh --namespace $(AGENT_NS) $(if $(FORCE),--force,)

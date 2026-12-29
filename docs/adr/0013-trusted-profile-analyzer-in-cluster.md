@@ -63,7 +63,7 @@ Keycloak and the `TrustedProfileAnalyzer` instance, from
   advisories are the curated files in `lightwell/datasets/osv` and
   `lightwell/datasets/cve`. After the instance is up, `make tpa-dataset-load`
   zips that set (the zip is not in git) and posts it to the dataset API,
-  before `make tpa-load` and `make tpa-onboard`. Turn the importers on with
+  before `make tpa-load`. Turn the importers on with
   3.2.
 - **Credentials** are created by `make secrets` ([ADR-0007](0007-in-cluster-credential-delivery.md)),
   generated once and never rotated by a re-run: database, the `cli` client

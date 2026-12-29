@@ -200,6 +200,26 @@ else
   log_ok "rhdh-github in $RHDH_NS (Developer Hub sign-in, discovery and template publish)"
 fi
 
+# Developer Hub's backend secret. backend.auth.externalAccess (legacy) accepts a
+# service token signed with it, so a value known from git would let anyone with
+# the route start scaffolder tasks that publish repositories with the
+# organization's token. Random, created once: an existing good value is kept,
+# since changing it restarts nothing on its own and invalidates tokens in use.
+# Backstage reads it as base64url, hence the alphabet.
+oc get namespace "$RHDH_NS" >/dev/null 2>&1 || oc create namespace "$RHDH_NS" >/dev/null
+current_backend="$(oc get secret rhdh-secrets -n "$RHDH_NS" -o jsonpath='{.data.BACKEND_SECRET}' 2>/dev/null | base64 -d 2>/dev/null || true)"
+if [[ -n "$current_backend" && "$current_backend" != "CHANGE_ME" ]]; then
+  log_ok "rhdh-secrets in $RHDH_NS (backend secret kept)"
+else
+  new_backend="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
+  oc create secret generic rhdh-secrets -n "$RHDH_NS" \
+    --from-literal="BACKEND_SECRET=$new_backend" \
+    --dry-run=client -o yaml | oc apply -f - >/dev/null
+  unset new_backend
+  log_ok "rhdh-secrets in $RHDH_NS (random backend secret)"
+fi
+unset current_backend
+
 # The pipeline holds no Lightwell credential (ADR-0019): Maven resolves the
 # rebuilds through Nexus, and the record is a dataset file mounted as a
 # ConfigMap. lightwell-lightwell keeps only the OSV base URL, which

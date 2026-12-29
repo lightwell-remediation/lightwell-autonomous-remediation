@@ -3,7 +3,7 @@ Red Hat Developer Hub instance {{ .Values.instance.name }} in {{ .Values.namespa
 The operator creates the route once the Backstage CR is reconciled.
 With clusterDomain set, the route is also an application launcher entry.
 
-Replace backend.secret before anyone signs in. The committed value is a placeholder.
+The backend secret {{ .Values.backend.secretName }} is created by make secrets with a random value, not by this chart.
 Sign-in, organization import and template publish read {{ .Values.github.secretName }}.
 That secret is created by make secrets from two GitHub applications, not by this chart.
 The instance stays unready until the secret exists.

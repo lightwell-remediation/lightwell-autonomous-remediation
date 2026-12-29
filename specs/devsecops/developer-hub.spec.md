@@ -50,8 +50,9 @@ The instance SHALL run in the namespace `rhdh-idp`.
 The chart that deploys it SHALL be `deploy/gitops/deployments/platform/rhdh`.
 
 The instance SHALL mount an application config, a dynamic-plugins config and a
-backend secret, and SHALL expose a route. The committed backend secret value
-SHALL be a placeholder, not a credential.
+backend secret, and SHALL expose a route. The chart SHALL NOT contain the
+backend secret: `make secrets` SHALL create it with a random value, and SHALL
+replace the placeholder `CHANGE_ME` but never rotate another value.
 
 The instance SHALL sign users in with the GitHub OAuth application. A guest
 session MAY remain available.
@@ -67,8 +68,9 @@ session MAY remain available.
 #### Scenario: No Credential In The Chart
 
 - GIVEN the instance chart rendered from the committed values
-- WHEN the backend secret is read
-- THEN `BACKEND_SECRET` is the placeholder `CHANGE_ME`
+- WHEN its resources are listed
+- THEN no Secret named `rhdh-secrets` is among them
+- AND `make secrets` creates it with a random `BACKEND_SECRET` that is not `CHANGE_ME`
 
 ### Requirement: Two Argo CD Applications
 

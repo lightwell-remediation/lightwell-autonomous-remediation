@@ -46,7 +46,6 @@ RUN curl -fsSL "https://github.com/anchore/syft/releases/download/v${SYFT_VERSIO
 COPY agent-runtime/run-agent.sh /usr/local/bin/run-agent.sh
 COPY agent-runtime/run-suite.sh /usr/local/bin/run-suite.sh
 COPY agent-runtime/generate-sbom.sh /usr/local/bin/generate-sbom.sh
-COPY agent-runtime/validate-sbom.sh /usr/local/bin/validate-sbom.sh
 COPY agent-runtime/tpa.sh /usr/local/bin/tpa.sh
 COPY agent-runtime/trace-export.py /usr/local/bin/trace-export.py
 COPY agent-runtime/lib/ /opt/agent-runtime/lib/
@@ -76,7 +75,6 @@ ENV SECRETS_FILE=/dev/null \
     GOVERNED_ARTIFACTS=/opt/agent-runtime/lib/governed-artifacts.js \
     RUN_SUITE=/usr/local/bin/run-suite.sh \
     GENERATE_SBOM=/usr/local/bin/generate-sbom.sh \
-    VALIDATE_SBOM=/usr/local/bin/validate-sbom.sh \
     TPA=/usr/local/bin/tpa.sh \
     TPA_VERDICT=/opt/agent-runtime/lib/tpa-verdict.js \
     TPA_SECTION=/opt/agent-runtime/lib/tpa-section.js \
@@ -92,7 +90,7 @@ ENV SECRETS_FILE=/dev/null \
 # check-result.js or settings.json would be able to mark its own run green.
 RUN mkdir -p /home/claude-agent/.m2 \
  && chmod 0755 /usr/local/bin/run-agent.sh /usr/local/bin/run-suite.sh \
-                /usr/local/bin/generate-sbom.sh /usr/local/bin/validate-sbom.sh \
+                /usr/local/bin/generate-sbom.sh \
                 /usr/local/bin/tpa.sh /usr/local/bin/trace-export.py \
  && chmod 0755 /opt/agent-runtime/lib/api-signatures.sh \
  && chgrp -R 0 /home/claude-agent/.m2 /opt/agent-runtime \

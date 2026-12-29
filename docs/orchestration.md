@@ -242,5 +242,6 @@ to Kubeflow. Use `pipelines.tekton.dev`.
   that would have gone red is not published to the demo repository
   (ROADMAP — Out of scope for Milestone 1).
 - **TPA on this cluster.** The pipeline no longer uploads an inventory to TPA
-  (the `sbom` task was removed); `scripts/tpa-onboard.sh` still registers the
-  application's baseline once.
+  (the `sbom` task was removed, and with it `validate-sbom.sh` and
+  `scripts/tpa-onboard.sh`). The application's own GitHub Action uploads its
+  inventory to TPA.
