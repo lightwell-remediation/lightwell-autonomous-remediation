@@ -151,12 +151,31 @@ Prerequisites:
   either, no DSPA is instantiated, and Tekton is what Triggers and Developer
   Hub plug into. Argo Workflows has real loops but is only present as RHOAI's
   internals, which is not a supported dependency.
-- [ ] **Measure the patch stage on its own.** `remediate-patch` and
+- [x] **Measure the patch stage on its own.** `remediate-patch` and
   `scripts/test-patch.sh` run patch and verify with their retry from recorded
   inputs (`agent-runtime/test/fixtures/patch-inputs/`), real checkout and
-  baseline, nothing delivered, about five minutes a run. Written 2026-12-28;
-  pending its first run on a cluster and a baseline of `k of N verified`
-  before the stability fixes (David)
+  baseline, nothing delivered, 6 to 13 minutes a run. Baseline on ln5ds
+  (2026-12-28, claude-sonnet-4-6): 3 of 4 verified under `--bare`, 4 of 4
+  once the session got the tools its prompts name
+  ([ADR-0020](adr/0020-session-isolation-without-bare.md)). In both, 0 of 4
+  verified on the first attempt (David)
+- [ ] **Possible improvement: let patching run the exploit test.** Every
+  first patch attempt measured on 2026-12-28 (8 of 8) failed verification the
+  same way: the version moved, the source changed, and the exploit test still
+  failed. Patching may only compile (`settings.patch.json`, the Non-Goals of
+  [code-patching.spec.md](../specs/agents/code-patching.spec.md)), so it learns
+  that only from verify, and the retry pays for it with a whole extra attempt
+  (about 5 minutes and $0.3 to $0.8). Proposal:
+  - allow only `mvn -B test -Dtest=<the exploit-intent class>`, not the suite.
+    Verify still runs the full suite and decides.
+  - add a deterministic gate that fails patching if the exploit test file
+    differs from what demonstrate left, so the feedback loop cannot be closed
+    by editing the test (today only the prompt forbids it).
+  - change the spec's Non-Goal and the patch prompt accordingly.
+  - measure it with `scripts/test-patch.sh`. Success means more than 0 of 4
+    verified on the first attempt, with turns roughly the same.
+
+  Not started; on hold by decision on 2026-12-29
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by
