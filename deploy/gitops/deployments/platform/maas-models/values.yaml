@@ -23,6 +23,9 @@ tokenRateLimit:
   window: 1m
 
 # endpoint is a host, not a URL. Left empty, the provider is not created.
+# api is the ExternalProvider's provider type, which decides the headers the
+# gateway sends upstream. Default openai (Authorization: Bearer). EnMaaS needs
+# anthropic: it refuses Bearer and wants x-api-key and anthropic-version.
 providers:
   - name: tmm-maas
     endpoint: ""
@@ -30,6 +33,10 @@ providers:
   - name: redhat-maas
     endpoint: ""
     secretName: redhat-maas-credentials
+  - name: enmaas
+    api: anthropic
+    endpoint: ""
+    secretName: enmaas-credentials
 
 # One ExternalModel per model and protocol. The name is what a run passes as
 # --model-a / --model-b / --judge-model. Name the Messages-protocol entry of a
@@ -56,3 +63,13 @@ models:
     apiFormat: messages
     path: /v1/messages
     targetModel: claude-opus-4-6
+  - name: glm-5-3-messages
+    provider: enmaas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: rits/zai-org/glm-5-3
+  - name: muse-spark-open-messages
+    provider: enmaas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4

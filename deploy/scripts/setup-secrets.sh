@@ -95,7 +95,7 @@ apply_secret lightwell-maas \
 # ExternalProvider reads it. A key that is not set is skipped: the provider is
 # then not created either (empty endpoint in platform.maas.models.providers).
 # MAAS_BASE_URL / MAAS_API_KEY above are the in-cluster MaaS and a key minted
-# on it, a different thing from these two.
+# on it, a different thing from these.
 # ---------------------------------------------------------------------------
 MAAS_MODELS_NS="${MAAS_MODELS_NS:-llm-d-demo}"
 upstream_provider_secret() {
@@ -110,6 +110,7 @@ upstream_provider_secret() {
 }
 upstream_provider_secret tmm-maas-credentials "${TMM_API_KEY:-}"
 upstream_provider_secret redhat-maas-credentials "${MAAS_UPSTREAM_API_KEY:-}"
+upstream_provider_secret enmaas-credentials "${ENMAAS_API_KEY:-}"
 
 if [[ -n "${GITHUB_TOKEN:-}" && "${GITHUB_TOKEN}" != "CHANGE_ME" ]]; then
   apply_secret lightwell-github \
