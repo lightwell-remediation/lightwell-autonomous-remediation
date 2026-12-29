@@ -70,6 +70,16 @@ the harness output budget rather than leave it at the harness default. The cap
 SHALL be overridable, because the usable value is the pinned model's throughput
 times the gateway window.
 
+A model served through a gateway without that window, and that reasons before
+it answers, SHALL get a budget large enough for the reasoning plus the reply.
+
+#### Scenario: Reasoning Model Behind Another Gateway
+
+- GIVEN a model not named `claude-*`, served through EnMaaS
+- WHEN a session of any role runs
+- THEN the output budget is 32000, not the hosted MaaS's 2048 or 4096
+- AND a reply is not cut short by reasoning that used up the budget
+
 #### Scenario: Reply Would Exceed The Gateway Window
 
 - GIVEN a model whose throughput cannot produce the harness default output

@@ -688,6 +688,14 @@ Claude Code asks for 32,000 and every long reply dies on the wall, surfacing as
 a retry storm rather than a clear error. Raise it only after measuring the model
 you pinned. Model choice is likewise a throughput decision, not a price one.
 
+That window belongs to the Red Hat hosted MaaS, which serves the `claude-*`
+models, directly or behind the in-cluster MaaS. Models not named `claude-*`
+(GLM 5.3 and Muse Spark Open through EnMaaS, [in-cluster-maas.md](in-cluster-maas.md))
+go through a different gateway, and they are reasoning models. They spend output
+tokens thinking before they answer, so a small cap returns an empty reply. They
+get 32000 in every role, Claude Code's own default. Set
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS` beforehand to override either value.
+
 This is an infrastructure limit; raising the route timeout on the MaaS instance
 removes it.
 

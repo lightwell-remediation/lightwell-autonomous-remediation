@@ -254,9 +254,22 @@ esac
 # window. It would not with a slower model — the ceiling is throughput times
 # the gateway's ~60s, not a number — so this rises with the model, not on
 # principle. analyze stays at 2048 because it has never needed more.
-case "$ROLE" in
-  demonstrate|patch|verify|deliver|judge) default_output_tokens=4096 ;;
-  *)                            default_output_tokens=2048 ;;
+#
+# The window is the Red Hat hosted MaaS's, which serves the claude-* models
+# (directly or behind the in-cluster MaaS). The models not named claude-*
+# (GLM 5.3 and Muse Spark Open through EnMaaS) come through another gateway,
+# and they are reasoning models: they spend output tokens thinking before they
+# answer, so a small cap returns an empty reply (stop_reason max_tokens). They
+# get Claude Code's own default, 32000, well inside EnMaaS's limit (up to the
+# remaining context; 131072 is its documented practical ceiling).
+case "$MAAS_MODEL" in
+  claude-*)
+    case "$ROLE" in
+      demonstrate|patch|verify|deliver|judge) default_output_tokens=4096 ;;
+      *)                            default_output_tokens=2048 ;;
+    esac
+    ;;
+  *) default_output_tokens=32000 ;;
 esac
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-$default_output_tokens}"
 

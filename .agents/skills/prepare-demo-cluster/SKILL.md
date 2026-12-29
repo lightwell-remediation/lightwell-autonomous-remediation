@@ -91,7 +91,9 @@ platform:
 ```
 
 A provider with an empty endpoint is not created, nor its models. The list
-replaces the chart's, so keep all three entries.
+replaces the chart's, so keep all three entries. Never commit the hosts or
+write them into a tracked file: the repository is public
+([in-cluster-maas.md](../../../docs/in-cluster-maas.md#enable-it)).
 
 Never reuse the previous cluster's file: it carried its domain and a feature
 branch. Then `make -C deploy preflight` must say `preflight passed`.

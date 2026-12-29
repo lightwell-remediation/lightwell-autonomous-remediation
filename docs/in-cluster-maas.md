@@ -29,6 +29,13 @@ the Route's certificate is publicly trusted so pods call it without extra CA.
 
 In `deploy/values/local.yaml` (gitignored):
 
+**The provider hosts are not in git, on purpose.** This repository is public,
+and the hosts of the TMM MaaS and EnMaaS are internal services. The charts ship
+every provider with `endpoint: ""`, and a provider with no endpoint is not
+created. Get the hosts from the team, and write them only in `local.yaml`, next
+to the cluster's domain. The Red Hat hosted MaaS host is the one in
+`MAAS_BASE_URL` of your hosted-MaaS key, without `https://`.
+
 ```yaml
 platform:
   maas:
