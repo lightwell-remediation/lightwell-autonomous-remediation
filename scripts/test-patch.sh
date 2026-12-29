@@ -12,6 +12,7 @@
 # Usage:
 #   test-patch.sh --repo <owner/repo> [--fixture <dir>] [--model <id>]
 #                 [--runs <n>] [--sequential] [--image <ref>] [--no-follow]
+#                 [--node-selector <key=value>]
 #
 #   --repo        the application to clone. It must be one the recorded test
 #                 fits: for the default fixture, a copy of the Apache CXF
@@ -19,9 +20,17 @@
 #                 Nothing is pushed to it.
 #   --fixture     recorded inputs, default
 #                 agent-runtime/test/fixtures/patch-inputs/cxf-hello-world-cve-2026-68079
-#   --model       default: the MaaS Secret's model
-#   --runs        how many runs, default 1. They run at the same time unless
-#                 --sequential; each is one agent pod and one MaaS session
+#   --model       default: the MaaS Secret's model. A comma-separated list
+#                 (glm-5-3-messages,muse-spark-open-messages) runs every model,
+#                 --runs times each, and the summary names the model per run
+#   --runs        how many runs per model, default 1. They run at the same
+#                 time unless --sequential; each is one agent pod and one MaaS
+#                 session
+#   --node-selector  schedule every pod of the runs, and their affinity
+#                 assistant, on nodes with this label. Runs in parallel each
+#                 pin their pods to one node (per-run ReadWriteOnce workspace);
+#                 a run pinned to a node too small for the agent pod (~4 GiB)
+#                 stays Pending. On ln5ds: node-role.kubernetes.io/master=
 #   --no-follow   start them and print their names
 #
 # Exit status: 0 every run verified, 1 at least one did not, 2 configuration
@@ -46,6 +55,7 @@ RUNS=1
 SEQUENTIAL=0
 IMAGE=""
 FOLLOW=1
+NODE_SELECTOR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo)       REPO="${2:?--repo needs owner/repo}"; shift 2 ;;
@@ -55,6 +65,7 @@ while [ $# -gt 0 ]; do
     --sequential) SEQUENTIAL=1; shift ;;
     --image)      IMAGE="${2:?--image needs a value}"; shift 2 ;;
     --no-follow)  FOLLOW=0; shift ;;
+    --node-selector) NODE_SELECTOR="${2:?--node-selector needs key=value}"; shift 2 ;;
     -h|--help)    sed -n '2,/^# END-HELP$/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *)            die "unknown argument: $1" ;;
   esac
@@ -133,6 +144,7 @@ spec:
     name: remediate-patch
   taskRunTemplate:
     serviceAccountName: $SERVICE_ACCOUNT
+$( [ -z "$NODE_SELECTOR" ] || printf '    podTemplate:\n      nodeSelector:\n        "%s": "%s"\n' "${NODE_SELECTOR%%=*}" "${NODE_SELECTOR#*=}" )
 $( [ -z "$trace_spec" ] || printf '  taskRunSpecs:%s\n' "$trace_spec" )
   timeouts:
     pipeline: 1h0m0s
@@ -179,15 +191,22 @@ wait_run() {
 }
 
 log "inputs $inputs_cm ($(basename "$FIXTURE")), record $record, application $REPO"
-log "model ${MODEL:-from the MaaS Secret}, $RUNS run(s)$([ "$SEQUENTIAL" -eq 1 ] && echo ', one after another')"
+log "model(s) ${MODEL:-from the MaaS Secret}, $RUNS run(s) each$([ "$SEQUENTIAL" -eq 1 ] && echo ', one after another')"
 
 runs=()
-for i in $(seq 1 "$RUNS"); do
-  run="$(start_run)"
-  [ -n "$run" ] || die "could not create PipelineRun $i"
-  runs+=("$run")
-  log "started $run"
-  [ "$SEQUENTIAL" -eq 1 ] && [ "$FOLLOW" -eq 1 ] && wait_run "$run"
+declare -A run_model=()
+IFS=',' read -r -a models <<<"${MODEL:-}"
+[ "${#models[@]}" -gt 0 ] || models=("")
+for model in "${models[@]}"; do
+  MODEL="$model"
+  for i in $(seq 1 "$RUNS"); do
+    run="$(start_run)"
+    [ -n "$run" ] || die "could not create PipelineRun $i${model:+ for $model}"
+    runs+=("$run")
+    run_model[$run]="${model:-default}"
+    log "started $run${model:+ ($model)}"
+    [ "$SEQUENTIAL" -eq 1 ] && [ "$FOLLOW" -eq 1 ] && wait_run "$run"
+  done
 done
 [ "$FOLLOW" -eq 1 ] || { printf '%s\n' "${runs[@]}"; exit 0; }
 for run in "${runs[@]}"; do wait_run "$run" || log "$run did not finish within an hour"; done
@@ -206,7 +225,7 @@ attempt_line() { # <pod>
 }
 
 verified=0
-printf '\n%-34s %-10s %s\n' RUN OUTCOME "ATTEMPTS (patch turns, stop, denied, patch state → verification)" >&2
+printf '\n%-26s %-24s %-10s %s\n' RUN MODEL OUTCOME "ATTEMPTS (patch turns, stop, denied, patch state → verification)" >&2
 for run in "${runs[@]}"; do
   reason="$(oc get pipelinerun "$run" -n "$NAMESPACE" -o jsonpath='{.status.conditions[0].reason}' 2>/dev/null)"
   seed="$(oc get taskrun -n "$NAMESPACE" -l "tekton.dev/pipelineRun=$run,tekton.dev/pipelineTask=seed" \
@@ -220,7 +239,7 @@ for run in "${runs[@]}"; do
   outcome="not-verified"
   [ "$reason" = "Succeeded" ] && { outcome="verified"; verified=$((verified + 1)); }
   [ "$seed" = "demonstrated" ] || attempts="seed: ${seed:-none} — nothing patched"
-  printf '%-34s %-10s %s\n' "$run" "$outcome" "$attempts" >&2
+  printf '%-26s %-24s %-10s %s\n' "$run" "${run_model[$run]}" "$outcome" "$attempts" >&2
 done
 printf '\n%d of %d verified\n' "$verified" "${#runs[@]}" >&2
 [ "$verified" -eq "${#runs[@]}" ]

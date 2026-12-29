@@ -73,3 +73,13 @@ models:
     apiFormat: messages
     path: /v1/messages
     targetModel: rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4
+  - name: inkling-2-small-messages
+    provider: enmaas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: rits/thinkingmachines/Inkling-2-Small
+  - name: ergo-messages
+    provider: enmaas
+    apiFormat: messages
+    path: /v1/messages
+    targetModel: rits/Amazon-FMR/Ergo

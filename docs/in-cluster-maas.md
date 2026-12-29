@@ -95,9 +95,11 @@ curl -s -H "Authorization: Bearer $MAAS_API_KEY" "$MAAS_BASE_URL/v1/models" | jq
 ## EnMaaS
 
 EnMaaS serves hosted open-weight models over the Anthropic Messages API. The
-chart registers two of them, `glm-5-3-messages` (`rits/zai-org/glm-5-3`) and
-`muse-spark-open-messages` (`rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`),
-when the `enmaas` provider has an endpoint. Called directly (2026-12-29),
+chart registers four of them when the `enmaas` provider has an endpoint:
+`glm-5-3-messages` (`rits/zai-org/glm-5-3`), `muse-spark-open-messages`
+(`rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`), `inkling-2-small-messages`
+(`rits/thinkingmachines/Inkling-2-Small`) and `ergo-messages`
+(`rits/Amazon-FMR/Ergo`). Called directly (2026-12-29),
 EnMaaS answers `/v1/messages` with `x-api-key` and `anthropic-version`. It
 answers 401 to `Authorization: Bearer` alone, and 401 without
 `anthropic-version`. That is why the provider is declared with
