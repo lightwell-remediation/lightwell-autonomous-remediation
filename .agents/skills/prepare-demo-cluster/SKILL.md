@@ -25,7 +25,8 @@ key name only, and note that a filter that prints continuation lines
 | Need | Where |
 |---|---|
 | A new cluster with `oc` **already logged in** as cluster-admin (`KUBECONFIG` or the current context) | Sized as in [replicate.md § 3](../../../docs/replicate.md#3-bootstrap-the-cluster): 4.22, multinode, ODF with NooBaa. How you got in is not this skill's concern |
-| `secrets/secrets.env` filled in | `secrets-setup` skill. Needs the MaaS key with `claude-sonnet-4-6`, `RHDH_GITHUB_TOKEN`, both GitHub applications |
+| `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS: GLM 5.3, Muse Spark), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
+| The upstream provider hosts | From the user (or their previous `local.yaml`). They are not in git on purpose |
 | `secrets/github-app.env` | `provision-app-repo` skill, once |
 | A new application name for Developer Hub | Ask the user, or `lw-apache-cxf-<guid>-dh` |
 
@@ -72,7 +73,25 @@ platform:
       namespace: keycloak      # oc get keycloak -A
       crName: keycloak
       host: sso.apps.cluster-<guid>.dyn.redhatworkshops.io
+  maas:                        # on by default; these are the hosts it fronts
+    models:
+      group:
+        users: [admin]         # the login that runs make: the key is minted for it
+      providers:
+        - name: redhat-maas
+          endpoint: <Red Hat MaaS host>
+          secretName: redhat-maas-credentials
+        - name: enmaas
+          api: anthropic       # EnMaaS wants x-api-key, not Bearer
+          endpoint: <EnMaaS host>
+          secretName: enmaas-credentials
+        - name: tmm-maas       # optional; leave endpoint "" to skip
+          endpoint: ""
+          secretName: tmm-maas-credentials
 ```
+
+A provider with an empty endpoint is not created, nor its models. The list
+replaces the chart's, so keep all three entries.
 
 Never reuse the previous cluster's file: it carried its domain and a feature
 branch. Then `make -C deploy preflight` must say `preflight passed`.
@@ -92,7 +111,7 @@ Secret from it.
 Long runs: in the background, one call per script, no polling of logs.
 
 ```bash
-make -C deploy deploy-all        # ~4 min to return; RHOAI and the image keep coming up
+make -C deploy deploy-all        # ~4 min to return; ends with make maas-key
 make -C deploy validate          # re-run until green
 make -C deploy tpa-dataset-load  # after deployment/server in trusted-profile-analyzer is Available
 ```
@@ -102,6 +121,22 @@ Expect `validate` to fail once or twice in the first ten minutes on the
 on their own: wait about 90 s and run it again, up to six minutes. Anything
 else failing, or a failure after that, is real. `validate` ends with a smoke run
 of two agents against MaaS: that is the proof the cluster can host a run.
+
+Then check the in-cluster MaaS. `deploy-all` wrote `MAAS_BASE_URL` and
+`MAAS_API_KEY` into `secrets.env` and the Secret `lightwell-maas`. The
+catalogue must list `claude-sonnet-4-6`, `claude-opus-4-6`, `glm-5-3-messages`
+and `muse-spark-open-messages`. Each non-Claude model must pass
+`scripts/test-glm-maas.sh`: a wire request, a plain turn and a tool turn of
+Claude Code. No credential is printed.
+
+```bash
+scripts/test-glm-maas.sh --model glm-5-3-messages
+scripts/test-glm-maas.sh --model muse-spark-open-messages
+```
+
+A 500 right after install is the Authorino TLS race (see the in-cluster MaaS
+guide). "missing API key" from an EnMaaS model means its provider lost
+`api: anthropic`.
 
 Optional, free of cost: `scripts/test-pipeline.sh` replays the recorded
 scenarios (about 30 minutes; 14 passed on 2026-12-28).
@@ -144,7 +179,10 @@ mints a one-hour GitHub App token scoped to that repository and writes it to the
 `lightwell-github-<owner>-<repo>` Secret, so there is no token to refresh by
 hand. A run takes 15 to 20 minutes.
 
-With one model for both candidates the diversity the judge is meant to arbitrate
+To compare vendors, put an EnMaaS model on candidate b
+(`--model-b glm-5-3-messages`) and Opus on the judge (`--judge-model
+claude-opus-4-6`). Opus is not a candidate: it hits the 4096 output-token cap
+when it writes a whole file. With one model for both candidates the diversity the judge is meant to arbitrate
 is gone; the pipeline still runs and the judge still decides. Say so if the user
 presents the result as a dual-model comparison. A run against a fresh repository
 has no `remediate/*` branch, which the script checks.
@@ -172,4 +210,6 @@ body that says what was and was not proven. Report to the user:
 | `dh-create-app.sh` 401 | Backend secret mismatch, see step 6 |
 | Actions stuck on Maven | Cold Nexus cache, wait; check `https://nexus-nexus.<domain>/repository/maven-public/` answers 200 |
 | `analyze` "Authentication failed" | Token for another repository: pass `--repo` |
+| MaaS model 401 "missing API key" | EnMaaS provider without `api: anthropic` |
+| MaaS 500 on every model just after install | Authorino TLS race, see [in-cluster-maas.md](../../../docs/in-cluster-maas.md) |
 | Anything else | [replicate.md — When something goes wrong](../../../docs/replicate.md#when-something-goes-wrong) |

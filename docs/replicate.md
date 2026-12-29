@@ -133,6 +133,16 @@ source secrets/secrets.env
 curl -s -H "Authorization: Bearer $MAAS_API_KEY" "$MAAS_BASE_URL/v1/models"
 ```
 
+**In-cluster MaaS.** The bootstrap installs a MaaS in the cluster by default
+(`platform.maas.enabled: true`, [in-cluster-maas.md](in-cluster-maas.md)). It
+fronts the hosted MaaS and, optionally, EnMaaS (GLM 5.3, Muse Spark), so one
+run can mix vendors. It needs the provider hosts in `deploy/values/local.yaml`
+and the upstream keys in `secrets.env`. `make deploy-all` then replaces
+`MAAS_BASE_URL` and `MAAS_API_KEY` with the in-cluster endpoint and a key minted
+on it. To run against the hosted MaaS alone, as above, set
+`MAAS_IN_CLUSTER=false` in `secrets.env` and `platform: {maas: {enabled: false}}`
+in `local.yaml`.
+
 ## 3. Bootstrap the cluster
 
 **Which cluster.** On the Red Hat Demo Platform, order **Field Sourced
