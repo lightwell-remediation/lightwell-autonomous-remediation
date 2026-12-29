@@ -186,7 +186,10 @@ Prerequisites:
   `agent.maxTurnsReasoning`), and a patch session that runs out of turns
   without writing its document is run once more
   ([task-patch-and-verify.yaml](../deploy/gitops/deployments/agents/remediation-pipeline/templates/task-patch-and-verify.yaml)).
-  Pending: measure GLM 5.3 and Ergo again
+  Measured 2026-12-29 on ln5ds, patch only, 3 runs each: GLM 5.3 3/3 and Ergo
+  3/3 verified on the first attempt (were 1/3 and 1/3), none needed the
+  re-run. Sessions used 45–72 reported turns and took 9–12 minutes, against
+  2–4 for Muse and Inkling
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by
