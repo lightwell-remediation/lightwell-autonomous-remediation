@@ -141,6 +141,25 @@ they never hold the claim a real run on the same application takes. Inputs:
 [`agent-runtime/test/fixtures/patch-inputs/`](../agent-runtime/test/fixtures/patch-inputs/README.md).
 Contract: [orchestration-strategy.spec.md — The Patch Stage Can Be Measured on Its Own](../specs/agents/orchestration-strategy.spec.md).
 
+## Measuring the judge
+
+`remediate-judge` runs only the judge, over a recorded pair of candidates:
+`candidates/<name>/` as `collect` leaves it in a dual-agent run, captured from
+that run's workspace while its judge ran. Nothing is combined or pushed. Its
+status is the judge's.
+
+```bash
+scripts/test-judge.sh --repo <owner>/<repo> \
+  --fixture agent-runtime/test/fixtures/judge-inputs/<name> \
+  --model glm-5-3-messages,inkling-2-small-messages --node-selector node-role.kubernetes.io/master=
+```
+
+It ends with one line per run: model, verdict, turns, and which candidate was
+selected (or the base and fallback of a combination), next to the verdict of
+the run the candidates came from. Inputs:
+[`agent-runtime/test/fixtures/judge-inputs/`](../agent-runtime/test/fixtures/judge-inputs/README.md).
+Contract: [orchestration-strategy.spec.md — The Judge Can Be Measured on Its Own](../specs/agents/orchestration-strategy.spec.md).
+
 ## Setting the namespace up
 
 Two prerequisites, both of which fail in misleading ways if skipped:

@@ -1,0 +1,138 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-judge
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell
+spec:
+  description: >-
+    The judge on its own: checkout → recorded candidates → judge. No candidate
+    sessions, no combination, no claim, no delivery: nothing leaves the run.
+    Its status is the judge's.
+
+    For comparing judge models on the same pair of candidates
+    (scripts/test-judge.sh). Behaviour contract:
+    specs/agents/orchestration-strategy.spec.md — The Judge Can Be Measured on
+    Its Own.
+  params:
+    - name: osv
+      type: string
+      description: The vulnerability record, as a path in the osv workspace or a URL.
+      default: ""
+    - name: application
+      type: string
+      default: ""
+    - name: repository
+      type: string
+      description: owner/repo to clone, the one the candidates were made on.
+      default: ""
+    - name: app-branch
+      type: string
+      default: ""
+    - name: model
+      type: string
+      description: The judge model.
+      default: ""
+    - name: vulnerability
+      type: string
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: github-secret
+      type: string
+      default: {{ .Values.secrets.github | quote }}
+  workspaces:
+    - name: source
+    - name: inputs
+      description: The recorded candidates, as a ConfigMap.
+    - name: osv
+      optional: true
+
+  tasks:
+    - name: checkout
+      taskRef:
+        name: remediation-checkout
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: app-branch
+          value: $(params.app-branch)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: seed
+      runAfter: [checkout]
+      taskRef:
+        name: remediation-seed-judge-inputs
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: inputs
+          workspace: inputs
+
+    - name: judge
+      runAfter: [seed]
+      when:
+        - input: $(tasks.seed.results.next)
+          operator: in
+          values: ["judge"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: judge
+        - name: document
+          value: judgement.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: osv
+          workspace: osv
+
+  finally:
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source

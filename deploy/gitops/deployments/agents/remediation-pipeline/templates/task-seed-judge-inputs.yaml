@@ -1,0 +1,51 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-seed-judge-inputs
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Put a recorded pair of candidates in place so the judge can run on its own
+    (orchestration-strategy.spec.md — The Judge Can Be Measured on Its Own):
+    candidates/<name>/ in the workspace, exactly as collect leaves them in a
+    dual-agent run. The recording is candidates.tar.gz, captured from a real
+    run's workspace while its judge ran.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+  workspaces:
+    - name: source
+    - name: inputs
+      description: The recorded candidates, as a ConfigMap with candidates.tar.gz.
+      mountPath: /inputs
+  results:
+    - name: next
+      description: judge when at least one recorded candidate verified, none otherwise.
+  steps:
+    - name: seed
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        ws="$(workspaces.source.path)"
+        emit none > "$(results.next.path)"
+        [ -r /inputs/candidates.tar.gz ] || { echo "seed: /inputs/candidates.tar.gz is missing" >&2; exit 1; }
+        rm -rf "$ws/candidates"
+        tar xzf /inputs/candidates.tar.gz -C "$ws" || { echo "seed: cannot unpack the recording" >&2; exit 1; }
+        [ -d "$ws/candidates" ] || { echo "seed: the recording holds no candidates/ directory" >&2; exit 1; }
+
+        verified=0
+        for dir in "$ws"/candidates/*/; do
+          name="$(basename "$dir")"
+          terminal="$(cat "$dir/terminal-state" 2>/dev/null)"
+          echo "seed: candidate $name — verification ${terminal:-none}"
+          [ "$terminal" = verified ] && verified=$((verified + 1))
+        done
+        if [ "$verified" -gt 0 ]; then emit judge > "$(results.next.path)"; fi
+        echo "seed: $verified verified — $( [ "$verified" -gt 0 ] && echo judging || echo nothing to judge)"

@@ -469,6 +469,28 @@ demonstration ([`exploit-test-generation.spec.md`](exploit-test-generation.spec.
 - THEN it stops before patching
 - AND says the recorded test demonstrates nothing on this checkout
 
+### Requirement: The Judge Can Be Measured on Its Own
+
+The judge SHALL be runnable on its own, over a recorded pair of candidates,
+with any judge model, and SHALL deliver nothing.
+
+Which model judges decides what a dual-agent run delivers, and a full run
+spends two candidates before the judge starts. Holding the candidates fixed is
+the only way to compare judge models on the same input.
+
+#### Scenario: Several Judge Models, the Same Candidates
+
+- GIVEN candidates recorded from a dual-agent run's workspace
+- WHEN the judge is run on its own with several models
+- THEN each run ends with its verdict and whether it stands
+- AND nothing is combined, claimed, committed or pushed
+
+#### Scenario: Nothing Verified in the Recording
+
+- GIVEN a recording in which no candidate verified
+- WHEN the judge is run on its own
+- THEN no judge session starts, as in a dual-agent run
+
 ## What the implementation has to face
 
 Established against the Phase 0.5 cluster. These were written before the
