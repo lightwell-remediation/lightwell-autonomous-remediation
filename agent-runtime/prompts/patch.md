@@ -108,16 +108,36 @@ You are not finished until the project compiles. Compile with exactly:
 {{BUILD_COMMAND}}
 ```
 
-That is the invocation this project needs and the only one you are permitted —
-anything else is refused, including packaging or running tests, which are not
-your step. If the project does not compile and you cannot make it compile
-within the remediation's scope, report `cannot-patch` with the failure rather
-than hand on a tree that does not build.
+If the project does not compile and you cannot make it compile within the
+remediation's scope, report `cannot-patch` with the failure rather than hand on
+a tree that does not build.
+
+### 7. Run the exploit test
+
+Once it compiles, run the test that demonstrated the defect, with exactly:
+
+```
+{{EXPLOIT_TEST_COMMAND}}
+```
+
+It failed before your change. It has to pass now. If it still fails, the
+change has not removed the defect, even if the version moved: a version that
+resolves is not a defect that is gone. Read the failure, find what still lets
+the defect through (often application code that reaches around the fixed
+library), change it, compile, and run the test again.
+
+**Do not edit that test file in any way.** The runtime compares it with the copy
+the demonstration left, and any difference fails the attempt. The full suite is
+not yours to run: verification runs it after you.
+
+These two commands, the compile and the exploit test, are the only ones you are
+permitted. Anything else is refused, including packaging, the full suite, or
+the test with other flags.
 
 ## Rules
 
 - **Create a file with the `Write` tool and change one with the `Edit` tool —
-  never through the shell.** The shell runs the compile command below and
+  never through the shell.** The shell runs the two commands above and
   nothing else: `cat > file << EOF`, `tee`, `echo >`, `python` and every other
   way of writing a file through it is refused. If a write is refused, do not
   try another shell form — use `Write` or `Edit`. A refused command changes

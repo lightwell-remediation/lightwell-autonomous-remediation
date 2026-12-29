@@ -627,6 +627,48 @@ if [[ -f "$REPO_DIR/pom.xml" ]]; then
 fi
 readonly BUILD_COMMAND TEST_COMMAND
 
+# ── The exploit test, for patching ───────────────────────────────────────
+# Patching may run the one test that demonstrated the defect, and nothing
+# else. Every first attempt measured on 2026-12-28 (8 of 8) moved the version,
+# changed source and still left that test failing: without running it, the
+# session learns that only from verify, a whole attempt later. The command is
+# built here from the demonstration, and the policy below allows exactly it.
+# The test file is fingerprinted before the session so the feedback loop
+# cannot be closed by editing the test (code-patching.spec.md).
+EXPLOIT_TEST_COMMAND="(no exploit test available: do not run any test)"
+EXPLOIT_TEST_PATH=""
+EXPLOIT_TEST_SHA=""
+if [[ "$ROLE" == "patch" && -f "$REPO_DIR/pom.xml" ]]; then
+  exploit_doc="$EXPLOIT_FILE"
+  [[ -r "$exploit_doc" ]] || exploit_doc="$EXPLOIT_INTENT_FILE"
+  exploit_class="" ; exploit_path=""
+  if [[ -r "$exploit_doc" ]]; then
+    { read -r exploit_class; read -r exploit_path; } < <(node -e '
+      try {
+        const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        const cls = String(d.test || "").split("#")[0].split(".").pop();
+        console.log(cls); console.log(String(d.file || ""));
+      } catch { console.log(""); console.log(""); }
+    ' "$exploit_doc") || true
+  fi
+  # Both end up in a permission rule and a path: accept only plain values.
+  if [[ "$exploit_class" =~ ^[A-Za-z_][A-Za-z0-9_]*$ \
+        && "$exploit_path" =~ ^[A-Za-z0-9_./-]+$ && "$exploit_path" != *..* \
+        && -f "$REPO_DIR/$exploit_path" ]]; then
+    if [[ -f "$REPO_DIR/settings.xml" ]]; then
+      EXPLOIT_TEST_COMMAND="mvn -s settings.xml -B test -Dtest=$exploit_class"
+    else
+      EXPLOIT_TEST_COMMAND="mvn -B test -Dtest=$exploit_class"
+    fi
+    EXPLOIT_TEST_PATH="$exploit_path"
+    EXPLOIT_TEST_SHA="$(sha256sum "$REPO_DIR/$exploit_path" | cut -d' ' -f1)"
+    log "exploit test for patching: $EXPLOIT_TEST_COMMAND ($exploit_path)"
+  else
+    log "no usable exploit test for patching; the session only compiles"
+  fi
+fi
+readonly EXPLOIT_TEST_COMMAND EXPLOIT_TEST_PATH EXPLOIT_TEST_SHA
+
 # ── State after the change ───────────────────────────────────────────────
 # Verification is handed what the tree resolves now and what the suite did,
 # because both are measurements and a model reading them is not. Taking them
@@ -741,6 +783,7 @@ TASK="${TASK//\{\{PATCH_PATH\}\}/$PATCH_FILE}"
 TASK="${TASK//\{\{VERIFICATION_PATH\}\}/$VERIFICATION_FILE}"
 TASK="${TASK//\{\{BUILD_COMMAND\}\}/$BUILD_COMMAND}"
 TASK="${TASK//\{\{TEST_COMMAND\}\}/$TEST_COMMAND}"
+TASK="${TASK//\{\{EXPLOIT_TEST_COMMAND\}\}/$EXPLOIT_TEST_COMMAND}"
 TASK="${TASK//\{\{CHANGED_FILES_PATH\}\}/$CHANGED_FILES_FILE}"
 TASK="${TASK//\{\{PATCH_DIFF_PATH\}\}/$PATCH_DIFF_FILE}"
 TASK="${TASK//\{\{NARRATIVE_PATH\}\}/$NARRATIVE_FILE}"
@@ -789,9 +832,26 @@ if [[ -z "${SETTINGS_FILE:-}" ]]; then
     SETTINGS_FILE="$SETTINGS_DIR/settings.json"
   fi
 fi
-readonly SETTINGS_FILE
 [[ -r "$SETTINGS_FILE" ]] || die "settings file not readable: $SETTINGS_FILE"
 log "policy=$(basename "$SETTINGS_FILE")"
+# Patching gets its policy plus one rule: the exact exploit test command built
+# above, not a pattern, so neither another test nor the suite is allowed. The
+# copy lives outside the workspace, where the session's Write cannot reach it.
+if [[ -n "$EXPLOIT_TEST_SHA" ]]; then
+  policy_copy="$(mktemp "${TMPDIR:-/tmp}/settings.patch.XXXXXX.json")"
+  node -e '
+    const fs = require("fs");
+    const [src, dst, cmd] = process.argv.slice(1);
+    const s = JSON.parse(fs.readFileSync(src, "utf8"));
+    s.permissions = s.permissions || {};
+    s.permissions.allow = [...(s.permissions.allow || []), `Bash(${cmd})`];
+    fs.writeFileSync(dst, JSON.stringify(s, null, 2));
+  ' "$SETTINGS_FILE" "$policy_copy" "$EXPLOIT_TEST_COMMAND" \
+    || die "could not add the exploit test to the patch policy"
+  SETTINGS_FILE="$policy_copy"
+  log "policy also allows: $EXPLOIT_TEST_COMMAND"
+fi
+readonly SETTINGS_FILE
 
 cd "$REPO_DIR"
 log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
@@ -817,6 +877,7 @@ claude -p "$TASK" \
   >"$TRACE_FILE" 2>"$LOG_FILE"
 harness_status=$?
 set -e
+[[ -n "${policy_copy:-}" ]] && rm -f "$policy_copy"
 
 # Kept on the way out, whatever the way out is: the failing session is the one
 # somebody will want to read, and by then the exit status and the role's
@@ -876,6 +937,17 @@ esac
 # denial's.
 gated_flag=()
 [[ -n "$output_gate" ]] && gated_flag=(--gated)
+# A patch session that could run the exploit test must have left it exactly as
+# the demonstration wrote it. Checked before anything else: a test edited into
+# passing is not evidence of anything, whatever the session reports.
+if [[ -n "$EXPLOIT_TEST_SHA" ]]; then
+  if [[ ! -f "$REPO_DIR/$EXPLOIT_TEST_PATH" ]] \
+     || [[ "$(sha256sum "$REPO_DIR/$EXPLOIT_TEST_PATH" | cut -d' ' -f1)" != "$EXPLOIT_TEST_SHA" ]]; then
+    log "patching changed the exploit test $EXPLOIT_TEST_PATH — the attempt is rejected"
+    exit 1
+  fi
+fi
+
 if ! node "${CHECK_RESULT:-$SCRIPT_DIR/lib/check-result.js}" "$RESULT_FILE" "${gated_flag[@]}"; then
   log "artifacts: $RESULT_FILE $LOG_FILE"
   exit 1

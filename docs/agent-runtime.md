@@ -257,10 +257,18 @@ the policy.
 | `default` | `--task` required | `claude/settings.json` | — |
 | `analyze` | `prompts/analyze.md` | `claude/settings.analyze.json` | `out/analysis.json` |
 | `demonstrate` | `prompts/demonstrate.md` | `claude/settings.demonstrate.json` | `out/exploit.json` |
-| `patch` | `prompts/patch.md` | `claude/settings.patch.json` | `out/patch.json` |
+| `patch` | `prompts/patch.md` | `claude/settings.patch.json`, plus the exact exploit test command | `out/patch.json` |
 | `verify` | `prompts/verify.md` | `claude/settings.verify.json` | `out/verification.json` |
 | `deliver` | `prompts/deliver.md` | `claude/settings.deliver.json` | `out/delivery.json` |
 | `judge` | `prompts/judge.md` | `claude/settings.judge.json` | `out/judgement.json` |
+
+`patch` may run one test, the one the demonstration wrote. The runtime builds
+`mvn -B test -Dtest=<class>` from `out/exploit.json` (or `exploit-intent.json`),
+puts it in the prompt as `{{EXPLOIT_TEST_COMMAND}}`, and runs the session under a
+copy of the policy that allows that exact command and no pattern. It
+fingerprints the test file before the session. If the file differs or is gone
+afterwards, the attempt fails before its document is read
+([code-patching.spec.md](../specs/agents/code-patching.spec.md)).
 
 `judge` belongs to the dual-agent run (`specs/agents/judge.spec.md`,
 ADR-0015). Before the session the run places each candidate's handoff under

@@ -159,7 +159,7 @@ Prerequisites:
   once the session got the tools its prompts name
   ([ADR-0020](adr/0020-session-isolation-without-bare.md)). In both, 0 of 4
   verified on the first attempt (David)
-- [ ] **Possible improvement: let patching run the exploit test.** Every
+- [x] **Let patching run the exploit test.** Every
   first patch attempt measured on 2026-12-28 (8 of 8) failed verification the
   same way: the version moved, the source changed, and the exploit test still
   failed. Patching may only compile (`settings.patch.json`, the Non-Goals of
@@ -175,7 +175,9 @@ Prerequisites:
   - measure it with `scripts/test-patch.sh`. Success means more than 0 of 4
     verified on the first attempt, with turns roughly the same.
 
-  Not started; on hold by decision on 2026-12-29
+  Implemented 2026-12-29 (runtime image 2.9.0): `run-agent.sh` builds the
+  command, the policy copy allows only it, and a fingerprint gate rejects an
+  edited test. Pending: the patch-only measurement
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by
