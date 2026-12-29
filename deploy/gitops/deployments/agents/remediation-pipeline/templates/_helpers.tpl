@@ -44,6 +44,9 @@ env:
     value: /home/claude-agent
   - name: MAX_TURNS
     value: {{ .Values.agent.maxTurns | quote }}
+  # The budget for models not named claude-* (run-agent.sh — Turn budget).
+  - name: MAX_TURNS_REASONING
+    value: {{ .Values.agent.maxTurnsReasoning | quote }}
   # The cache is shared by concurrent runs, and Maven Resolver's default lock
   # (rwlock-local) only coordinates threads inside one JVM: two pods writing
   # the same cold entry would race on a partial download. file-lock takes

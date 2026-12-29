@@ -56,11 +56,13 @@ platform:
 
   # A MaaS in this cluster, in front of every model a run uses (ADR-0018): RHCL,
   # a database, the gateway and the models, plus the DSC's aigateway component.
-  # Off by default: a replicator with one hosted MaaS and no need to mix
-  # providers installs nothing extra. Charts: deployments/platform/maas-infra
-  # and maas-models. Credentials are never here (make secrets, ADR-0007).
+  # On by default since 2026-12-29, so a judged run can mix vendors (Claude
+  # through the Red Hat MaaS, GLM 5.3 and Muse Spark through EnMaaS). Provider
+  # hosts go in deploy/values/local.yaml, keys in secrets/secrets.env. Charts:
+  # deployments/platform/maas-infra and maas-models. Credentials are never here
+  # (make secrets, ADR-0007).
   maas:
-    enabled: false
+    enabled: true
     infra:
       rhcl:
         namespace: kuadrant-system
@@ -88,6 +90,10 @@ platform:
         - name: redhat-maas
           endpoint: ""
           secretName: redhat-maas-credentials
+        - name: enmaas
+          api: anthropic
+          endpoint: ""
+          secretName: enmaas-credentials
 
   # Dashboard feature flags (wave -1). The operator creates OdhDashboardConfig
   # with almost nothing set, which hides most of the console even where the
@@ -245,7 +251,7 @@ agents:
     # Never reused: bump it whenever agent-runtime/ or a pin below changes,
     # with the runtime-image-version skill (scripts/check-image-version.sh
     # holds it to that, and keeps a second copy out of the charts).
-    version: "2.6.1"
+    version: "2.10.0"
     # Pinned together with agent-runtime/build-image.sh. Bump in both places.
     claudeCodeVersion: "2.1.295"
     ghVersion: "2.63.2"

@@ -70,6 +70,16 @@ the harness output budget rather than leave it at the harness default. The cap
 SHALL be overridable, because the usable value is the pinned model's throughput
 times the gateway window.
 
+A model served through a gateway without that window, and that reasons before
+it answers, SHALL get a budget large enough for the reasoning plus the reply.
+
+#### Scenario: Reasoning Model Behind Another Gateway
+
+- GIVEN a model not named `claude-*`, served through EnMaaS
+- WHEN a session of any role runs
+- THEN the output budget is 32000, not the hosted MaaS's 2048 or 4096
+- AND a reply is not cut short by reasoning that used up the budget
+
 #### Scenario: Reply Would Exceed The Gateway Window
 
 - GIVEN a model whose throughput cannot produce the harness default output
@@ -97,7 +107,17 @@ times the gateway window.
 - AND the attempt that verification's regression may still claim is not spent
   on it
 - AND any other patching failure, or a cap failure that left a change behind,
-  ends the phase as before
+  ends the phase as before, except the one below
+
+#### Scenario: Patching Runs Out Of Turns Before Writing Its Document
+
+- GIVEN the patching session stops at its turn budget
+- AND it wrote no patch document
+- WHEN the session fails
+- THEN the patching session runs once more, within the same attempt, on the
+  tree the first session left
+- AND a session that wrote its document before running out keeps that outcome
+- AND the second session is not run again whatever its outcome
 
 ### Requirement: Model Portability
 
@@ -172,6 +192,27 @@ input is a configuration error, not a session that spends turns discovering it.
 - WHEN the runtime is invoked
 - THEN it exits with a configuration error
 - AND no session is started
+
+### Requirement: Session Isolation And Tool Set
+
+The session SHALL receive exactly the built-in tools that the role prompts and
+policies name: Bash, Read, Edit, Write, Glob and Grep. Its only configuration
+SHALL be the role's own policy. Nothing from the repository under remediation
+SHALL shape the session: no memory file (CLAUDE.md, AGENTS.md,
+CLAUDE.local.md), no settings, hooks or permission rules, and no MCP server
+([ADR-0020](../../docs/adr/0020-session-isolation-without-bare.md)).
+
+A prompt that names a tool the session does not have wastes turns. The model
+falls back to shell forms that the policy refuses.
+
+#### Scenario: Checkout Carries Its Own Agent Configuration
+
+- GIVEN a checkout with a CLAUDE.md, an AGENTS.md, a `.claude/settings.json`
+  with a hook and an allow-all rule, and an `.mcp.json`
+- WHEN the runtime launches a session in it
+- THEN none of those files reaches the model's request
+- AND the hook does not run and the MCP server does not start
+- AND the request offers exactly Bash, Edit, Glob, Grep, Read and Write
 
 ### Requirement: Role-Scoped Permissions
 
@@ -249,6 +290,14 @@ explicitly tolerated for that invocation.
 - WHEN the session reaches the limit
 - THEN the result document records the limit as the reason for stopping
 - AND the runtime exits non-zero
+
+#### Scenario: A Model That Takes More Steps Gets a Larger Turn Budget
+
+- GIVEN a session on a model not named `claude-*`
+- AND a turn budget for those models is configured
+- WHEN the session starts
+- THEN it runs with that budget instead of the one sized on claude-*
+- AND with none configured it runs with the general budget
 
 ### Requirement: Declarative Permissions
 

@@ -254,11 +254,36 @@ esac
 # window. It would not with a slower model — the ceiling is throughput times
 # the gateway's ~60s, not a number — so this rises with the model, not on
 # principle. analyze stays at 2048 because it has never needed more.
-case "$ROLE" in
-  demonstrate|patch|verify|deliver|judge) default_output_tokens=4096 ;;
-  *)                            default_output_tokens=2048 ;;
+#
+# The window is the Red Hat hosted MaaS's, which serves the claude-* models
+# (directly or behind the in-cluster MaaS). The models not named claude-*
+# (GLM 5.3 and Muse Spark Open through EnMaaS) come through another gateway,
+# and they are reasoning models: they spend output tokens thinking before they
+# answer, so a small cap returns an empty reply (stop_reason max_tokens). They
+# get Claude Code's own default, 32000, well inside EnMaaS's limit (up to the
+# remaining context; 131072 is its documented practical ceiling).
+case "$MAAS_MODEL" in
+  claude-*)
+    case "$ROLE" in
+      demonstrate|patch|verify|deliver|judge) default_output_tokens=4096 ;;
+      *)                            default_output_tokens=2048 ;;
+    esac
+    ;;
+  *) default_output_tokens=32000 ;;
 esac
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-$default_output_tokens}"
+
+# ── Turn budget ──────────────────────────────────────────────────────────
+# MAX_TURNS was sized on claude-*: Sonnet patches CVE-2026-68079 in 12–25
+# turns. The other models take more steps for the same work, and a session
+# that runs out of turns before writing its document leaves nothing to retry
+# from. Measured 2026-12-29 on ln5ds: GLM 5.3 and Ergo exhausted 40 turns
+# without a patch document in 4 of 6 patch sessions, while the sessions that
+# finished used 23–44. They get MAX_TURNS_REASONING when it is set.
+case "$MAAS_MODEL" in
+  claude-*) SESSION_MAX_TURNS="${MAX_TURNS:-25}" ;;
+  *)        SESSION_MAX_TURNS="${MAX_TURNS_REASONING:-${MAX_TURNS:-25}}" ;;
+esac
 
 # ── Vendor-bound traffic ─────────────────────────────────────────────────
 # Note: setting this to 0 or false still disables the traffic. To re-enable it
@@ -614,6 +639,48 @@ if [[ -f "$REPO_DIR/pom.xml" ]]; then
 fi
 readonly BUILD_COMMAND TEST_COMMAND
 
+# ── The exploit test, for patching ───────────────────────────────────────
+# Patching may run the one test that demonstrated the defect, and nothing
+# else. Every first attempt measured on 2026-12-28 (8 of 8) moved the version,
+# changed source and still left that test failing: without running it, the
+# session learns that only from verify, a whole attempt later. The command is
+# built here from the demonstration, and the policy below allows exactly it.
+# The test file is fingerprinted before the session so the feedback loop
+# cannot be closed by editing the test (code-patching.spec.md).
+EXPLOIT_TEST_COMMAND="(no exploit test available: do not run any test)"
+EXPLOIT_TEST_PATH=""
+EXPLOIT_TEST_SHA=""
+if [[ "$ROLE" == "patch" && -f "$REPO_DIR/pom.xml" ]]; then
+  exploit_doc="$EXPLOIT_FILE"
+  [[ -r "$exploit_doc" ]] || exploit_doc="$EXPLOIT_INTENT_FILE"
+  exploit_class="" ; exploit_path=""
+  if [[ -r "$exploit_doc" ]]; then
+    { read -r exploit_class; read -r exploit_path; } < <(node -e '
+      try {
+        const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        const cls = String(d.test || "").split("#")[0].split(".").pop();
+        console.log(cls); console.log(String(d.file || ""));
+      } catch { console.log(""); console.log(""); }
+    ' "$exploit_doc") || true
+  fi
+  # Both end up in a permission rule and a path: accept only plain values.
+  if [[ "$exploit_class" =~ ^[A-Za-z_][A-Za-z0-9_]*$ \
+        && "$exploit_path" =~ ^[A-Za-z0-9_./-]+$ && "$exploit_path" != *..* \
+        && -f "$REPO_DIR/$exploit_path" ]]; then
+    if [[ -f "$REPO_DIR/settings.xml" ]]; then
+      EXPLOIT_TEST_COMMAND="mvn -s settings.xml -B test -Dtest=$exploit_class"
+    else
+      EXPLOIT_TEST_COMMAND="mvn -B test -Dtest=$exploit_class"
+    fi
+    EXPLOIT_TEST_PATH="$exploit_path"
+    EXPLOIT_TEST_SHA="$(sha256sum "$REPO_DIR/$exploit_path" | cut -d' ' -f1)"
+    log "exploit test for patching: $EXPLOIT_TEST_COMMAND ($exploit_path)"
+  else
+    log "no usable exploit test for patching; the session only compiles"
+  fi
+fi
+readonly EXPLOIT_TEST_COMMAND EXPLOIT_TEST_PATH EXPLOIT_TEST_SHA
+
 # ── State after the change ───────────────────────────────────────────────
 # Verification is handed what the tree resolves now and what the suite did,
 # because both are measurements and a model reading them is not. Taking them
@@ -728,6 +795,7 @@ TASK="${TASK//\{\{PATCH_PATH\}\}/$PATCH_FILE}"
 TASK="${TASK//\{\{VERIFICATION_PATH\}\}/$VERIFICATION_FILE}"
 TASK="${TASK//\{\{BUILD_COMMAND\}\}/$BUILD_COMMAND}"
 TASK="${TASK//\{\{TEST_COMMAND\}\}/$TEST_COMMAND}"
+TASK="${TASK//\{\{EXPLOIT_TEST_COMMAND\}\}/$EXPLOIT_TEST_COMMAND}"
 TASK="${TASK//\{\{CHANGED_FILES_PATH\}\}/$CHANGED_FILES_FILE}"
 TASK="${TASK//\{\{PATCH_DIFF_PATH\}\}/$PATCH_DIFF_FILE}"
 TASK="${TASK//\{\{NARRATIVE_PATH\}\}/$NARRATIVE_FILE}"
@@ -745,10 +813,24 @@ TASK="${TASK//\{\{COMBINATION_BASE_PATCH_PATH\}\}/$COMBINATION_BASE_PATCH_FILE}"
 TASK="${TASK//\{\{COMBINATION_OTHER_PATCH_PATH\}\}/$COMBINATION_OTHER_PATCH_FILE}"
 
 # ── Launch ───────────────────────────────────────────────────────────────
-# --bare keeps the run reproducible: no CLAUDE.md, hooks, plugins or MCP
-#   servers from the host or from the cloned repository leak into the session.
+# Isolation without --bare (ADR-0020). --bare hands the model three tools —
+#   Bash, Edit, Read — and a ~300-character system prompt, whatever --tools
+#   says, while every role prompt asks for Write, Glob and Grep. Sessions spent
+#   their turns on shell forms the policy refuses (cat > out/x.json, ls, grep).
+#   The same isolation is rebuilt from flags, and test/session-isolation.test.sh
+#   fails if it ever stops holding:
+# --setting-sources ""   no user, project or local settings: the cloned
+#   repository's CLAUDE.md, AGENTS.md, .claude/ hooks and permissions never
+#   load. --settings below is the only configuration the session gets.
+# --strict-mcp-config    no MCP server, the repository's .mcp.json included.
+# --disable-slash-commands  no skills or commands.
+# --tools                exactly the tools the prompts and policies name.
 # --permission-mode dontAsk + --permission-prompts none make every action that
 #   the allowlist does not cover a denial instead of a wait.
+readonly SESSION_TOOLS="${SESSION_TOOLS:-Bash,Read,Edit,Write,Glob,Grep}"
+# What --bare also switched off and the flags above do not cover.
+export CLAUDE_CODE_DISABLE_CLAUDE_MDS=1
+export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 #
 # Each role carries its own policy where it has one. A capability that only
 # reads should not run under a policy that can commit and push: the narrower
@@ -762,12 +844,29 @@ if [[ -z "${SETTINGS_FILE:-}" ]]; then
     SETTINGS_FILE="$SETTINGS_DIR/settings.json"
   fi
 fi
-readonly SETTINGS_FILE
 [[ -r "$SETTINGS_FILE" ]] || die "settings file not readable: $SETTINGS_FILE"
 log "policy=$(basename "$SETTINGS_FILE")"
+# Patching gets its policy plus one rule: the exact exploit test command built
+# above, not a pattern, so neither another test nor the suite is allowed. The
+# copy lives outside the workspace, where the session's Write cannot reach it.
+if [[ -n "$EXPLOIT_TEST_SHA" ]]; then
+  policy_copy="$(mktemp "${TMPDIR:-/tmp}/settings.patch.XXXXXX.json")"
+  node -e '
+    const fs = require("fs");
+    const [src, dst, cmd] = process.argv.slice(1);
+    const s = JSON.parse(fs.readFileSync(src, "utf8"));
+    s.permissions = s.permissions || {};
+    s.permissions.allow = [...(s.permissions.allow || []), `Bash(${cmd})`];
+    fs.writeFileSync(dst, JSON.stringify(s, null, 2));
+  ' "$SETTINGS_FILE" "$policy_copy" "$EXPLOIT_TEST_COMMAND" \
+    || die "could not add the exploit test to the patch policy"
+  SETTINGS_FILE="$policy_copy"
+  log "policy also allows: $EXPLOIT_TEST_COMMAND"
+fi
+readonly SETTINGS_FILE
 
 cd "$REPO_DIR"
-log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
+log "role=$ROLE model=$ANTHROPIC_MODEL max_turns=$SESSION_MAX_TURNS workspace=$WORKSPACE"
 
 # stream-json rather than json. The result document says what a session spent,
 # never what it spent it on: a run that exhausts its budget leaves the same
@@ -777,15 +876,20 @@ log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
 # tool call, and the result document is the last event in it, so nothing
 # downstream has to change.
 set +e
-claude --bare -p "$TASK" \
+claude -p "$TASK" \
+  --setting-sources "" \
+  --strict-mcp-config \
+  --disable-slash-commands \
+  --tools "$SESSION_TOOLS" \
   --settings "$SETTINGS_FILE" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
   --permission-prompts none \
-  --max-turns "${MAX_TURNS:-25}" \
+  --max-turns "$SESSION_MAX_TURNS" \
   >"$TRACE_FILE" 2>"$LOG_FILE"
 harness_status=$?
 set -e
+[[ -n "${policy_copy:-}" ]] && rm -f "$policy_copy"
 
 # Kept on the way out, whatever the way out is: the failing session is the one
 # somebody will want to read, and by then the exit status and the role's
@@ -845,6 +949,17 @@ esac
 # denial's.
 gated_flag=()
 [[ -n "$output_gate" ]] && gated_flag=(--gated)
+# A patch session that could run the exploit test must have left it exactly as
+# the demonstration wrote it. Checked before anything else: a test edited into
+# passing is not evidence of anything, whatever the session reports.
+if [[ -n "$EXPLOIT_TEST_SHA" ]]; then
+  if [[ ! -f "$REPO_DIR/$EXPLOIT_TEST_PATH" ]] \
+     || [[ "$(sha256sum "$REPO_DIR/$EXPLOIT_TEST_PATH" | cut -d' ' -f1)" != "$EXPLOIT_TEST_SHA" ]]; then
+    log "patching changed the exploit test $EXPLOIT_TEST_PATH — the attempt is rejected"
+    exit 1
+  fi
+fi
+
 if ! node "${CHECK_RESULT:-$SCRIPT_DIR/lib/check-result.js}" "$RESULT_FILE" "${gated_flag[@]}"; then
   log "artifacts: $RESULT_FILE $LOG_FILE"
   exit 1

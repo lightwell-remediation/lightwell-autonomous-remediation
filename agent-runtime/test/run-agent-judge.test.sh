@@ -33,7 +33,14 @@ cat >"$TMP/bin/claude" <<'STUB'
 #!/usr/bin/env bash
 if [ "${STUB_ROLE:-judge}" = patch ]; then
   # Keep the prompt the session was given, and leave a patch the gate accepts.
-  while [ $# -gt 0 ]; do [ "$1" = -p ] && { printf '%s' "$2" >"$WORKSPACE/prompt.txt"; break; }; shift; done
+  while [ $# -gt 0 ]; do
+    [ "$1" = -p ] && printf '%s' "$2" >"$WORKSPACE/prompt.txt"
+    [ "$1" = --settings ] && cp "$2" "$WORKSPACE/policy.json"
+    [ "$1" = --max-turns ] && printf '%s' "$2" >"$WORKSPACE/max-turns"
+    shift
+  done
+  # Simulate a session that edits the exploit test into passing.
+  [ -n "${STUB_TOUCH:-}" ] && echo '// weakened' >>"$WORKSPACE/repo/$STUB_TOUCH"
   echo '{"terminal_state":"patched","strategy":"declaration","files_changed":["pom.xml"],"artifacts_moved":[{"coordinates":"g:a","from":"1","to":"2"}],"compiles":true}' >"$WORKSPACE/out/patch.json"
   echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0,"permission_denials":[],"result":"done"}'
   exit 0
@@ -154,6 +161,68 @@ retry none
 ! grep -q '## This is the second attempt' "$TMP/retry-none/prompt.txt" 2>/dev/null \
   && grep -qF "$TMP/retry-none/out/exploit.json" "$TMP/retry-none/prompt.txt" \
   && ok "a first attempt gets no brief, but the demonstration as an input" || nok "a first attempt gets no brief, but the demonstration as an input"
+
+printf '\nrun-agent.sh --role patch, the exploit test\n'
+
+# exploit <case> [touch] → exit status; prompt and policy kept in $ws
+exploit() {
+  local ws="$TMP/exploit-$1" cls="${3:-com.example.ReplayTest#codeIsSingleUse}"
+  mkdir -p "$ws/repo/src/test/java/com/example" "$ws/out"
+  git -C "$ws/repo" init -q 2>/dev/null
+  echo '<project/>' >"$ws/repo/pom.xml"
+  echo 'class ReplayTest {}' >"$ws/repo/src/test/java/com/example/ReplayTest.java"
+  git -C "$ws/repo" -c user.email=t@t -c user.name=t add -A
+  git -C "$ws/repo" -c user.email=t@t -c user.name=t commit -q -m base
+  echo '{"id":"GHSA-test"}' >"$ws/record.json"
+  echo '{"terminal_state":"remediable","remediating_version":"2"}' >"$ws/out/analysis.json"
+  printf '{"terminal_state":"demonstrated","test":"%s","file":"src/test/java/com/example/ReplayTest.java"}\n' "$cls" >"$ws/out/exploit.json"
+  ( export PATH="$TMP/bin:$PATH" STUB_ROLE=patch STUB_TOUCH="${2:-}" WORKSPACE="$ws" SECRETS_FILE=/dev/null \
+           MAAS_BASE_URL=http://maas.invalid MAAS_API_KEY=stub MAAS_MODEL=m GITHUB_TOKEN=
+    "$RUNTIME" --role patch --no-clone --osv "$ws/record.json" ) >"$ws.log" 2>&1
+}
+
+exploit plain; status=$?
+ws="$TMP/exploit-plain"
+[ "$status" = 0 ] && ok "a patch with the exploit test in reach: exit 0" \
+  || { nok "a patch with the exploit test in reach: exit $status"; tail -8 "$ws.log" | sed 's/^/        /'; }
+grep -qF 'mvn -B test -Dtest=ReplayTest' "$ws/prompt.txt" 2>/dev/null \
+  && ok "the prompt names the exact exploit test command" || nok "the prompt names the exact exploit test command"
+grep -qF '"Bash(mvn -B test -Dtest=ReplayTest)"' "$ws/policy.json" 2>/dev/null \
+  && ok "the policy allows exactly that command" || nok "the policy allows exactly that command"
+! grep -qF 'Dtest=*' "$ws/policy.json" 2>/dev/null \
+  && ok "and no test pattern" || nok "and no test pattern"
+! grep -q 'changed the exploit test' "$ws.log" \
+  && ok "an untouched exploit test passes the gate" || nok "an untouched exploit test passes the gate"
+
+exploit touched src/test/java/com/example/ReplayTest.java; status=$?
+[ "$status" != 0 ] && grep -q 'changed the exploit test' "$TMP/exploit-touched.log" \
+  && ok "an edited exploit test fails the attempt" || nok "an edited exploit test fails the attempt (exit $status)"
+
+exploit injected "" 'com.example.Replay;rm -rf x#m'
+ws="$TMP/exploit-injected"
+! grep -q 'Dtest=' "$ws/policy.json" 2>/dev/null && ! grep -qF 'rm -rf' "$ws/prompt.txt" 2>/dev/null \
+  && ok "a class name that is not plain gives no command" || nok "a class name that is not plain gives no command"
+
+printf '\nrun-agent.sh, the turn budget\n'
+
+# turns <model> [MAX_TURNS_REASONING] → the --max-turns the session got
+turns() {
+  local ws="$TMP/turns-$1-${2:-unset}"
+  mkdir -p "$ws/repo" "$ws/out"
+  git -C "$ws/repo" init -q 2>/dev/null
+  git -C "$ws/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+  echo '{"id":"GHSA-test"}' >"$ws/record.json"
+  echo '{"terminal_state":"remediable","remediating_version":"2"}' >"$ws/out/analysis.json"
+  ( export PATH="$TMP/bin:$PATH" STUB_ROLE=patch WORKSPACE="$ws" SECRETS_FILE=/dev/null \
+           MAAS_BASE_URL=http://maas.invalid MAAS_API_KEY=stub MAAS_MODEL="$1" GITHUB_TOKEN= MAX_TURNS=40
+    [ -n "${2:-}" ] && export MAX_TURNS_REASONING="$2"
+    "$RUNTIME" --role patch --no-clone --osv "$ws/record.json" ) >"$ws.log" 2>&1
+  cat "$ws/max-turns" 2>/dev/null
+}
+
+[ "$(turns claude-sonnet-4-6 60)" = 40 ] && ok "a claude-* model keeps MAX_TURNS" || nok "a claude-* model keeps MAX_TURNS"
+[ "$(turns glm-5-3-messages 60)" = 60 ] && ok "another model gets MAX_TURNS_REASONING" || nok "another model gets MAX_TURNS_REASONING"
+[ "$(turns glm-5-3-messages)" = 40 ] && ok "and MAX_TURNS when it is not set" || nok "and MAX_TURNS when it is not set"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

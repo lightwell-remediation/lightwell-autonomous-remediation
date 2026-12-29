@@ -16,7 +16,6 @@ agent-runtime/
 ├── run-agent.sh                    # same entrypoint locally and in the container
 ├── run-suite.sh                    # the test suite, run the same way every time
 ├── generate-sbom.sh                # rebuild the inventory after a remediation
-├── validate-sbom.sh                # send it to Trusted Profile Analyzer, record the verdict
 ├── tpa.sh                          # the few TPA calls this project makes, in one place
 ├── trace-export.py                 # sends out/traces to a backend after the run
 ├── claude/                         # one permission policy per role
@@ -59,9 +58,10 @@ agent-runtime/
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
     ├── bump-version.test.sh        # the commit hash set as the pom's fourth version component
-    ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
+    ├── patch-cap-retry.test.sh     # the patch step's one re-run: output-cap refusal, or out of turns without a document
     ├── tpa.test.sh                 # conclusions drawn from TPA's answers
     ├── trace-capture.test.sh       # trace capture and export
+    ├── session-isolation.test.sh   # the tools a session gets, and nothing from the checkout (real harness, fake endpoint)
     ├── fixtures.test.sh            # branches the demo app never takes (one session each)
     └── fixtures/                   # one document per stage, and the replay scenarios
 ```
@@ -125,12 +125,13 @@ chmod 600 secrets/secrets.env
 | `LW_USERNAME` / `LW_PASSWORD` | local runs | Resolve the Lightwell repository through the application's `settings.xml`, and fetch an `--osv` URL. In the cluster the pipeline has neither: Maven resolves through Nexus (`MAVEN_ARGS=-gs`, ConfigMap `lightwell-maven-settings`, ADR-0019) |
 | `LW_MAVEN_REPO_URL` | for builds | The Lightwell remediated repository. The application's `settings.xml` reads it as `${env.LW_MAVEN_REPO_URL}`, so the URL is in no repository. Nexus stores the same URL as the `lightwell-remediated` proxy ([nexus.md](nexus.md)) |
 | `LW_MAVEN_VALIDATED_REPO_URL` | for Nexus | The Lightwell validated repository. Not derived from `LW_MAVEN_REPO_URL`. `make secrets` copies it into ConfigMap `nexus-lightwell-repos`. The runtime does not read it |
-| `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Validate the regenerated inventory in Trusted Profile Analyzer (`validate-sbom.sh`, `tpa-onboard.sh`). Read only by the `sbom` task's `validate` step; never reach the agent |
+| `TPA_URL` / `TPA_TOKEN_URL` / `TPA_CLIENT_ID` / `TPA_CLIENT_SECRET` | no | Trusted Profile Analyzer credentials. No pipeline task reads them since the `sbom` task and `validate-sbom.sh` were removed; `scripts/push-secrets.sh tpa` still writes them to `lightwell-tpa`. Never reach the agent |
 | `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | for PRs | Commit identity the agent uses. `push-secrets.sh` requires both |
 | `LW_OSV_BASE_URL` | path A | Directory of the Lightwell OSV records. With it, a Lightwell id such as `RHLW-2026-<hash>` is fetched by the pipeline itself |
 | `LW_REMEDIATED_VERSION` | no | The Lightwell rebuild that fixes the demo CVE. Read only by `test/fixtures.test.sh` and `scripts/verify-backport-resolves.sh` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_PROTOCOL` | no | OpenTelemetry export, opt-in. Leave unset to disable ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md)) |
-| `MAX_TURNS` | no | Default 25 |
+| `MAX_TURNS` | no | Default 25. The pipeline sets 40 (`agent.maxTurns`) |
+| `MAX_TURNS_REASONING` | no | Turn budget for models not named `claude-*`. Unset falls back to `MAX_TURNS`. The pipeline sets 60 (`agent.maxTurnsReasoning`): GLM 5.3 and Ergo ran out of 40 turns before writing the patch document in 4 of 6 sessions on 2026-12-29 |
 | `TOLERATE_DENIALS` | no | `1` stops denials from failing the run |
 
 Verify the model still resolves before relying on it — gateway aliases can be
@@ -208,12 +209,16 @@ environment and `secrets.env`:
 Every role ends in the same call, at the end of `run-agent.sh`:
 
 ```bash
-claude --bare -p "$TASK" \
+claude -p "$TASK" \
+  --setting-sources "" \
+  --strict-mcp-config \
+  --disable-slash-commands \
+  --tools "$SESSION_TOOLS" \
   --settings "$SETTINGS_FILE" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
   --permission-prompts none \
-  --max-turns "${MAX_TURNS:-25}"
+  --max-turns "$SESSION_MAX_TURNS"
 ```
 
 The rationale is a comment in the script, repeated here so it can be read
@@ -222,16 +227,20 @@ without opening it.
 | Flag | What it does | Why |
 |---|---|---|
 | `-p "$TASK"` | Non-interactive: one prompt in, one result out | The prompt is the role's `prompts/<role>.md` with the `{{…}}` paths filled in, or `--task` |
-| `--bare` | Skips CLAUDE.md, hooks, plugins and MCP servers, from the host and from the cloned repository (per `claude --help`) | The run is reproducible, and the repository being patched is untrusted input: its CLAUDE.md, hooks or MCP servers never shape the session. The same call skips the starter kit's hook-based MLflow tracing, which is why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--setting-sources ""` | Loads no user, project or local settings | The repository being patched is untrusted input: its CLAUDE.md, AGENTS.md, `.claude/` hooks and permission rules never shape the session, and `--settings` below is the only configuration it gets. Hooks never run, which is also why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--strict-mcp-config` | No MCP server, the repository's `.mcp.json` included | Same reason |
+| `--disable-slash-commands` | No skills or commands | Same reason |
+| `--tools "$SESSION_TOOLS"` | The built-in tools the model is given: `Bash,Read,Edit,Write,Glob,Grep` | Exactly the tools the prompts and policies name. This replaces `--bare`, which gave three tools (Bash, Edit, Read) and a ~300-character system prompt whatever `--tools` said ([ADR-0020](adr/0020-session-isolation-without-bare.md)). `test/session-isolation.test.sh` fails if the isolation stops holding |
 | `--settings <file>` | The role's permission policy, `claude/settings.<role>.json`, or `claude/settings.json` when the role has none | The only configuration the session gets. A permission change is a reviewable diff ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md), Option 6) |
 | `--permission-mode dontAsk` and `--permission-prompts none` | Whatever the allowlist does not cover is denied | Nobody is there to answer. A denial is immediate and recorded in `permission_denials`, instead of the session waiting. See [agent-runtime.spec.md](../specs/platform/agent-runtime.spec.md) |
 | `--output-format stream-json --verbose` | One event per line, the result as the last one | `result.json` is extracted from that last event, so the gates are unchanged, and the stream is the transcript kept in `out/traces/` (see Seeing what a session did) |
-| `--max-turns` | Turn budget, `MAX_TURNS`, default 25 | A run that exhausts it exits 1 (`error_max_turns`) |
+| `--max-turns` | Turn budget: `MAX_TURNS` (default 25) for `claude-*`, `MAX_TURNS_REASONING` for any other model when set | A run that exhausts it exits 1 (`error_max_turns`). In the pipeline, a patch session that exhausts it without writing its document is run once more |
 
 Before the call, the script also unsets every provider switch (Vertex, Bedrock,
 Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` at MaaS,
-pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, and disables vendor
-telemetry. The launch flags above need Claude Code 2.1.2xx or later — see Known
+pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, disables vendor
+telemetry, and sets `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, the two parts of `--bare` the flags do not cover. The launch flags above need Claude Code 2.1.2xx or later — see Known
 limitations.
 
 Because `dontAsk` makes a denial a result rather than a stop, the harness exits
@@ -249,10 +258,18 @@ the policy.
 | `default` | `--task` required | `claude/settings.json` | — |
 | `analyze` | `prompts/analyze.md` | `claude/settings.analyze.json` | `out/analysis.json` |
 | `demonstrate` | `prompts/demonstrate.md` | `claude/settings.demonstrate.json` | `out/exploit.json` |
-| `patch` | `prompts/patch.md` | `claude/settings.patch.json` | `out/patch.json` |
+| `patch` | `prompts/patch.md` | `claude/settings.patch.json`, plus the exact exploit test command | `out/patch.json` |
 | `verify` | `prompts/verify.md` | `claude/settings.verify.json` | `out/verification.json` |
 | `deliver` | `prompts/deliver.md` | `claude/settings.deliver.json` | `out/delivery.json` |
 | `judge` | `prompts/judge.md` | `claude/settings.judge.json` | `out/judgement.json` |
+
+`patch` may run one test, the one the demonstration wrote. The runtime builds
+`mvn -B test -Dtest=<class>` from `out/exploit.json` (or `exploit-intent.json`),
+puts it in the prompt as `{{EXPLOIT_TEST_COMMAND}}`, and runs the session under a
+copy of the policy that allows that exact command and no pattern. It
+fingerprints the test file before the session. If the file differs or is gone
+afterwards, the attempt fails before its document is read
+([code-patching.spec.md](../specs/agents/code-patching.spec.md)).
 
 `judge` belongs to the dual-agent run (`specs/agents/judge.spec.md`,
 ADR-0015). Before the session the run places each candidate's handoff under
@@ -440,6 +457,15 @@ Both gates are unit-tested without an agent:
 ./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end: judge, and patch with a combination
 ```
 
+The session's isolation is tested with the real harness against a fake
+endpoint, still without inference. It needs `claude` on the PATH; run it in the
+runtime image to test the pinned version:
+
+```bash
+./agent-runtime/test/session-isolation.test.sh
+podman run --rm -v "$PWD:/src:Z" --entrypoint /src/agent-runtime/test/session-isolation.test.sh <runtime image>
+```
+
 The branches the demo application never takes need an agent, so they live
 apart and cost a session each:
 
@@ -527,8 +553,8 @@ The backend is `tracing.exporter` in the pipeline chart: `none` by default,
 | Trace | one per session attempt, with `lightwell.*` tags: role, attempt, harness, model, turns, cost, exit status, terminal state |
 
 How it works, and why not the starter kit's way: the starter kit traces with
-`mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here run with
-`claude --bare`, which skips hooks. `trace-export.py` calls the same function
+`mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here load no
+settings source but their own policy (`--setting-sources ""`), so no hook runs. `trace-export.py` calls the same function
 that hook calls, `mlflow.claude_code.tracing.process_transcript`, on the kept
 transcript, with our session id. Before it does, it drops the transcript's
 untimed bookkeeping lines (`last-prompt`, `permission-mode`): MLflow ends the
@@ -670,6 +696,14 @@ lines at a time, rather than rewritten ([orchestration.md](orchestration.md)). L
 Claude Code asks for 32,000 and every long reply dies on the wall, surfacing as
 a retry storm rather than a clear error. Raise it only after measuring the model
 you pinned. Model choice is likewise a throughput decision, not a price one.
+
+That window belongs to the Red Hat hosted MaaS, which serves the `claude-*`
+models, directly or behind the in-cluster MaaS. Models not named `claude-*`
+(GLM 5.3 and Muse Spark Open through EnMaaS, [in-cluster-maas.md](in-cluster-maas.md))
+go through a different gateway, and they are reasoning models. They spend output
+tokens thinking before they answer, so a small cap returns an empty reply. They
+get 32000 in every role, Claude Code's own default. Set
+`CLAUDE_CODE_MAX_OUTPUT_TOKENS` beforehand to override either value.
 
 This is an infrastructure limit; raising the route timeout on the MaaS instance
 removes it.

@@ -49,7 +49,8 @@ trace, so adding one later never means changing what a session produces.
 
 #### Scenario: A Role Runs Twice
 
-- GIVEN a patch phase retried after an output-cap refusal or a regression
+- GIVEN a patch phase retried after an output-cap refusal, a turn budget
+  exhausted without a document, or a regression
 - WHEN both attempts have run
 - THEN there are two traces, one per attempt
 - AND the second did not overwrite the first
@@ -254,4 +255,4 @@ run (ADR-0010 — Validation):
 
 - Capture in the session's pod, export after the run with a separate identity, MLflow first, OpenTelemetry later: see [ADR-0010](../../docs/adr/0010-agent-tracing.md)
 - Why the agent's identity holds no Role: see [ADR-0009](../../docs/adr/0009-tekton-pipeline-orchestration.md)
-- Why the session runs isolated (`claude --bare`: no CLAUDE.md, hooks, plugins or MCP from the cloned repository), which rules out the starter kit's hook-based tracing: today only a comment in `agent-runtime/run-agent.sh`; [ADR-0010](../../docs/adr/0010-agent-tracing.md) records the consequence for tracing
+- Why the session runs isolated (no settings source but its own policy: no CLAUDE.md, hooks, plugins or MCP from the cloned repository), which rules out the starter kit's hook-based tracing: [ADR-0020](../../docs/adr/0020-session-isolation-without-bare.md); [ADR-0010](../../docs/adr/0010-agent-tracing.md) records the consequence for tracing

@@ -90,6 +90,12 @@ agent:
   # Sonnet fits in 25 and never revealed this; a model that needs more died
   # with "turn budget exhausted" and looked like a model problem.
   maxTurns: "40"
+  # The budget for the models not named claude-* (GLM, Muse, Inkling, Ergo
+  # through EnMaaS). They take more steps for the same work: on 2026-12-29
+  # GLM 5.3 and Ergo ran out of 40 turns before writing the patch document in
+  # 4 of 6 sessions, and the ones that finished used 23–44. Empty falls back
+  # to maxTurns.
+  maxTurnsReasoning: "60"
 
 resources:
   # The LimitRange in this namespace caps a container at 4 CPU / 8 GiB. A

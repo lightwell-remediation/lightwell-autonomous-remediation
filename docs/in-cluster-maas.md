@@ -1,8 +1,10 @@
 # The in-cluster MaaS
 
 > Status: **Proposed** ([ADR-0018](adr/0018-in-cluster-maas.md)). Installed by hand on `bhr6s` and
-> validated with a judged run; the charts below reproduce those steps and are
-> **not yet validated from git** on a cluster. Opt-in: `platform.maas.enabled`.
+> validated with a judged run. Deployed from the charts on `ln5ds`
+> (2026-12-29): the catalogue lists every model, and `scripts/test-glm-maas.sh`
+> passes for `glm-5-3-messages` and `muse-spark-open-messages`. On by default
+> (`platform.maas.enabled: true`). The provider hosts go in `local.yaml`.
 
 Every task of a run reads one endpoint, `MAAS_BASE_URL`, and one key from the
 Secret `lightwell-maas`. Only the model changes per candidate
@@ -27,6 +29,13 @@ the Route's certificate is publicly trusted so pods call it without extra CA.
 
 In `deploy/values/local.yaml` (gitignored):
 
+**The provider hosts are not in git, on purpose.** This repository is public,
+and the hosts of the TMM MaaS and EnMaaS are internal services. The charts ship
+every provider with `endpoint: ""`, and a provider with no endpoint is not
+created. Get the hosts from the team, and write them only in `local.yaml`, next
+to the cluster's domain. The Red Hat hosted MaaS host is the one in
+`MAAS_BASE_URL` of your hosted-MaaS key, without `https://`.
+
 ```yaml
 platform:
   maas:
@@ -41,11 +50,15 @@ platform:
         - name: redhat-maas
           endpoint: <Red Hat MaaS host>
           secretName: redhat-maas-credentials
+        - name: enmaas                       # optional
+          api: anthropic                     # x-api-key, not Bearer
+          endpoint: <EnMaaS host>
+          secretName: enmaas-credentials
 ```
 
 In `secrets/secrets.env`, the keys the MaaS uses **upstream**:
-`TMM_API_KEY` and `MAAS_UPSTREAM_API_KEY`. `make secrets` turns them into one
-Secret per provider ([ADR-0007](adr/0007-in-cluster-credential-delivery.md)).
+`TMM_API_KEY`, `MAAS_UPSTREAM_API_KEY` and, for EnMaaS, `ENMAAS_API_KEY`.
+`make secrets` turns them into one Secret per provider ([ADR-0007](adr/0007-in-cluster-credential-delivery.md)).
 
 Set `MAAS_IN_CLUSTER=true` there too: the key does not exist before the
 cluster does, so `MAAS_BASE_URL` and `MAAS_API_KEY` may stay `CHANGE_ME` on the
@@ -78,6 +91,26 @@ rejects `x-api-key` alone):
 ```bash
 curl -s -H "Authorization: Bearer $MAAS_API_KEY" "$MAAS_BASE_URL/v1/models" | jq '.data[].id'
 ```
+
+## EnMaaS
+
+EnMaaS serves hosted open-weight models over the Anthropic Messages API. The
+chart registers four of them when the `enmaas` provider has an endpoint:
+`glm-5-3-messages` (`rits/zai-org/glm-5-3`), `muse-spark-open-messages`
+(`rits/meta-models/Muse-Spark-Open-816B-A42B-NVFP4`), `inkling-2-small-messages`
+(`rits/thinkingmachines/Inkling-2-Small`) and `ergo-messages`
+(`rits/Amazon-FMR/Ergo`). Called directly (2026-12-29),
+EnMaaS answers `/v1/messages` with `x-api-key` and `anthropic-version`. It
+answers 401 to `Authorization: Bearer` alone, and 401 without
+`anthropic-version`. That is why the provider is declared with
+`api: anthropic`: with the default (`openai`) the gateway sends Bearer and
+EnMaaS answers "missing API key". Runs never call it directly. They reach it
+through the in-cluster MaaS, with the MaaS key.
+
+Unlike GLM through TMM, EnMaaS accepts a `tool_result` with `is_error: true`
+(checked 2026-12-29, both models: 200; `glm-53-flash-messages`: 400). A refused
+or failed tool therefore no longer ends the session. It also accepts `thinking`
+and `cache_control`.
 
 ## Run with a different model per role
 

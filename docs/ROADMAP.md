@@ -151,6 +151,45 @@ Prerequisites:
   either, no DSPA is instantiated, and Tekton is what Triggers and Developer
   Hub plug into. Argo Workflows has real loops but is only present as RHOAI's
   internals, which is not a supported dependency.
+- [x] **Measure the patch stage on its own.** `remediate-patch` and
+  `scripts/test-patch.sh` run patch and verify with their retry from recorded
+  inputs (`agent-runtime/test/fixtures/patch-inputs/`), real checkout and
+  baseline, nothing delivered, 6 to 13 minutes a run. Baseline on ln5ds
+  (2026-12-28, claude-sonnet-4-6): 3 of 4 verified under `--bare`, 4 of 4
+  once the session got the tools its prompts name
+  ([ADR-0020](adr/0020-session-isolation-without-bare.md)). In both, 0 of 4
+  verified on the first attempt (David)
+- [x] **Let patching run the exploit test.** Every
+  first patch attempt measured on 2026-12-28 (8 of 8) failed verification the
+  same way: the version moved, the source changed, and the exploit test still
+  failed. Patching may only compile (`settings.patch.json`, the Non-Goals of
+  [code-patching.spec.md](../specs/agents/code-patching.spec.md)), so it learns
+  that only from verify, and the retry pays for it with a whole extra attempt
+  (about 5 minutes and $0.3 to $0.8). Proposal:
+  - allow only `mvn -B test -Dtest=<the exploit-intent class>`, not the suite.
+    Verify still runs the full suite and decides.
+  - add a deterministic gate that fails patching if the exploit test file
+    differs from what demonstrate left, so the feedback loop cannot be closed
+    by editing the test (today only the prompt forbids it).
+  - change the spec's Non-Goal and the patch prompt accordingly.
+  - measure it with `scripts/test-patch.sh`. Success means more than 0 of 4
+    verified on the first attempt, with turns roughly the same.
+
+  Implemented 2026-12-29 (runtime image 2.9.0): `run-agent.sh` builds the
+  command, the policy copy allows only it, and a fingerprint gate rejects an
+  edited test. Measured 2026-12-29 on ln5ds, patch only, first attempt:
+  Sonnet, Muse and Inkling 1/1, 3/3 and 3/3 verified; GLM 5.3 2/4 and Ergo
+  2/5. Every GLM and Ergo failure was the same: 40 turns spent before the
+  patch document was written, so there was no state to retry from
+- [x] **Do not lose a run to a turn budget sized on Claude.** Image 2.10.0:
+  models not named `claude-*` get `MAX_TURNS_REASONING` (60 in the pipeline,
+  `agent.maxTurnsReasoning`), and a patch session that runs out of turns
+  without writing its document is run once more
+  ([task-patch-and-verify.yaml](../deploy/gitops/deployments/agents/remediation-pipeline/templates/task-patch-and-verify.yaml)).
+  Measured 2026-12-29 on ln5ds, patch only, 3 runs each: GLM 5.3 3/3 and Ergo
+  3/3 verified on the first attempt (were 1/3 and 1/3), none needed the
+  re-run. Sessions used 45–72 reported turns and took 9–12 minutes, against
+  2–4 for Muse and Inkling
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by
@@ -402,8 +441,11 @@ Tasks:
       advisories and for the baseline's, and leaves `out/tpa.json`; the
       runtime appends the comparison to the pull request body. Optional
       Secret, never fatal on TPA's account. Tested against recorded
-      responses (`agent-runtime/test/tpa.test.sh`) (David)
+      responses (`agent-runtime/test/tpa.test.sh`). `validate-sbom.sh` was
+      removed 2026-12-28 with the `sbom` task (David)
 - [x] **Register the demo application's baseline.** `scripts/tpa-onboard.sh`
+      (removed 2026-12-28: the application's GitHub Action uploads its
+      inventory, and no pipeline task reads a baseline)
       uploads `sbom.json` from the default branch once, labelled
       `role=baseline`. By hand for now; the first piece of onboarding an
       application. Registered 2026-10-23: TPA lists CVE-2026-68079 as

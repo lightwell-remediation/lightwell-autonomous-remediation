@@ -3,9 +3,7 @@
 # answers, decided without an instance.
 #
 # The responses below follow Trustify 3.1.0's SbomAdvisory/SbomStatus schemas
-# (GET /api/v3/sbom/{id}/advisory). validate-sbom.sh runs against a stand-in
-# for tpa.sh, so the upload, the baseline lookup and every way of not
-# validating are exercised with no network.
+# (GET /api/v3/sbom/{id}/advisory).
 #
 # Usage: agent-runtime/test/tpa.test.sh
 
@@ -100,61 +98,6 @@ node "$SECTION" "$TMP/v4.json" | grep -q 'Not validated: TPA refused the upload'
   && ok "not validated: says so, and why" || bad "not-validated section" "missing reason"
 [ -z "$(node "$SECTION" "$TMP/nothing.json")" ] \
   && ok "no document: nothing appended" || bad "no document" "printed something"
-
-echo "validate-sbom.sh"
-# A stand-in for tpa.sh. FAKE_TPA picks the behaviour; every call is logged.
-cat >"$TMP/fake-tpa.sh" <<'EOF'
-#!/usr/bin/env bash
-echo "$*" >>"$FAKE_DIR/calls"
-case "$1" in
-  upload)
-    [ "${FAKE_TPA:-}" = refuse ] && { echo "HTTP 401" >&2; exit 1; }
-    echo '{"id":"urn:uuid:new","document_id":"x"}' ;;
-  advisories)
-    case "$2" in
-      urn:uuid:new)  cat "$FAKE_DIR/fixed.json" ;;
-      urn:uuid:base) cat "$FAKE_DIR/baseline.json" ;;
-    esac ;;
-  find)
-    [ "${FAKE_TPA:-}" = no-baseline ] && exit 3
-    echo '{"id":"urn:uuid:base","name":"app","labels":{"app":"o/r","role":"baseline"}}' ;;
-esac
-EOF
-chmod +x "$TMP/fake-tpa.sh"
-
-# run <name> [VAR=value ...] — a workspace with an inventory and an analysis
-run() {
-  local name="$1"; shift
-  local ws="$TMP/ws-$name"
-  mkdir -p "$ws/repo" "$ws/out"
-  echo '{"components":[]}' >"$ws/repo/sbom.json"
-  cp "$SCRIPT_DIR/fixtures/analysis.remediable-reachable.json" "$ws/out/analysis.json"
-  : >"$TMP/calls"
-  env WORKSPACE="$ws" TPA="$TMP/fake-tpa.sh" FAKE_DIR="$TMP" \
-      TPA_URL=https://tpa.example TPA_TOKEN_URL=x TPA_CLIENT_ID=x TPA_CLIENT_SECRET=x \
-      APPLICATION=o/r RUN_NAME=remediate-abc "$@" \
-      "$RUNTIME/validate-sbom.sh" >/dev/null 2>"$TMP/stderr-$name"
-  echo $? >"$ws/exit"
-}
-
-run resolved
-check "uploads, compares with the baseline, resolved" "$TMP/ws-resolved/out/tpa.json" \
-  'd.resolved && d.baseline.sbom_id === "urn:uuid:base" && d.remediated.sbom_id === "urn:uuid:new"'
-grep -q 'upload .*app=o/r role=remediated run=remediate-abc' "$TMP/calls" \
-  && ok "the upload is labelled with the application and the run" || bad "upload labels" "$(cat "$TMP/calls")"
-
-run refused FAKE_TPA=refuse
-check "a refused upload is recorded, not fatal" "$TMP/ws-refused/out/tpa.json" \
-  '!d.validated && /401/.test(d.reason)'
-[ "$(cat "$TMP/ws-refused/exit")" = 0 ] && ok "…and the step still exits 0" || bad "refused exit" "$(cat "$TMP/ws-refused/exit")"
-
-run nobase FAKE_TPA=no-baseline
-check "no baseline: the branch alone is validated" "$TMP/ws-nobase/out/tpa.json" \
-  'd.validated && d.baseline === null && d.remediated.state === "fixed"'
-
-run unconfigured TPA_URL=
-[ ! -e "$TMP/ws-unconfigured/out/tpa.json" ] && [ "$(cat "$TMP/ws-unconfigured/exit")" = 0 ] \
-  && ok "no TPA configured: no document, exit 0" || bad "unconfigured" "wrote a document or failed"
 
 echo
 printf '%d passed, %d failed\n' "$pass" "$fail"

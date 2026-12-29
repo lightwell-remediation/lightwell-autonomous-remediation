@@ -31,7 +31,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  provider: openai
+  provider: {{ .api | default "openai" }}
   endpoint: {{ .endpoint }}
   auth:
     type: apikey

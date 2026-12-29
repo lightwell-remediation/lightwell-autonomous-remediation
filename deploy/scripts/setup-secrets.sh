@@ -95,7 +95,7 @@ apply_secret lightwell-maas \
 # ExternalProvider reads it. A key that is not set is skipped: the provider is
 # then not created either (empty endpoint in platform.maas.models.providers).
 # MAAS_BASE_URL / MAAS_API_KEY above are the in-cluster MaaS and a key minted
-# on it, a different thing from these two.
+# on it, a different thing from these.
 # ---------------------------------------------------------------------------
 MAAS_MODELS_NS="${MAAS_MODELS_NS:-llm-d-demo}"
 upstream_provider_secret() {
@@ -110,6 +110,7 @@ upstream_provider_secret() {
 }
 upstream_provider_secret tmm-maas-credentials "${TMM_API_KEY:-}"
 upstream_provider_secret redhat-maas-credentials "${MAAS_UPSTREAM_API_KEY:-}"
+upstream_provider_secret enmaas-credentials "${ENMAAS_API_KEY:-}"
 
 if [[ -n "${GITHUB_TOKEN:-}" && "${GITHUB_TOKEN}" != "CHANGE_ME" ]]; then
   apply_secret lightwell-github \
@@ -199,6 +200,26 @@ else
     --dry-run=client -o yaml | oc apply -f - >/dev/null
   log_ok "rhdh-github in $RHDH_NS (Developer Hub sign-in, discovery and template publish)"
 fi
+
+# Developer Hub's backend secret. backend.auth.externalAccess (legacy) accepts a
+# service token signed with it, so a value known from git would let anyone with
+# the route start scaffolder tasks that publish repositories with the
+# organization's token. Random, created once: an existing good value is kept,
+# since changing it restarts nothing on its own and invalidates tokens in use.
+# Backstage reads it as base64url, hence the alphabet.
+oc get namespace "$RHDH_NS" >/dev/null 2>&1 || oc create namespace "$RHDH_NS" >/dev/null
+current_backend="$(oc get secret rhdh-secrets -n "$RHDH_NS" -o jsonpath='{.data.BACKEND_SECRET}' 2>/dev/null | base64 -d 2>/dev/null || true)"
+if [[ -n "$current_backend" && "$current_backend" != "CHANGE_ME" ]]; then
+  log_ok "rhdh-secrets in $RHDH_NS (backend secret kept)"
+else
+  new_backend="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')"
+  oc create secret generic rhdh-secrets -n "$RHDH_NS" \
+    --from-literal="BACKEND_SECRET=$new_backend" \
+    --dry-run=client -o yaml | oc apply -f - >/dev/null
+  unset new_backend
+  log_ok "rhdh-secrets in $RHDH_NS (random backend secret)"
+fi
+unset current_backend
 
 # The pipeline holds no Lightwell credential (ADR-0019): Maven resolves the
 # rebuilds through Nexus, and the record is a dataset file mounted as a

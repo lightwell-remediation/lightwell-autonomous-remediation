@@ -37,6 +37,10 @@ This ADR is where it starts having a consequence worth writing down: the
 upstream path never fires, and turning `--bare` off to make it fire would
 give up the isolation for observability.
 
+> Since [ADR-0020](0020-session-isolation-without-bare.md) the session runs
+> without `--bare`, isolated by `--setting-sources ""` and related flags. Hooks
+> still never run, so the reasoning below holds unchanged.
+
 **`--bare` still writes the native transcript.** Each session leaves
 `$CLAUDE_CONFIG_DIR/projects/<escaped-cwd>/<sessionId>.jsonl`, the same file
 the hook would have read.

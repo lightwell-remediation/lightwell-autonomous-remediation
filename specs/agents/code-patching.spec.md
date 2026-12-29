@@ -263,6 +263,37 @@ would make verification report a failure whose cause is upstream of it.
   the compilation failure recorded
 - AND does not hand on a tree that does not build
 
+### Requirement: Patching Runs the Exploit Test, and Only It
+
+Patching SHALL be able to run the test that demonstrated the defect, by one
+exact command the runtime builds from the demonstration, and no other test.
+The test file SHALL be left exactly as the demonstration wrote it. Any
+difference rejects the attempt, whatever the session reports.
+
+Without the test, a session learns only from verification that the version
+moved and the defect stayed. Every first attempt measured on 2026-12-28 (8 of
+8) ended that way, and paid a whole retry for it. The full suite stays with
+verification, which still decides.
+
+#### Scenario: The Exploit Test Still Fails After the Version Moves
+
+- GIVEN a patch that moved the version and compiles
+- WHEN the session runs the exploit test and it still fails
+- THEN the session keeps working on the cause before writing its document
+
+#### Scenario: The Session Edits the Exploit Test
+
+- GIVEN a patch session that changed the exploit test file
+- WHEN the session ends
+- THEN the attempt fails before its document is read
+- AND nothing it reports counts as evidence
+
+#### Scenario: Another Test or the Suite
+
+- GIVEN a patch session
+- WHEN it runs any test command other than the exact one it was given
+- THEN the command is refused
+
 ### Requirement: Explicit Terminal State
 
 Patching SHALL end in exactly one of two states, and the run's exit status SHALL
@@ -303,7 +334,7 @@ established here, and reconstructing it afterwards from a diff loses the reason.
 
 ## Non-Goals
 
-Patching does not run the test suite, does not commit, does not push, and does
+Patching does not run the test suite (only the exploit test), does not commit, does not push, and does
 not open a pull request. It also does not regenerate the bill of materials: that
 is produced from a build of the merged result, not from a working tree, and is
 tracked in [ROADMAP](../../docs/ROADMAP.md) Phase 3.
