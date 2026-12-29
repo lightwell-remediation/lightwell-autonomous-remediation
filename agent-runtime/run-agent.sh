@@ -745,10 +745,24 @@ TASK="${TASK//\{\{COMBINATION_BASE_PATCH_PATH\}\}/$COMBINATION_BASE_PATCH_FILE}"
 TASK="${TASK//\{\{COMBINATION_OTHER_PATCH_PATH\}\}/$COMBINATION_OTHER_PATCH_FILE}"
 
 # ── Launch ───────────────────────────────────────────────────────────────
-# --bare keeps the run reproducible: no CLAUDE.md, hooks, plugins or MCP
-#   servers from the host or from the cloned repository leak into the session.
+# Isolation without --bare (ADR-0020). --bare hands the model three tools —
+#   Bash, Edit, Read — and a ~300-character system prompt, whatever --tools
+#   says, while every role prompt asks for Write, Glob and Grep. Sessions spent
+#   their turns on shell forms the policy refuses (cat > out/x.json, ls, grep).
+#   The same isolation is rebuilt from flags, and test/session-isolation.test.sh
+#   fails if it ever stops holding:
+# --setting-sources ""   no user, project or local settings: the cloned
+#   repository's CLAUDE.md, AGENTS.md, .claude/ hooks and permissions never
+#   load. --settings below is the only configuration the session gets.
+# --strict-mcp-config    no MCP server, the repository's .mcp.json included.
+# --disable-slash-commands  no skills or commands.
+# --tools                exactly the tools the prompts and policies name.
 # --permission-mode dontAsk + --permission-prompts none make every action that
 #   the allowlist does not cover a denial instead of a wait.
+readonly SESSION_TOOLS="${SESSION_TOOLS:-Bash,Read,Edit,Write,Glob,Grep}"
+# What --bare also switched off and the flags above do not cover.
+export CLAUDE_CODE_DISABLE_CLAUDE_MDS=1
+export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 #
 # Each role carries its own policy where it has one. A capability that only
 # reads should not run under a policy that can commit and push: the narrower
@@ -777,7 +791,11 @@ log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
 # tool call, and the result document is the last event in it, so nothing
 # downstream has to change.
 set +e
-claude --bare -p "$TASK" \
+claude -p "$TASK" \
+  --setting-sources "" \
+  --strict-mcp-config \
+  --disable-slash-commands \
+  --tools "$SESSION_TOOLS" \
   --settings "$SETTINGS_FILE" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \

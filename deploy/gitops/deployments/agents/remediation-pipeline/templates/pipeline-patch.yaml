@@ -1,0 +1,165 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-patch
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell
+spec:
+  description: >-
+    The patch stage on its own: checkout → baseline → recorded analysis and
+    demonstration → patch and verify, with the same bounded retry as
+    remediate. No analysis or demonstration session, no claim, no delivery:
+    nothing leaves the run. Its status is the verification's.
+
+    For measuring how stable patching is, a run at a time or several in a row
+    (scripts/test-patch.sh). Behaviour contract:
+    specs/agents/orchestration-strategy.spec.md — The Patch Stage Can Be
+    Measured on Its Own.
+  params:
+    - name: osv
+      type: string
+      description: The vulnerability record, as a path in the osv workspace or a URL.
+      default: ""
+    - name: application
+      type: string
+      description: >-
+        The repository as a label value. Not claimed — nothing is pushed — but
+        kept so a run is attributed to its application like any other.
+      default: ""
+    - name: repository
+      type: string
+      description: owner/repo to clone. Empty means APP_REPO from the Secret.
+      default: ""
+    - name: app-branch
+      type: string
+      default: ""
+    - name: model
+      type: string
+      default: ""
+    - name: vulnerability
+      type: string
+      description: Only labels the trace; the recorded analysis already names it.
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: github-secret
+      type: string
+      default: {{ .Values.secrets.github | quote }}
+  workspaces:
+    - name: source
+      description: The checkout and the phase documents, per run.
+    - name: inputs
+      description: The recorded analysis, test intent and test, as a ConfigMap.
+    - name: osv
+      description: The vulnerability record, mounted.
+      optional: true
+
+  tasks:
+    - name: checkout
+      taskRef:
+        name: remediation-checkout
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: app-branch
+          value: $(params.app-branch)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: baseline
+      runAfter: [checkout]
+      taskRef:
+        name: remediation-baseline
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: seed
+      runAfter: [baseline]
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-seed-patch-inputs
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: inputs
+          workspace: inputs
+
+    # The same Task and the same retries: 1 as remediate, so what is measured
+    # here is what a full run does from this point.
+    - name: patch-and-verify
+      runAfter: [seed]
+      retries: 1
+      when:
+        - input: $(tasks.seed.results.terminal-state)
+          operator: in
+          values: ["demonstrated"]
+      taskRef:
+        name: remediation-patch-and-verify
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(params.osv)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: osv
+          workspace: osv
+
+  finally:
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        - name: vulnerability
+          value: $(params.vulnerability)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source

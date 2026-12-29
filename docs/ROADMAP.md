@@ -151,6 +151,12 @@ Prerequisites:
   either, no DSPA is instantiated, and Tekton is what Triggers and Developer
   Hub plug into. Argo Workflows has real loops but is only present as RHOAI's
   internals, which is not a supported dependency.
+- [ ] **Measure the patch stage on its own.** `remediate-patch` and
+  `scripts/test-patch.sh` run patch and verify with their retry from recorded
+  inputs (`agent-runtime/test/fixtures/patch-inputs/`), real checkout and
+  baseline, nothing delivered, about five minutes a run. Written 2026-12-28;
+  pending its first run on a cluster and a baseline of `k of N verified`
+  before the stability fixes (David)
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by

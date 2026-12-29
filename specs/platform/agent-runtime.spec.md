@@ -173,6 +173,27 @@ input is a configuration error, not a session that spends turns discovering it.
 - THEN it exits with a configuration error
 - AND no session is started
 
+### Requirement: Session Isolation And Tool Set
+
+The session SHALL receive exactly the built-in tools that the role prompts and
+policies name: Bash, Read, Edit, Write, Glob and Grep. Its only configuration
+SHALL be the role's own policy. Nothing from the repository under remediation
+SHALL shape the session: no memory file (CLAUDE.md, AGENTS.md,
+CLAUDE.local.md), no settings, hooks or permission rules, and no MCP server
+([ADR-0020](../../docs/adr/0020-session-isolation-without-bare.md)).
+
+A prompt that names a tool the session does not have wastes turns. The model
+falls back to shell forms that the policy refuses.
+
+#### Scenario: Checkout Carries Its Own Agent Configuration
+
+- GIVEN a checkout with a CLAUDE.md, an AGENTS.md, a `.claude/settings.json`
+  with a hook and an allow-all rule, and an `.mcp.json`
+- WHEN the runtime launches a session in it
+- THEN none of those files reaches the model's request
+- AND the hook does not run and the MCP server does not start
+- AND the request offers exactly Bash, Edit, Glob, Grep, Read and Write
+
 ### Requirement: Role-Scoped Permissions
 
 Where a role has its own permission policy, the runtime SHALL apply that policy

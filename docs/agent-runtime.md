@@ -61,6 +61,7 @@ agent-runtime/
     ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
     ├── tpa.test.sh                 # conclusions drawn from TPA's answers
     ├── trace-capture.test.sh       # trace capture and export
+    ├── session-isolation.test.sh   # the tools a session gets, and nothing from the checkout (real harness, fake endpoint)
     ├── fixtures.test.sh            # branches the demo app never takes (one session each)
     └── fixtures/                   # one document per stage, and the replay scenarios
 ```
@@ -207,7 +208,11 @@ environment and `secrets.env`:
 Every role ends in the same call, at the end of `run-agent.sh`:
 
 ```bash
-claude --bare -p "$TASK" \
+claude -p "$TASK" \
+  --setting-sources "" \
+  --strict-mcp-config \
+  --disable-slash-commands \
+  --tools "$SESSION_TOOLS" \
   --settings "$SETTINGS_FILE" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
@@ -221,7 +226,10 @@ without opening it.
 | Flag | What it does | Why |
 |---|---|---|
 | `-p "$TASK"` | Non-interactive: one prompt in, one result out | The prompt is the role's `prompts/<role>.md` with the `{{…}}` paths filled in, or `--task` |
-| `--bare` | Skips CLAUDE.md, hooks, plugins and MCP servers, from the host and from the cloned repository (per `claude --help`) | The run is reproducible, and the repository being patched is untrusted input: its CLAUDE.md, hooks or MCP servers never shape the session. The same call skips the starter kit's hook-based MLflow tracing, which is why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--setting-sources ""` | Loads no user, project or local settings | The repository being patched is untrusted input: its CLAUDE.md, AGENTS.md, `.claude/` hooks and permission rules never shape the session, and `--settings` below is the only configuration it gets. Hooks never run, which is also why traces are exported after the run ([ADR-0010](adr/0010-agent-tracing.md)) |
+| `--strict-mcp-config` | No MCP server, the repository's `.mcp.json` included | Same reason |
+| `--disable-slash-commands` | No skills or commands | Same reason |
+| `--tools "$SESSION_TOOLS"` | The built-in tools the model is given: `Bash,Read,Edit,Write,Glob,Grep` | Exactly the tools the prompts and policies name. This replaces `--bare`, which gave three tools (Bash, Edit, Read) and a ~300-character system prompt whatever `--tools` said ([ADR-0020](adr/0020-session-isolation-without-bare.md)). `test/session-isolation.test.sh` fails if the isolation stops holding |
 | `--settings <file>` | The role's permission policy, `claude/settings.<role>.json`, or `claude/settings.json` when the role has none | The only configuration the session gets. A permission change is a reviewable diff ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md), Option 6) |
 | `--permission-mode dontAsk` and `--permission-prompts none` | Whatever the allowlist does not cover is denied | Nobody is there to answer. A denial is immediate and recorded in `permission_denials`, instead of the session waiting. See [agent-runtime.spec.md](../specs/platform/agent-runtime.spec.md) |
 | `--output-format stream-json --verbose` | One event per line, the result as the last one | `result.json` is extracted from that last event, so the gates are unchanged, and the stream is the transcript kept in `out/traces/` (see Seeing what a session did) |
@@ -229,8 +237,9 @@ without opening it.
 
 Before the call, the script also unsets every provider switch (Vertex, Bedrock,
 Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` at MaaS,
-pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, and disables vendor
-telemetry. The launch flags above need Claude Code 2.1.2xx or later — see Known
+pins all model slots, caps `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, disables vendor
+telemetry, and sets `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, the two parts of `--bare` the flags do not cover. The launch flags above need Claude Code 2.1.2xx or later — see Known
 limitations.
 
 Because `dontAsk` makes a denial a result rather than a stop, the harness exits
@@ -439,6 +448,15 @@ Both gates are unit-tested without an agent:
 ./agent-runtime/test/run-agent-judge.test.sh  # run-agent.sh end to end: judge, and patch with a combination
 ```
 
+The session's isolation is tested with the real harness against a fake
+endpoint, still without inference. It needs `claude` on the PATH; run it in the
+runtime image to test the pinned version:
+
+```bash
+./agent-runtime/test/session-isolation.test.sh
+podman run --rm -v "$PWD:/src:Z" --entrypoint /src/agent-runtime/test/session-isolation.test.sh <runtime image>
+```
+
 The branches the demo application never takes need an agent, so they live
 apart and cost a session each:
 
@@ -526,8 +544,8 @@ The backend is `tracing.exporter` in the pipeline chart: `none` by default,
 | Trace | one per session attempt, with `lightwell.*` tags: role, attempt, harness, model, turns, cost, exit status, terminal state |
 
 How it works, and why not the starter kit's way: the starter kit traces with
-`mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here run with
-`claude --bare`, which skips hooks. `trace-export.py` calls the same function
+`mlflow autolog claude`, a Claude Code `Stop` hook, but sessions here load no
+settings source but their own policy (`--setting-sources ""`), so no hook runs. `trace-export.py` calls the same function
 that hook calls, `mlflow.claude_code.tracing.process_transcript`, on the kept
 transcript, with our session id. Before it does, it drops the transcript's
 untimed bookkeeping lines (`last-prompt`, `permission-mode`): MLflow ends the

@@ -1,0 +1,97 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-seed-patch-inputs
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Put a recorded analysis and demonstration in place so patch and verify can
+    run on their own (orchestration-strategy.spec.md — The Patch Stage Can Be
+    Measured on Its Own). After the baseline, like a real demonstration.
+
+    The analysis is served and held to its gate. The test is not taken on
+    trust: it is written where its intent says, the suite runs, and the
+    runtime decides whether it demonstrates the defect on this checkout, as it
+    does after a real demonstration. A recorded test that passes here stops
+    the run before anything is patched.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    {{- include "remediation.cacheParam" . | nindent 4 }}
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+    - name: inputs
+      description: >-
+        The recorded inputs, as a ConfigMap: analysis.json,
+        exploit-intent.json and exploit-test.java (the file the intent names).
+      mountPath: /inputs
+  volumes:
+    {{- include "remediation.cacheVolume" . | nindent 4 }}
+  results:
+    - name: terminal-state
+      description: >-
+        exploit.json's terminal_state as the runtime measured it, or "none".
+  steps:
+    - name: seed
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+      {{- include "remediation.cacheMount" . | nindent 6 }}
+      {{- include "remediation.agentResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        repo="$(workspaces.source.path)/repo"
+        emit none > "$(results.terminal-state.path)"
+
+        for f in analysis.json exploit-intent.json exploit-test.java; do
+          if [ ! -r "/inputs/$f" ]; then
+            echo "seed: /inputs/$f is missing — the inputs ConfigMap is incomplete" >&2
+            exit 1
+          fi
+        done
+
+        cp /inputs/analysis.json "$OUT/analysis.json"
+        node "$CHECK_ANALYSIS" "$OUT/analysis.json" || {
+          echo "seed: the recorded analysis does not pass its gate" >&2
+          exit 1
+        }
+        if [ "$(state_of "$OUT/analysis.json")" != "remediable" ]; then
+          echo "seed: the recorded analysis is not remediable — nothing to patch" >&2
+          exit 1
+        fi
+
+        cp /inputs/exploit-intent.json "$OUT/exploit-intent.json"
+        file="$(node -e '
+          const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          process.stdout.write(String(d.file || ""));
+        ' "$OUT/exploit-intent.json")"
+        case "$file" in
+          ""|/*|*..*) echo "seed: the intent names no usable test file: '$file'" >&2; exit 1 ;;
+        esac
+        if [ -e "$repo/$file" ]; then
+          echo "seed: $file already exists in the checkout — the recorded test would replace it" >&2
+          exit 1
+        fi
+        mkdir -p "$(dirname "$repo/$file")"
+        cp /inputs/exploit-test.java "$repo/$file"
+        echo "seed: placed $file"
+
+        # The same measurement run-agent.sh makes after a demonstrate session:
+        # what changed, the suite with the test in place, and the verdict.
+        git -C "$repo" status --porcelain > "$OUT/changed-files.txt" 2>/dev/null || : > "$OUT/changed-files.txt"
+        run-suite.sh post-tests.txt || true
+        node "$ASSESS_EXPLOIT" "$OUT/exploit-intent.json" "$OUT/baseline-tests.txt" \
+          "$OUT/post-tests.txt" "$OUT/changed-files.txt" "$OUT/exploit.json"
+
+        state="$(state_of "$OUT/exploit.json")"
+        emit "$state" > "$(results.terminal-state.path)"
+        status=0
+        node "$CHECK_EXPLOIT" "$OUT/exploit.json" || status=$?
+        echo "seed: demonstration ${state:-none}, exit $status"
+        exit "$status"
