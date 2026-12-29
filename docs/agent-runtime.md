@@ -58,7 +58,7 @@ agent-runtime/
     ├── check-prompts.test.sh       # prompts against what run-agent.sh fills in
     ├── check-result.test.sh        # what a session result means
     ├── bump-version.test.sh        # the commit hash set as the pom's fourth version component
-    ├── patch-cap-retry.test.sh     # the patch step's one re-run after an output-cap refusal
+    ├── patch-cap-retry.test.sh     # the patch step's one re-run: output-cap refusal, or out of turns without a document
     ├── tpa.test.sh                 # conclusions drawn from TPA's answers
     ├── trace-capture.test.sh       # trace capture and export
     ├── session-isolation.test.sh   # the tools a session gets, and nothing from the checkout (real harness, fake endpoint)
@@ -130,7 +130,8 @@ chmod 600 secrets/secrets.env
 | `LW_OSV_BASE_URL` | path A | Directory of the Lightwell OSV records. With it, a Lightwell id such as `RHLW-2026-<hash>` is fetched by the pipeline itself |
 | `LW_REMEDIATED_VERSION` | no | The Lightwell rebuild that fixes the demo CVE. Read only by `test/fixtures.test.sh` and `scripts/verify-backport-resolves.sh` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_PROTOCOL` | no | OpenTelemetry export, opt-in. Leave unset to disable ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md)) |
-| `MAX_TURNS` | no | Default 25 |
+| `MAX_TURNS` | no | Default 25. The pipeline sets 40 (`agent.maxTurns`) |
+| `MAX_TURNS_REASONING` | no | Turn budget for models not named `claude-*`. Unset falls back to `MAX_TURNS`. The pipeline sets 60 (`agent.maxTurnsReasoning`): GLM 5.3 and Ergo ran out of 40 turns before writing the patch document in 4 of 6 sessions on 2026-12-29 |
 | `TOLERATE_DENIALS` | no | `1` stops denials from failing the run |
 
 Verify the model still resolves before relying on it — gateway aliases can be
@@ -217,7 +218,7 @@ claude -p "$TASK" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
   --permission-prompts none \
-  --max-turns "${MAX_TURNS:-25}"
+  --max-turns "$SESSION_MAX_TURNS"
 ```
 
 The rationale is a comment in the script, repeated here so it can be read
@@ -233,7 +234,7 @@ without opening it.
 | `--settings <file>` | The role's permission policy, `claude/settings.<role>.json`, or `claude/settings.json` when the role has none | The only configuration the session gets. A permission change is a reviewable diff ([ADR-0003](adr/0003-agent-runtime-packaging-and-credentials.md), Option 6) |
 | `--permission-mode dontAsk` and `--permission-prompts none` | Whatever the allowlist does not cover is denied | Nobody is there to answer. A denial is immediate and recorded in `permission_denials`, instead of the session waiting. See [agent-runtime.spec.md](../specs/platform/agent-runtime.spec.md) |
 | `--output-format stream-json --verbose` | One event per line, the result as the last one | `result.json` is extracted from that last event, so the gates are unchanged, and the stream is the transcript kept in `out/traces/` (see Seeing what a session did) |
-| `--max-turns` | Turn budget, `MAX_TURNS`, default 25 | A run that exhausts it exits 1 (`error_max_turns`) |
+| `--max-turns` | Turn budget: `MAX_TURNS` (default 25) for `claude-*`, `MAX_TURNS_REASONING` for any other model when set | A run that exhausts it exits 1 (`error_max_turns`). In the pipeline, a patch session that exhausts it without writing its document is run once more |
 
 Before the call, the script also unsets every provider switch (Vertex, Bedrock,
 Foundry, gateway), points `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` at MaaS,

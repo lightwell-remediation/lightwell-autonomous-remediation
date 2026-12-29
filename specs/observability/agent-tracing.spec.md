@@ -49,7 +49,8 @@ trace, so adding one later never means changing what a session produces.
 
 #### Scenario: A Role Runs Twice
 
-- GIVEN a patch phase retried after an output-cap refusal or a regression
+- GIVEN a patch phase retried after an output-cap refusal, a turn budget
+  exhausted without a document, or a regression
 - WHEN both attempts have run
 - THEN there are two traces, one per attempt
 - AND the second did not overwrite the first

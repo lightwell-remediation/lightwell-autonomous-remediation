@@ -273,6 +273,18 @@ case "$MAAS_MODEL" in
 esac
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-$default_output_tokens}"
 
+# ── Turn budget ──────────────────────────────────────────────────────────
+# MAX_TURNS was sized on claude-*: Sonnet patches CVE-2026-68079 in 12–25
+# turns. The other models take more steps for the same work, and a session
+# that runs out of turns before writing its document leaves nothing to retry
+# from. Measured 2026-12-29 on ln5ds: GLM 5.3 and Ergo exhausted 40 turns
+# without a patch document in 4 of 6 patch sessions, while the sessions that
+# finished used 23–44. They get MAX_TURNS_REASONING when it is set.
+case "$MAAS_MODEL" in
+  claude-*) SESSION_MAX_TURNS="${MAX_TURNS:-25}" ;;
+  *)        SESSION_MAX_TURNS="${MAX_TURNS_REASONING:-${MAX_TURNS:-25}}" ;;
+esac
+
 # ── Vendor-bound traffic ─────────────────────────────────────────────────
 # Note: setting this to 0 or false still disables the traffic. To re-enable it
 # the variable has to be unset, not zeroed.
@@ -854,7 +866,7 @@ fi
 readonly SETTINGS_FILE
 
 cd "$REPO_DIR"
-log "role=$ROLE model=$ANTHROPIC_MODEL workspace=$WORKSPACE"
+log "role=$ROLE model=$ANTHROPIC_MODEL max_turns=$SESSION_MAX_TURNS workspace=$WORKSPACE"
 
 # stream-json rather than json. The result document says what a session spent,
 # never what it spent it on: a run that exhausts its budget leaves the same
@@ -873,7 +885,7 @@ claude -p "$TASK" \
   --output-format stream-json --verbose \
   --permission-mode dontAsk \
   --permission-prompts none \
-  --max-turns "${MAX_TURNS:-25}" \
+  --max-turns "$SESSION_MAX_TURNS" \
   >"$TRACE_FILE" 2>"$LOG_FILE"
 harness_status=$?
 set -e

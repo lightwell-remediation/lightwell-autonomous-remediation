@@ -107,7 +107,17 @@ it answers, SHALL get a budget large enough for the reasoning plus the reply.
 - AND the attempt that verification's regression may still claim is not spent
   on it
 - AND any other patching failure, or a cap failure that left a change behind,
-  ends the phase as before
+  ends the phase as before, except the one below
+
+#### Scenario: Patching Runs Out Of Turns Before Writing Its Document
+
+- GIVEN the patching session stops at its turn budget
+- AND it wrote no patch document
+- WHEN the session fails
+- THEN the patching session runs once more, within the same attempt, on the
+  tree the first session left
+- AND a session that wrote its document before running out keeps that outcome
+- AND the second session is not run again whatever its outcome
 
 ### Requirement: Model Portability
 
@@ -280,6 +290,14 @@ explicitly tolerated for that invocation.
 - WHEN the session reaches the limit
 - THEN the result document records the limit as the reason for stopping
 - AND the runtime exits non-zero
+
+#### Scenario: A Model That Takes More Steps Gets a Larger Turn Budget
+
+- GIVEN a session on a model not named `claude-*`
+- AND a turn budget for those models is configured
+- WHEN the session starts
+- THEN it runs with that budget instead of the one sized on claude-*
+- AND with none configured it runs with the general budget
 
 ### Requirement: Declarative Permissions
 

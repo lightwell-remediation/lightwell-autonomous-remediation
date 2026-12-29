@@ -36,6 +36,7 @@ if [ "${STUB_ROLE:-judge}" = patch ]; then
   while [ $# -gt 0 ]; do
     [ "$1" = -p ] && printf '%s' "$2" >"$WORKSPACE/prompt.txt"
     [ "$1" = --settings ] && cp "$2" "$WORKSPACE/policy.json"
+    [ "$1" = --max-turns ] && printf '%s' "$2" >"$WORKSPACE/max-turns"
     shift
   done
   # Simulate a session that edits the exploit test into passing.
@@ -201,6 +202,27 @@ exploit injected "" 'com.example.Replay;rm -rf x#m'
 ws="$TMP/exploit-injected"
 ! grep -q 'Dtest=' "$ws/policy.json" 2>/dev/null && ! grep -qF 'rm -rf' "$ws/prompt.txt" 2>/dev/null \
   && ok "a class name that is not plain gives no command" || nok "a class name that is not plain gives no command"
+
+printf '\nrun-agent.sh, the turn budget\n'
+
+# turns <model> [MAX_TURNS_REASONING] → the --max-turns the session got
+turns() {
+  local ws="$TMP/turns-$1-${2:-unset}"
+  mkdir -p "$ws/repo" "$ws/out"
+  git -C "$ws/repo" init -q 2>/dev/null
+  git -C "$ws/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m base
+  echo '{"id":"GHSA-test"}' >"$ws/record.json"
+  echo '{"terminal_state":"remediable","remediating_version":"2"}' >"$ws/out/analysis.json"
+  ( export PATH="$TMP/bin:$PATH" STUB_ROLE=patch WORKSPACE="$ws" SECRETS_FILE=/dev/null \
+           MAAS_BASE_URL=http://maas.invalid MAAS_API_KEY=stub MAAS_MODEL="$1" GITHUB_TOKEN= MAX_TURNS=40
+    [ -n "${2:-}" ] && export MAX_TURNS_REASONING="$2"
+    "$RUNTIME" --role patch --no-clone --osv "$ws/record.json" ) >"$ws.log" 2>&1
+  cat "$ws/max-turns" 2>/dev/null
+}
+
+[ "$(turns claude-sonnet-4-6 60)" = 40 ] && ok "a claude-* model keeps MAX_TURNS" || nok "a claude-* model keeps MAX_TURNS"
+[ "$(turns glm-5-3-messages 60)" = 60 ] && ok "another model gets MAX_TURNS_REASONING" || nok "another model gets MAX_TURNS_REASONING"
+[ "$(turns glm-5-3-messages)" = 40 ] && ok "and MAX_TURNS when it is not set" || nok "and MAX_TURNS when it is not set"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

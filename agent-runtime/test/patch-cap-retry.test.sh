@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # patch-cap-retry.test.sh — the patch step's one re-run after an output-cap
-# refusal, exercised without a cluster or a model.
+# refusal, or after a turn budget exhausted without a document, exercised
+# without a cluster or a model.
 #
 # The step's script is taken from the rendered chart, so this tests what the
 # cluster would run, and the session is a stub that fails or succeeds on cue.
@@ -44,10 +45,13 @@ cat >"$TMP/bin/entrypoint.sh" <<'STUB'
 n=$(( $(cat "$TMP/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$TMP/calls"
 out="$TMP/ws/out"
 cap='{"result":"API Error: Claude'"'"'s response exceeded the 4096 output token maximum."}'
+turns='{"type":"result","subtype":"error_max_turns","num_turns":41}'
 case "$SCENARIO:$n" in
   cap-then-ok:1|cap-twice:*) echo "$cap" >"$out/result.json"; exit 1 ;;
   cap-left-change:1) echo "$cap" >"$out/result.json"; echo edit >>"$TMP/ws/repo/App.java"; exit 1 ;;
   other-failure:1) echo '{"result":"turn budget exhausted"}' >"$out/result.json"; exit 1 ;;
+  turns-then-ok:1|turns-twice:*) echo "$turns" >"$out/result.json"; echo edit >>"$TMP/ws/repo/App.java"; exit 1 ;;
+  turns-with-doc:1) echo "$turns" >"$out/result.json"; echo '{"terminal_state":"failed"}' >"$out/patch.json"; exit 1 ;;
   *) echo '{"terminal_state":"patched"}' >"$out/patch.json"; echo '{}' >"$out/result.json"; exit 0 ;;
 esac
 STUB
@@ -94,6 +98,16 @@ expect cap-left-change     1 1 yes
 expect other-failure       1 1 yes
 # Once, not until it works.
 expect cap-twice           1 2 yes
+
+printf '\npatch step: one re-run after a turn budget exhausted without a document\n'
+
+# Out of turns before writing the document is re-run, even with the tree
+# changed: there is no state to judge, and the next session continues it.
+expect turns-then-ok       0 2 no
+# Once, not until it works.
+expect turns-twice         1 2 yes
+# A session that wrote its document has a state; that one stands.
+expect turns-with-doc      1 1 yes
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 (( fail == 0 ))

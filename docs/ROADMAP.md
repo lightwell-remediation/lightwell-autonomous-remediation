@@ -177,7 +177,16 @@ Prerequisites:
 
   Implemented 2026-12-29 (runtime image 2.9.0): `run-agent.sh` builds the
   command, the policy copy allows only it, and a fingerprint gate rejects an
-  edited test. Pending: the patch-only measurement
+  edited test. Measured 2026-12-29 on ln5ds, patch only, first attempt:
+  Sonnet, Muse and Inkling 1/1, 3/3 and 3/3 verified; GLM 5.3 2/4 and Ergo
+  2/5. Every GLM and Ergo failure was the same: 40 turns spent before the
+  patch document was written, so there was no state to retry from
+- [x] **Do not lose a run to a turn budget sized on Claude.** Image 2.10.0:
+  models not named `claude-*` get `MAX_TURNS_REASONING` (60 in the pipeline,
+  `agent.maxTurnsReasoning`), and a patch session that runs out of turns
+  without writing its document is run once more
+  ([task-patch-and-verify.yaml](../deploy/gitops/deployments/agents/remediation-pipeline/templates/task-patch-and-verify.yaml)).
+  Pending: measure GLM 5.3 and Ergo again
 - [x] **Be able to run the orchestration with the agent calls mocked.** Six
   scenarios in `agent-runtime/test/fixtures/scenarios/`, replayed through the
   Pipeline by `scripts/test-pipeline.sh` and through the local sequencer by
