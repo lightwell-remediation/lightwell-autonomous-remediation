@@ -46,6 +46,10 @@ base64url and signs with the decoded bytes, and the script does the same
 ([Backstage auth architecture](https://github.com/backstage/backstage/blob/master/beps/0003-auth-architecture-evolution/README.md)).
 The template publishes the repository **public**.
 
+The catalog has a second template, `spring-boot-lw-poc`, with the same fields:
+`scripts/dh-create-app.sh <name> --template spring-boot-lw-poc`. Its remediation,
+CVE and Lightwell version are in [spring-boot-app.md](spring-boot-app.md).
+
 ## 2. Create the application from the software template
 
 Sign in with GitHub, then **Create** and pick the Lightwell software template

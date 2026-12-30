@@ -95,6 +95,10 @@ After every run, on either path: **never merge** the agent's pull request,
 close it, and **delete its `remediate/*` branch**. A full clone fetches
 remote branches, so a leftover one gives the next run the answer.
 
+The Developer Hub path has a Spring Boot variant, `--template spring-boot-lw-poc`
+(CVE-2024-22257 → `spring-security-core 5.7.11.rhlw-00006`): see
+[spring-boot-app.md](spring-boot-app.md).
+
 Neither template contains the answer. The CXF template is published from our
 private sample with the answer stripped from every commit
 ([ADR-0004](adr/0004-demo-repository-ground-truth-isolation.md),

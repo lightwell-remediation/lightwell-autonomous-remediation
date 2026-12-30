@@ -28,7 +28,7 @@ key name only, and note that a filter that prints continuation lines
 | `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS: GLM 5.3, Muse Spark), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
 | The upstream provider hosts | From the user (or their previous `local.yaml`). They are not in git on purpose |
 | `secrets/github-app.env` | `provision-app-repo` skill, once |
-| A new application name for Developer Hub | Ask the user, or `lw-apache-cxf-<guid>-dh` |
+| A new application name for Developer Hub | Ask the user, or `lw-apache-cxf-<guid>-dh`. For the Spring Boot template (`--template spring-boot-lw-poc`), `lw-spring-boot-<guid>-dh` |
 
 ## Steps
 
@@ -180,6 +180,14 @@ Run it in the background and read the PipelineRun, not a log tail. `--repo`
 mints a one-hour GitHub App token scoped to that repository and writes it to the
 `lightwell-github-<owner>-<repo>` Secret, so there is no token to refresh by
 hand. A run takes 15 to 20 minutes.
+
+**Spring Boot application** (`--template spring-boot-lw-poc`): same command with
+`GHSA-f3jh-qvm4-mg39 --vulnerability CVE-2024-22257` and its own `--repo`. The
+pull request has **no exploit test**: the application has no Spring Security
+code, so the exploit is `not-demonstrable` and the evidence is the Lightwell
+version plus the baseline tests. Say so if the user presents it next to the
+Apache CXF one. CVE-2026-22746 ended with no pull request on its first run.
+Details in [spring-boot-app.md](../../../docs/spring-boot-app.md).
 
 To compare vendors, put an EnMaaS model on candidate b
 (`--model-b glm-5-3-messages`) and Opus on the judge (`--judge-model
