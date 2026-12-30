@@ -158,6 +158,7 @@ secrets/         Credential template — real values are gitignored
 - [Agent runtime](docs/agent-runtime.md)
 - [Demo narrative](docs/demo-narrative.md) and the [demo pages](demo-page/README.md): v1, the page the submission video was recorded from, and v2, the dual-agent pipeline as a live demo
 - [Public target application](docs/target-app.md) — Lightwell-free app to remediate
+- [Spring Boot application](docs/spring-boot-app.md) — the second Developer Hub template, remediated like the Apache CXF one
 - [Architecture Decision Records](docs/adr/README.md) · [summary](docs/stack-decisions.md)
 - [Behaviour specs](specs/index.spec.md)
 - [Measurements](docs/measurements/)

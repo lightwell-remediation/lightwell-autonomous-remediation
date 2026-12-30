@@ -193,6 +193,7 @@ lightwell-autonomous-remediation/
 │   ├── nexus.md             # Nexus: repository manager, then the Lightwell proxies
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)
 │   ├── target-app.md        # Lightwell-free public target application
+│   ├── spring-boot-app.md   # Second Developer Hub template: create and remediate the Spring Boot app
 │   ├── stack-decisions.md   # One-line summary of Accepted ADRs
 │   ├── upstream-gaps.md     # What we carry on top of the Red Hat starter kit
 │   ├── submission-checklist.md
