@@ -93,6 +93,24 @@ Tasks:
       here, and omitted OpenShift Pipelines (Roberto)
 - [x] Deploy MLflow. It landed here rather than in Phase 4.5 because the RHOAI
       install is what made it a one-chart addition. Nothing writes to it yet (Roberto)
+- [ ] **Review whether the bootstrap can do without the per-deployment
+      application repository.** Step 4 of `prepare-demo-cluster`
+      (`provision-app-repo.sh`) creates a private repository from the template
+      and mints a one-hour token for it, only so `APP_REPO` and `GITHUB_TOKEN`
+      hold a value. A judged run does not use either: `run-remediation.sh --repo`
+      mints its own token scoped to the application's repository, and the
+      Developer Hub applications are created with `RHDH_GITHUB_TOKEN`. What
+      needs the values is the bootstrap: `setup-secrets.sh` skips
+      `lightwell-github`, `lightwell-git-source` and the ArgoCD repository
+      credential without a `GITHUB_TOKEN`, and `validate.sh` fails on
+      `no secret lightwell-github`. To settle: whether `deploy-all` and
+      `validate` pass with a placeholder token, whether `lightwell-git-source`
+      and the ArgoCD credential are still needed now that this repository is
+      public, and what `run-agent.sh` does when `APP_REPO` is empty. Then make
+      step 4 optional, or relax the `validate.sh` check, and update the
+      `prepare-demo-cluster` and `provision-app-repo` skills and
+      [replicate.md](replicate.md). Not verified yet: found on cluster 6rnbz
+      on 2026-12-30 (David)
 
 Validated on 2026-10-15: OCP 4.21.36, single node, 32 CPU / 126 GiB, ODF
 storage, from a plain cluster to `make validate` green.
