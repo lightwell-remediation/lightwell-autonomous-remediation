@@ -195,12 +195,24 @@ It needs the trigger on `main` (it arrived with
 lightwell-autonomous-remediation#23) and the `rhdh-catalog` templates with the
 webhook step (rhdh-catalog#2, merged 2026-12-31).
 The template registered the webhook (step 6) and runs Renovate on demand only,
-so dispatch it once the repository exists:
+so dispatch it once the repository exists **and the first `Generate SBOM` run
+(the `push` one on `main`) has finished**. That run commits `sbom.json` to
+`main`. If Renovate branches before it lands, the branch lacks that commit, the
+remediation's `chore(release)` makes `sbom.yml` add its own `sbom.json`, and the
+pull request ends with a conflict on `sbom.json` (seen on 2026-12-31). Wait on
+the run, not on a timer:
 
 ```bash
-gh api repos/lightwell-remediation/<name>/hooks --jq '.[].config.url'   # the trigger's Route
-gh workflow run renovate.yml -R lightwell-remediation/<name>   # "Renovate Dependency & Vulnerability Check"
+R=lightwell-remediation/<name>
+gh run list -R $R --workflow sbom.yml --event push --limit 1 --json databaseId --jq '.[0].databaseId' \
+  | xargs -I{} gh run watch {} -R $R --exit-status   # also wait for its commit on main:
+gh api repos/$R/commits?sha=main --jq '.[0].commit.message'   # "chore: update SBOM for 1.0.0-SNAPSHOT"
+gh api repos/$R/hooks --jq '.[].config.url'   # the trigger's Route
+gh workflow run renovate.yml -R $R   # "Renovate Dependency & Vulnerability Check"
 ```
+
+If the run has not been created yet, `gh run list` is empty: repeat once it
+appears. The `Maven Build & Verification` run does not matter here.
 
 Renovate opens one pull request per update. On the CXF application,
 `cxf-rt-rs-security-oauth2 → 4.2.2.rhlw-00008` starts a remediation of
@@ -257,6 +269,7 @@ title), delete its `renovate/*` branch and dispatch Renovate again.
 | MaaS model 401 "missing API key" | EnMaaS provider without `api: anthropic` |
 | MaaS 500 on every model just after install | Authorino TLS race, see [in-cluster-maas.md](../../../docs/in-cluster-maas.md) |
 | `dh-create-app.sh` "no Renovate trigger" | Trigger turned off in `local.yaml`, or `make secrets` did not run |
+| Renovate pull request "has conflicts", only `sbom.json` | Renovate was dispatched before the first `Generate SBOM` push run landed on `main`. Close the pull request, rename it, delete its `renovate/*` branch and dispatch again (step 8), or merge `main` into the branch keeping the branch's `sbom.json` |
 | Renovate pull request, no PipelineRun | Webhook delivery in the repository settings; the EventListener's log (`el-renovate-pr`) names the CEL reason |
 | Intake: "not installed" | The GitHub App is not installed on the repository |
 | Anything else | [replicate.md — When something goes wrong](../../../docs/replicate.md#when-something-goes-wrong) |

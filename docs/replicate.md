@@ -265,11 +265,22 @@ pod runs with: run `make -C deploy secrets` and restart Developer Hub.
 
 ## 4. Renovate opens the pull request, the agents remediate it
 
-The template runs Renovate on demand only. Start it:
+The template runs Renovate on demand only. First let the repository settle:
+the initial `Generate SBOM` run (event `push`) commits `sbom.json` to `main`.
+If Renovate branches before that commit lands, the branch lacks it, the
+remediation's `chore(release)` makes `sbom.yml` add its own `sbom.json`, and
+the pull request ends with a conflict on that file (seen 2026-12-31). Wait for
+the run and its commit, then start Renovate:
 
 ```bash
-gh workflow run renovate.yml -R lightwell-remediation/<name>   # "Renovate Dependency & Vulnerability Check"
+R=lightwell-remediation/<name>
+gh run list -R $R --workflow sbom.yml --event push --limit 1 --json databaseId --jq '.[0].databaseId' \
+  | xargs -I{} gh run watch {} -R $R --exit-status   # empty until the run exists: repeat
+gh api repos/$R/commits?sha=main --jq '.[0].commit.message'   # "chore: update SBOM for 1.0.0-SNAPSHOT"
+gh workflow run renovate.yml -R $R   # "Renovate Dependency & Vulnerability Check"
 ```
+
+The `Maven Build & Verification` run does not matter here.
 
 Renovate opens one pull request per update. Each one reaches the
 `renovate-pr` EventListener, which starts a PipelineRun named
@@ -556,6 +567,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 | Symptom | Cause |
 |---|---|
 | `dh-create-app.sh` says `no Renovate trigger` | The trigger is off in `local.yaml`, or `make secrets` did not run: step 2 |
+| A Renovate pull request "has conflicts", only on `sbom.json` | Renovate was dispatched before the first `Generate SBOM` push run landed on `main` (step 4). Close the pull request, rename it, delete its `renovate/*` branch and dispatch again (step 5), or merge `main` into the branch keeping the branch's `sbom.json` |
 | A Renovate pull request starts no PipelineRun | The webhook's recent deliveries in the repository settings; the `el-renovate-pr` pod's log names the CEL reason (branch, bot login, fork) |
 | `intake` stops: "not installed" | The GitHub App is not installed on that repository |
 | `intake` stops on a pull request already remediated | Expected: step 5 |
