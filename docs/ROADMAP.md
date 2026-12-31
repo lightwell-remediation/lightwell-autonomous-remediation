@@ -1013,6 +1013,11 @@ Tasks:
         for patch), `agent-runtime/` (patch mode, `check-patch.js`, so a
         runtime image bump), the Renovate chart templates and `pr-section.js`.
   - [ ] a replay scenario;
+  - [ ] remove the pipelines started by hand (`remediate`, `remediate-judged`)
+        once Renovate covers what they still do. Inventory of what goes and
+        what the Renovate pipelines reuse, with the prerequisites (a Renovate
+        replay first, path B, the harnesses, `lightwell-github`):
+        [manual-pipeline-removal.md](manual-pipeline-removal.md);
   - [ ] TPA as the source of records
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
