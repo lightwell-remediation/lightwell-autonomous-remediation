@@ -81,10 +81,8 @@ is what removes it (cluster-6rnbz, 2026-12-31).
 
 ## Deploy
 
-The trigger is on by default in the platform
-(`agents.remediationPipeline.values.renovateTrigger` in
-`deploy/gitops/bootstrap-infra/values.yaml`), and `make deploy-all` does the
-rest:
+The trigger is on by default (`renovateTrigger` in `deploy/gitops/deployments/agents/remediation-pipeline/values.yaml`), and
+`make deploy-all` does the rest:
 
 1. `make secrets` applies the webhook secret and the GitHub App key.
    `RENOVATE_WEBHOOK_SECRET` is not issued by anyone: left `CHANGE_ME`, the
@@ -120,9 +118,6 @@ rest:
              judgeModel: glm-5-3-messages
              combineModel: glm-5-3-messages
    ```
-
-   While iterating on the chart itself, `helm upgrade` it directly; the
-   chart's own default is `enabled: false`.
 
    In the judged mode the run is `remediate-renovate-judged`: the same intake, claim,
    resolve and delivery, with `remediate-judged`'s candidates, judge and

@@ -167,10 +167,11 @@ maven:
 
 renovateTrigger:
   # A Renovate pull request starts remediate-renovate on its own
-  # (specs/devsecops/renovate-trigger.spec.md, ADR-0021). Off by default: it
-  # exposes a public Route, and it needs the webhook Secret below and the
-  # lightwell-osv-records ConfigMap (make -C deploy renovate-records).
-  enabled: false
+  # (specs/devsecops/renovate-trigger.spec.md, ADR-0021). On by default: it is
+  # the demo's main path (2026-12-31). It exposes a public Route, guarded by
+  # the webhook's signature, and needs the webhook Secret below and the
+  # lightwell-osv-records ConfigMap, both of which make deploy-all creates.
+  enabled: true
   # Logins Renovate opens pull requests as. github-actions[bot] when the
   # repository's workflow runs Renovate with GITHUB_TOKEN (the Developer Hub
   # templates); renovate[bot] for the hosted Mend app.
@@ -212,21 +213,23 @@ renovateTrigger:
   # Comma-separated CVEs to choose from among those the update fixes, e.g.
   # "CVE-2026-68079". A run remediates one advisory: the first of these, or
   # the most severe the update fixes when empty. The pull request lists the
-  # others as not remediated by the run.
-  vulnerabilities: ""
+  # others as not remediated by the run. The demo pins the advisory it is
+  # built around; the dataset gives 11 for the CXF update.
+  vulnerabilities: CVE-2026-68079
   # single: remediate-renovate, one agent. judged: remediate-renovate-judged,
   # two candidates and a judge (ADR-0014, ADR-0015), with the models below.
   # The start and the delivery are the same in both.
-  mode: single
+  mode: judged
   # single mode. Empty: MAAS_MODEL from the MaaS Secret.
   model: ""
   # judged mode. Each empty: MAAS_MODEL. The candidates are worth comparing
-  # only on different models; the judge is best a third one.
+  # only on different models; the judge is best a third one. EnMaaS models
+  # through the in-cluster MaaS (platform.maas with the enmaas provider).
   judged:
-    modelA: ""
-    modelB: ""
-    judgeModel: ""
-    combineModel: ""
+    modelA: inkling-2-small-messages
+    modelB: muse-spark-open-messages
+    judgeModel: glm-5-3-messages
+    combineModel: glm-5-3-messages
   # The run's whole budget, including the time it waits behind other runs
   # for the same application (Renovate opens several pull requests at once).
   timeout: 4h0m0s

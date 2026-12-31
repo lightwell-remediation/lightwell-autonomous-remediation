@@ -173,9 +173,9 @@ platform:
 
 The Renovate trigger is on by default: judged mode, Inkling and Muse Spark as
 candidates, GLM 5.3 as judge and for the combination, CVE-2026-68079
-(`agents.remediationPipeline.values.renovateTrigger` in
-`deploy/gitops/bootstrap-infra/values.yaml`). Override any of it in
-`local.yaml`, or turn it off with `renovateTrigger.enabled: false`.
+(`renovateTrigger` in `deploy/gitops/deployments/agents/remediation-pipeline/values.yaml`). Override any of it in `local.yaml` under
+`agents.remediationPipeline.values.renovateTrigger`, or turn it off with
+`enabled: false` there.
 
 The bootstrap also needs an application repository and a token for it
 (`APP_REPO`, `GITHUB_TOKEN`), which `validate` and Annex A use. On a fresh

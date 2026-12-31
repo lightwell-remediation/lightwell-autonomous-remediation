@@ -95,8 +95,8 @@ platform:
 ```
 
 The Renovate trigger is on by default (judged mode, Inkling and Muse Spark as
-candidates, GLM 5.3 as judge, CVE-2026-68079), from
-`deploy/gitops/bootstrap-infra/values.yaml`. Nothing to add here.
+candidates, GLM 5.3 as judge, CVE-2026-68079): the chart's own defaults
+(`renovateTrigger` in `deploy/gitops/deployments/agents/remediation-pipeline/values.yaml`). Nothing to add here.
 
 A provider with an empty endpoint is not created, nor its models. The list
 replaces the chart's, so keep all three entries. Never commit the hosts or
