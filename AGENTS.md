@@ -99,6 +99,7 @@ and Developer Hub integration.
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
 | Developer portal | Red Hat Developer Hub 2.1 ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | Operator in `rhdh-operator`, instance in `rhdh-idp` |
+| Trigger | Tekton Triggers `EventListener` + Renovate ([ADR-0021](docs/adr/0021-renovate-pull-request-trigger.md)) | A Renovate pull request starts `remediate-renovate` (judged by default), which delivers to that same pull request |
 | Artifact repository | Sonatype Nexus ([ADR-0019](docs/adr/0019-nexus-lightwell-maven-front-end.md)) | `platform-nexus` is the CoP chart; `platform-nexus-lightwell` registers the Lightwell proxies |
 
 ### Milestone 2 (Post-selection — additions)
@@ -148,7 +149,7 @@ Project-level skills live in `.agents/skills/` (read natively by Codex and Curso
 | `sync-repo-docs` | Audit/sync README, AGENTS.md, ROADMAP with actual repo layout |
 | `helm-create` | Create or modify Helm charts following OCP best practices |
 | `spec` | Create or modify behavior specs (`specs/`) -- desired system state as living contracts |
-| `prepare-demo-cluster` | A new RHDP cluster to a finished demo: bootstrap, Developer Hub app by API, judged remediation with Sonnet only |
+| `prepare-demo-cluster` | A new RHDP cluster to a finished demo: bootstrap, Developer Hub app by API, Renovate pull request remediated by a judged run on EnMaaS models |
 | `runtime-image-version` | Bump the agent runtime image version after changing `agent-runtime/` or an image pin |
 
 ## Project Structure
@@ -189,6 +190,7 @@ lightwell-autonomous-remediation/
 │   ├── agent-runtime.md     # How to configure and run the harness
 │   ├── orchestration.md     # The Tekton Pipeline: deploy, run, test
 │   ├── dual-agent-run.md    # remediate-judged: two candidates, judge, combination
+│   ├── renovate-trigger.md  # remediate-renovate: a Renovate PR triggers, delivered to the same PR
 │   ├── in-cluster-maas.md   # platform.maas: a MaaS in the cluster in front of every model
 │   ├── nexus.md             # Nexus: repository manager, then the Lightwell proxies
 │   ├── replicate.md         # End-to-end replication guide (RH1 submission)

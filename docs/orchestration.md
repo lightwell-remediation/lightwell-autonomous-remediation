@@ -276,8 +276,10 @@ to Kubeflow. Use `pipelines.tekton.dev`.
 
 ## What is not here yet
 
-- **The trigger.** How a vulnerability record arrives is out of the spec's
-  scope and depends on systems that do not exist.
+- **The trigger for these pipelines.** How a vulnerability record arrives is
+  out of the spec's scope. A Renovate pull request has its own pipeline and
+  trigger, `remediate-renovate`, documented in
+  [renovate-trigger.md](renovate-trigger.md).
 - **ArgoCD.** Deliberate, until the chart stops changing.
 - **CI on the generated pull request**, and moving the build off GitHub
   Actions. Both dropped from Milestone 1 on 2026-10-20 — the run already

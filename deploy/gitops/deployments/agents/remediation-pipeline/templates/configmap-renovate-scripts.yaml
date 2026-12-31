@@ -1,0 +1,21 @@
+{{- if .Values.renovateTrigger.enabled }}
+# The deterministic half of remediate-renovate: version ordering, OSV range
+# matching, revalidation of the pull request, verification and the pull
+# request section. Shipped with the chart, not in the runtime image, so the
+# pipeline changes with a helm upgrade and the runtime stays as it is
+# (ADR-0021). Tested by files/renovate/renovate.test.js.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lightwell-renovate-scripts
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+data:
+  {{- range $path, $_ := .Files.Glob "files/renovate/*.js" }}
+  {{- if not (hasSuffix ".test.js" $path) }}
+  {{ base $path }}: |-
+{{ $.Files.Get $path | indent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

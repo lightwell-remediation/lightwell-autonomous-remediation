@@ -3,16 +3,20 @@ name: prepare-demo-cluster
 description: >-
   Take a brand-new OpenShift cluster, already logged in with oc, to a finished
   demo: install and deploy the whole platform, create the application in
-  Developer Hub through its API, and launch a judged remediation that uses
-  only Sonnet. Use when the user says prepare-demo-cluster, "prepara el
+  Developer Hub through its API, and run Renovate so that its pull request
+  starts a judged remediation (Inkling and Muse Spark as candidates, GLM 5.3
+  as judge) delivered to that same pull request. Use when the user says prepare-demo-cluster, "prepara el
   cluster para la demo" or "cluster nuevo, haz todo el despliegue".
 ---
 
 # Prepare a cluster for the demo
 
 One pass over [docs/replicate.md](../../../docs/replicate.md), from an empty
-cluster to a pull request, with the Developer Hub application created by
-`scripts/dh-create-app.sh` instead of by hand. It orchestrates existing
+cluster to a remediated Renovate pull request, with the Developer Hub
+application created by `scripts/dh-create-app.sh` instead of by hand. The
+remediation is started only by Renovate
+([renovate-trigger.md](../../../docs/renovate-trigger.md)); this skill does not
+launch `run-remediation.sh`. It orchestrates existing
 commands; it adds none. Run everything from **`main`**, up to date.
 
 Never print a credential: `secrets/secrets.env`, the kubeconfig and the
@@ -24,10 +28,10 @@ key name only, and note that a filter that prints continuation lines
 
 | Need | Where |
 |---|---|
-| A new cluster with `oc` **already logged in** as cluster-admin (`KUBECONFIG` or the current context) | Sized as in [replicate.md § 3](../../../docs/replicate.md#3-bootstrap-the-cluster): 4.22, multinode, ODF with NooBaa. How you got in is not this skill's concern |
-| `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS: GLM 5.3, Muse Spark), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
+| A new cluster with `oc` **already logged in** as cluster-admin (`KUBECONFIG` or the current context) | Sized as in [replicate.md § 2](../../../docs/replicate.md#2-bootstrap-the-cluster): 4.22, multinode, ODF with NooBaa. How you got in is not this skill's concern |
+| `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS, required: Inkling, Muse Spark and GLM 5.3 run the demo), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
 | The upstream provider hosts | From the user (or their previous `local.yaml`). They are not in git on purpose |
-| `secrets/github-app.env` | `provision-app-repo` skill, once |
+| `secrets/github-app.env` (required) | Each step of a Renovate run mints its own App token from it (`lightwell-github-app`). The App must be installed on the repositories the template creates |
 | A new application name for Developer Hub | Ask the user, or `lw-apache-cxf-<guid>-dh`. For the Spring Boot template (`--template spring-boot-lw-poc`), `lw-spring-boot-<guid>-dh` |
 
 ## Steps
@@ -90,6 +94,10 @@ platform:
           secretName: tmm-maas-credentials
 ```
 
+The Renovate trigger is on by default (judged mode, Inkling and Muse Spark as
+candidates, GLM 5.3 as judge, CVE-2026-68079): the chart's own defaults
+(`renovateTrigger` in `deploy/gitops/deployments/agents/remediation-pipeline/values.yaml`). Nothing to add here.
+
 A provider with an empty endpoint is not created, nor its models. The list
 replaces the chart's, so keep all three entries. Never commit the hosts or
 write them into a tracked file: the repository is public
@@ -126,14 +134,16 @@ of two agents against MaaS: that is the proof the cluster can host a run.
 
 Then check the in-cluster MaaS. `deploy-all` wrote `MAAS_BASE_URL` and
 `MAAS_API_KEY` into `secrets.env` and the Secret `lightwell-maas`. The
-catalogue must list `claude-sonnet-4-6`, `claude-opus-4-6`, `glm-5-3-messages`
-and `muse-spark-open-messages`. Each non-Claude model must pass
+catalogue must list `claude-sonnet-4-6`, `claude-opus-4-6` and the three the
+demo runs on: `inkling-2-small-messages`, `muse-spark-open-messages` and
+`glm-5-3-messages`. Each non-Claude model must pass
 `scripts/test-glm-maas.sh`: a wire request, a plain turn and a tool turn of
 Claude Code. No credential is printed.
 
 ```bash
-scripts/test-glm-maas.sh --model glm-5-3-messages
+scripts/test-glm-maas.sh --model inkling-2-small-messages
 scripts/test-glm-maas.sh --model muse-spark-open-messages
+scripts/test-glm-maas.sh --model glm-5-3-messages
 ```
 
 A 500 right after install is the Authorino TLS race (see the in-cluster MaaS
@@ -144,6 +154,18 @@ Optional, free of cost: `scripts/test-pipeline.sh` replays the recorded
 scenarios (about 30 minutes; 14 passed on 2026-12-28).
 
 ### 6. Create the application in Developer Hub
+
+Check the trigger is there. `deploy-all` generated the webhook secret
+(`RENOVATE_WEBHOOK_SECRET`, written back to `secrets.env`) and loaded the
+records. `dh-create-app.sh` passes the webhook to the template only when both
+the Route and the Secret exist; otherwise it says `no Renovate trigger` and the
+repository gets no webhook:
+
+```bash
+oc get configmap lightwell-osv-records -n lightwell-agents
+oc get route lightwell-renovate-trigger -n lightwell-agents
+oc get secret lightwell-renovate-webhook lightwell-github-app -n lightwell-agents
+```
 
 ```bash
 scripts/dh-create-app.sh <name> --check    # token accepted, template found, nothing created
@@ -167,49 +189,62 @@ If `--check` answers 401, `BACKEND_SECRET` of `rhdh-secrets` is not what the
 pod runs with (a cluster installed before the random secret: run
 `make -C deploy secrets` and restart Developer Hub).
 
-### 7. Judged remediation with Sonnet only
+### 7. Run Renovate: its pull request starts the judged remediation
+
+It needs the trigger on `main` (it arrived with
+lightwell-autonomous-remediation#23) and the `rhdh-catalog` templates with the
+webhook step (rhdh-catalog#2, merged 2026-12-31).
+The template registered the webhook (step 6) and runs Renovate on demand only,
+so dispatch it once the repository exists:
 
 ```bash
-scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json \
-  --vulnerability CVE-2026-68079 --judged --repo lightwell-remediation/<name> \
-  --model-a claude-sonnet-4-6 --model-b claude-sonnet-4-6 \
-  --judge-model claude-sonnet-4-6 --combine-model claude-sonnet-4-6
+gh api repos/lightwell-remediation/<name>/hooks --jq '.[].config.url'   # the trigger's Route
+gh workflow run renovate.yml -R lightwell-remediation/<name>   # "Renovate Dependency & Vulnerability Check"
 ```
 
-Run it in the background and read the PipelineRun, not a log tail. `--repo`
-mints a one-hour GitHub App token scoped to that repository and writes it to the
-`lightwell-github-<owner>-<repo>` Secret, so there is no token to refresh by
-hand. A run takes 15 to 20 minutes.
+Renovate opens one pull request per update. On the CXF application,
+`cxf-rt-rs-security-oauth2 → 4.2.2.rhlw-00008` starts a remediation of
+CVE-2026-68079. `cxf-spring-boot-starter-jaxrs` gets a "nothing to remediate"
+comment and no agent session. Runs are PipelineRuns named
+`<name>-pr<N>-<suffix>`; several pull requests queue one after the other in
+`claim-application`. Judged mode took about 15 minutes with these models
+(2026-12-31). Read the PipelineRun, not a log tail.
 
-**Spring Boot application** (`--template spring-boot-lw-poc`): same command with
-`GHSA-f3jh-qvm4-mg39 --vulnerability CVE-2024-22257` and its own `--repo`. The
-pull request has **no exploit test**: the application has no Spring Security
-code, so the exploit is `not-demonstrable` and the evidence is the Lightwell
-version plus the baseline tests. Say so if the user presents it next to the
-Apache CXF one. CVE-2026-22746 ended with no pull request on its first run.
-Details in [spring-boot-app.md](../../../docs/spring-boot-app.md).
+The candidates are two vendors on purpose, so the judge has two different
+answers to arbitrate; on 2026-12-31 only Muse Spark's candidate verified and
+the judge selected it. Opus is not a candidate: it hits the 4096 output-token
+cap when it writes a whole file. `glm-53-flash-messages` is not EnMaaS (it goes
+through TMM) and fails sessions on any tool error: do not use it here.
 
-To compare vendors, put an EnMaaS model on candidate b
-(`--model-b glm-5-3-messages`) and Opus on the judge (`--judge-model
-claude-opus-4-6`). Opus is not a candidate: it hits the 4096 output-token cap
-when it writes a whole file. With one model for both candidates the diversity the judge is meant to arbitrate
-is gone; the pipeline still runs and the judge still decides. Say so if the user
-presents the result as a dual-model comparison. A run against a fresh repository
-has no `remediate/*` branch, which the script checks.
+**Spring Boot application** (`--template spring-boot-lw-poc`): not yet run
+through Renovate. Its advisory, CVE-2024-22257, would have to be in
+`renovateTrigger.vulnerabilities` (a comma-separated list), and the pull
+request would have **no exploit test**: the application has no Spring Security
+code, so the evidence is the Lightwell version plus the baseline tests
+([spring-boot-app.md](../../../docs/spring-boot-app.md)). Say so before
+promising it.
+
+Renovate's and `sbom.yml`'s own workflow runs show **Action required**:
+GitHub holds `pull_request` runs created with `GITHUB_TOKEN` for approval.
+Expected; the runs from the remediation's push, signed by the App, go green.
 
 ### 8. Verify and hand over
 
-Success is the run `delivered` and a pull request URL. Open the PR and confirm
-it has the exploit test, the source change, the `chore(release)` commit and a
-body that says what was and was not proven. Report to the user:
+Success is the run Succeeded and Renovate's pull request carrying the
+`lightwell/remediated` label. Open it and confirm it has, on top of Renovate's
+commit, the exploit test with the source change, the `chore(release)` commit,
+the "Lightwell remediation" section in the body (with the judge's verdict) and
+the comment. Report to the user:
 
 - console URL, Developer Hub URL, TPA URL, cluster expiry (`expiresAt`);
 - the application repository and the pull request;
 - the state of the application's two Actions;
 - anything not verified.
 
-**Never merge the pull request.** After the demo, close it and delete its
-`remediate/*` branch, or the next run on that repository gets the answer.
+**Never merge the pull request.** A new run on it stops at intake, because it
+carries the done label and more than the update. To run again, close it,
+rename it (Renovate does not reopen a closed pull request with the same
+title), delete its `renovate/*` branch and dispatch Renovate again.
 
 ## When something goes wrong
 
@@ -219,7 +254,9 @@ body that says what was and was not proven. Report to the user:
 | `dh-create-app.sh` 400 `requires property "tpaClientSecret"` | An older copy of the script; the mask in `values` is required |
 | `dh-create-app.sh` 401 | Backend secret mismatch, see step 6 |
 | Actions stuck on Maven | Cold Nexus cache, wait; check `https://nexus-nexus.<domain>/repository/maven-public/` answers 200 |
-| `analyze` "Authentication failed" | Token for another repository: pass `--repo` |
 | MaaS model 401 "missing API key" | EnMaaS provider without `api: anthropic` |
 | MaaS 500 on every model just after install | Authorino TLS race, see [in-cluster-maas.md](../../../docs/in-cluster-maas.md) |
+| `dh-create-app.sh` "no Renovate trigger" | Trigger turned off in `local.yaml`, or `make secrets` did not run |
+| Renovate pull request, no PipelineRun | Webhook delivery in the repository settings; the EventListener's log (`el-renovate-pr`) names the CEL reason |
+| Intake: "not installed" | The GitHub App is not installed on the repository |
 | Anything else | [replicate.md — When something goes wrong](../../../docs/replicate.md#when-something-goes-wrong) |

@@ -67,6 +67,8 @@ Required before the Developer Hub instance. Create both applications first
 | `GITHUB_APP_CLIENT_ID_AUTH`, `GITHUB_APP_CLIENT_SECRET_AUTH` | OAuth app, authentication |
 | `GITHUB_APP_APP_ID_INTEGRATION`, `GITHUB_APP_CLIENT_ID_INTEGRATION`, `GITHUB_APP_CLIENT_SECRET_INTEGRATION`, `GITHUB_APP_PRIVATE_KEY` | GitHub App, organization import, discovery and publish |
 | `RHDH_GITHUB_TOKEN` | The integration's token (`integrations.github.token`): a long-lived fine-grained PAT on the organization, All repositories (permissions in `secrets.template.env`). Not `GITHUB_TOKEN`, which is one hour and one repository |
+| `RENOVATE_WEBHOOK_SECRET` | Leave `CHANGE_ME`. Shared secret of the Renovate trigger webhook: `make secrets` keeps the value already in `lightwell-renovate-webhook` or generates one, writes it back here and applies it; each application repository's webhook uses the same value ([ADR-0021](../../../docs/adr/0021-renovate-pull-request-trigger.md)) |
+| `secrets/github-app.env` (`GH_APP_ID`, `GH_APP_PRIVATE_KEY_FILE`) | Optional, separate file. The GitHub App of `provision-app-repo`; `make secrets` stores its id and key in `lightwell-github-app`, which the Renovate pipeline mints its per-repository tokens from ([ADR-0021](../../../docs/adr/0021-renovate-pull-request-trigger.md)) |
 
 Generated on the cluster when TPA is in-cluster, not keys in this file.
 `make secrets` creates Secret `rhda-backend-postgresql` and ConfigMap

@@ -1,0 +1,27 @@
+{{- if .Values.renovateTrigger.enabled }}
+# Where GitHub delivers the webhook. Edge TLS with the router's certificate;
+# the EventListener's GitHub interceptor rejects any request whose
+# X-Hub-Signature-256 does not match the shared secret, so the Route being
+# public lets anyone knock and no one in.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: lightwell-renovate-trigger
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  {{- with .Values.renovateTrigger.route.host }}
+  host: {{ . }}
+  {{- end }}
+  to:
+    kind: Service
+    # Tekton Triggers names the listener's Service el-<name>.
+    name: el-renovate-pr
+  port:
+    # The listener's default port (eventlisteners.md — ServiceType and port).
+    targetPort: 8080
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+{{- end }}

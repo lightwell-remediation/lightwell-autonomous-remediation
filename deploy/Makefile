@@ -24,7 +24,7 @@ LOCAL_ARG := $(if $(wildcard $(LOCAL)),-f $(LOCAL),)
 
 HELM_ARGS = -f $(PRESET) $(LOCAL_ARG) $(EXTRA)
 
-.PHONY: help preflight gitops secrets deploy deploy-all maas-key build-image logs-build \
+.PHONY: help preflight gitops secrets deploy deploy-all maas-key build-image logs-build renovate-records \
         validate smoke status argocd clean-runs lint template undeploy clean
 
 help:
@@ -36,6 +36,7 @@ help:
 	@echo "  make build-image    Build the agent runtime image (FORCE=1 to rebuild)"
 	@echo "  make validate       Prove the cluster can host an agent run"
 	@echo "  make tpa-dataset-load  After TPA is up: zip osv+cve and upload"
+	@echo "  make renovate-records  OSV records for the Renovate trigger (ConfigMap)"
 	@echo "  make tpa-load       Legacy: needs LW_* in the cluster, not part of the install"
 	@echo ""
 	@echo "Pieces:"
@@ -81,7 +82,7 @@ deploy:
 # ConfigMap nexus-lightwell-repos in the nexus namespace. The Lightwell chart
 # only references them, the same way the Developer Hub chart references
 # rhdh-github.
-deploy-all: preflight gitops secrets deploy
+deploy-all: preflight gitops secrets renovate-records deploy
 	@echo ""
 	@echo "==> waiting for the platform to settle (up to 15 minutes)"
 	@scripts/wait-platform.sh --namespace $(AGENT_NS)
@@ -98,6 +99,13 @@ deploy-all: preflight gitops secrets deploy
 # Runs before tpa-load.
 tpa-dataset-load:
 	@../scripts/tpa-dataset-load.sh --namespace $(AGENT_NS)
+
+# The OSV records the Renovate pipeline matches updates against
+# (renovateTrigger, ADR-0021), from lightwell/datasets/osv into the
+# lightwell-osv-records ConfigMap in the agents namespace. Only that
+# ConfigMap is written; Trusted Profile Analyzer is not touched.
+renovate-records:
+	@scripts/renovate-records.sh --namespace $(AGENT_NS)
 
 # The API key the pipeline sends to the MaaS of this cluster (platform.maas,
 # ADR-0018): mints it with the login make already uses, writes it to

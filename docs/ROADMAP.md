@@ -93,6 +93,24 @@ Tasks:
       here, and omitted OpenShift Pipelines (Roberto)
 - [x] Deploy MLflow. It landed here rather than in Phase 4.5 because the RHOAI
       install is what made it a one-chart addition. Nothing writes to it yet (Roberto)
+- [ ] **Review whether the bootstrap can do without the per-deployment
+      application repository.** Step 4 of `prepare-demo-cluster`
+      (`provision-app-repo.sh`) creates a private repository from the template
+      and mints a one-hour token for it, only so `APP_REPO` and `GITHUB_TOKEN`
+      hold a value. A judged run does not use either: `run-remediation.sh --repo`
+      mints its own token scoped to the application's repository, and the
+      Developer Hub applications are created with `RHDH_GITHUB_TOKEN`. What
+      needs the values is the bootstrap: `setup-secrets.sh` skips
+      `lightwell-github`, `lightwell-git-source` and the ArgoCD repository
+      credential without a `GITHUB_TOKEN`, and `validate.sh` fails on
+      `no secret lightwell-github`. To settle: whether `deploy-all` and
+      `validate` pass with a placeholder token, whether `lightwell-git-source`
+      and the ArgoCD credential are still needed now that this repository is
+      public, and what `run-agent.sh` does when `APP_REPO` is empty. Then make
+      step 4 optional, or relax the `validate.sh` check, and update the
+      `prepare-demo-cluster` and `provision-app-repo` skills and
+      [replicate.md](replicate.md). Not verified yet: found on cluster 6rnbz
+      on 2026-12-30 (David)
 
 Validated on 2026-10-15: OCP 4.21.36, single node, 32 CPU / 126 GiB, ODF
 storage, from a plain cluster to `make validate` green.
@@ -567,7 +585,11 @@ Tasks:
       [agent-runtime.md](agent-runtime.md). `exploit.json`, `check-exploit.js`
       and "exploit test" name the artifact and stay. Tried and reverted on
       2026-11-12 before the image version was versioned
-- [ ] Review Mend Renovate as a complement to the agent for `pom.xml` updates
+- [x] Review Mend Renovate as a complement to the agent for `pom.xml` updates.
+      Decided 2026-12-31: Renovate makes the bump, and its pull request
+      triggers the remediation, which runs remediate's own phases and delivers
+      on that same pull request ([ADR-0021](adr/0021-renovate-pull-request-trigger.md)).
+      What follows is the original note
       (Roman is trying it, 2026-11-24, on the CXF sample application; it works
       like GitHub Dependabot). Read the two Red Hat Developer articles it is
       based on:
@@ -866,6 +888,7 @@ Tasks:
 Specs:
 - [ ] `specs/devsecops/pipeline.spec.md` (extend)
 - [x] [`developer-hub.spec.md`](../specs/devsecops/developer-hub.spec.md)
+- [x] [`renovate-trigger.spec.md`](../specs/devsecops/renovate-trigger.spec.md)
 
 Tasks:
 - [ ] Integrate with Red Hat Developer Hub (software template, per-application pipeline view)
@@ -886,6 +909,116 @@ Tasks:
       try on jthxh (2026-12-22): a leading space in the RHDA URL and a client
       secret Keycloak rejected. Then `run-remediation.sh --repo` takes over
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
+- [ ] Renovate pull request as the trigger
+      ([ADR-0021](adr/0021-renovate-pull-request-trigger.md),
+      [guide](renovate-trigger.md)). The `renovate-pr` EventListener starts
+      `remediate-renovate`, which finds the advisories the update fixes from
+      preloaded OSV records, remediates one with remediate's own phases
+      (analyze, baseline, demonstrate, patch-and-verify), and delivers to the
+      same pull request. Tokens are minted per step from the GitHub App.
+      Chart, scripts and unit tests are on `feat/david/renovate-trigger`
+      (2026-12-31). Still to do:
+  - [x] first run on a cluster: cluster-6rnbz, real Renovate pull request,
+        CVE-2026-68079 demonstrated
+  - [x] a run delivered to the pull request through the reused phases
+        (cluster-6rnbz, `renovate-pr1-ns4p5`, Inkling, 7 minutes);
+  - [x] the judged mode (`renovateTrigger.mode: judged`,
+        `remediate-renovate-judged`): cluster-6rnbz, `renovate-pr4-sfmnr`,
+        Inkling and Muse Spark as candidates, GLM 5.3 as judge, 14 minutes. Only
+        candidate B verified; a run with two verified candidates and a
+        combination is still to be seen;
+  - [ ] `patch-and-verify` reserves CPU for steps that never run together:
+        `step-patch` and `step-verify` ask for 500m each, so the pod asks for
+        1050m. With two candidates in parallel, each pinned to its affinity
+        assistant's node (`coschedule: workspaces`), a 4-vCPU worker could not
+        place it (`renovate-pr4-sfmnr`, 2026-12-31). Lower one step's request,
+        and validate with a single and a judged run;
+  - [ ] the `github:webhook` step in the `rhdh-catalog` templates
+        (lightwell-remediation/rhdh-catalog#2). Developer Hub's GitHub token
+        has Webhooks write since 2026-12-31; merged on 2026-12-31, to test with a
+        new application (prepare-demo-cluster, step 7);
+  - [ ] **Every advisory of the update, proven by a test, and a patch that
+        leaves the version to Renovate** (planned 2026-12-31, parked; needs a
+        spec change and an ADR before code). Both parts go together.
+
+        *Why.* A run remediates one advisory today; the rest are only listed
+        (`renovateTrigger.vulnerabilities` pins CVE-2026-68079 for the demo).
+        A plain loop over analyze → demonstrate → patch-and-verify, each
+        iteration on the tree the previous one left, does not work:
+        - analyze ends in `no-action-needed` when the component is "already at
+          the remediating version" (`agent-runtime/prompts/analyze.md`). After
+          the first iteration the version is already moved, so every later
+          advisory would be skipped — CVE-2026-68079 included, though
+          `AuditedCodeDataProvider` keeps it exploitable on the new version;
+        - `check-patch.js` refuses a patch that moves no artifact, so a later
+          advisory that does need an application change could not be patched.
+
+        In the demo that would deliver the wrong story: the dataset (what TPA
+        holds) gives 11 advisories for `4.2.2 → 4.2.2.rhlw-00008`, the PR
+        would say remediated and the regenerated SBOM would show 0
+        vulnerabilities in TPA, which also judges by version, while the
+        application stays exploitable. The point of the demo is the opposite:
+        the scanner turns green with the bump, and the agent proves it is not
+        enough.
+
+        *Design.* Evidence is a test, not a version:
+        1. For each advisory, analyze and demonstrate on the pull request's
+           base, where the old version makes the analysis meaningful: the
+           exploit test fails there.
+        2. A deterministic step, no model session, runs that test on
+           Renovate's head (base plus the update). Passing: **fixed by the
+           update**, proven, no patch. Still failing: the application needs a
+           change, and the advisory goes to the patch.
+        3. The patch runs on Renovate's head, does not move versions and
+           changes only application code; verification is every exploit test
+           passing with no regression against the baseline. A Renovate run then
+           needs: a patch prompt or mode that is told the version is already
+           moved, `check-patch.js` accepting a patch with no artifact move in
+           that mode, and delivery without the reconciliation of a repeated
+           version move (the tree verified is Renovate's head plus the patch).
+           Only this step is cumulative: the patch for the second advisory
+           starts from the code the first one left, so delivery has one tree
+           with every fix instead of separate fixes to merge. Two rules keep
+           that honest: before patching an advisory, its exploit test is run
+           again on the current tree, and one that already passes is reported
+           as fixed by an earlier patch, not patched; and verifying patch N
+           runs every exploit test accumulated so far, not only its own, so a
+           later patch cannot undo an earlier fix unnoticed.
+           The SBOM is not at stake: `sbom.yml` regenerates it whenever the
+           pull request's diff touches `pom.xml`, which Renovate's commit
+           always does (on `renovate-pr1-ns4p5` it pushed `chore: update SBOM
+           for 1.0.0.67f6bff-SNAPSHOT` after delivery).
+        4. One delivery at the end: one commit per remediated advisory, and a
+           table in the pull request body — fixed by the update, fixed with an
+           application change, not demonstrated (records that do not apply to
+           this code, such as the dataset's 3.6.x copies on 4.x).
+
+        *Loop in Tekton.* A Pipeline is a DAG and has no cycles. Chosen: an
+        orchestrator Task that starts one child PipelineRun per advisory, one
+        after the other, the pattern of `remediation-candidate` (orchestrator
+        service account, handoff claim), so each advisory is its own run in
+        the console. Rejected: fixed unrolled slots with `when` (a hard limit
+        and a very long Pipeline); chained runs that each deliver and start the
+        next (`intake` refuses the second: the pull request then touches more
+        than `pom.xml` and carries the done label).
+
+        *Cost.* An analyze and a demonstrate session per advisory, about two
+        minutes each with Inkling: 20–25 minutes for the dataset's 11. The
+        judged mode would run the loop inside each candidate, which doubles it;
+        decide in the ADR whether judged runs keep one advisory.
+
+        *What changes.* `renovate-trigger.spec.md` (the non-goal "Several
+        Advisories in One Run" becomes a requirement), a new ADR or a revision
+        of ADR-0021 (the phases of `remediate` are no longer reused unchanged
+        for patch), `agent-runtime/` (patch mode, `check-patch.js`, so a
+        runtime image bump), the Renovate chart templates and `pr-section.js`.
+  - [ ] a replay scenario;
+  - [ ] remove the pipelines started by hand (`remediate`, `remediate-judged`)
+        once Renovate covers what they still do. Inventory of what goes and
+        what the Renovate pipelines reuse, with the prerequisites (a Renovate
+        replay first, path B, the harnesses, `lightwell-github`):
+        [manual-pipeline-removal.md](manual-pipeline-removal.md);
+  - [ ] TPA as the source of records
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
       needs ([pipeline.spec.md](../specs/devsecops/pipeline.spec.md) — the

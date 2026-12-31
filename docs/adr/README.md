@@ -26,6 +26,7 @@ This directory contains all Architecture Decision Records (ADRs) for the Lightwe
 | [0018](0018-in-cluster-maas.md) | Serve the Models Through a MaaS in the Pipeline's Cluster | Proposed | Platform | 2026-12-17 |
 | [0019](0019-nexus-lightwell-maven-front-end.md) | Nexus Is The Front End For The Lightwell Maven Repositories | Proposed | Platform | 2026-12-18 |
 | [0020](0020-session-isolation-without-bare.md) | Isolate The Agent Session With Flags, Not `--bare` | Proposed | Agents | 2026-12-28 |
+| [0021](0021-renovate-pull-request-trigger.md) | A Renovate Pull Request Triggers Its Own Remediation Through a Tekton EventListener | Proposed | Agents | 2026-12-31 |
 
 ## Process
 

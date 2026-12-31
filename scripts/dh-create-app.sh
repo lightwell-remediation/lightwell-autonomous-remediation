@@ -17,7 +17,7 @@
 #
 # Usage:
 #   scripts/dh-create-app.sh <name> [--org <github-org>] [--template <name>]
-#                            [--dry-run] [--check] [--no-wait]
+#                            [--dry-run] [--check] [--no-wait] [--no-trigger]
 #     <name>        repository name; replaces every lw-apache-cxf-sample
 #                   reference in the generated source
 #     --org         default lightwell-remediation
@@ -26,6 +26,10 @@
 #     --dry-run     print the request without the secret and stop
 #     --check       sign in and look the template up, create nothing
 #     --no-wait     return as soon as the task is created
+#     --no-trigger  do not connect the repository to the Renovate remediation
+#                   trigger, even when it is deployed (the template's
+#                   github:webhook step needs Webhooks write on the
+#                   Developer Hub GitHub token)
 #
 # Needs: oc logged in to the cluster, curl, jq, node. The repository is
 # published PUBLIC by the template (repoVisibility: public).
@@ -44,6 +48,7 @@ template="apache-cxf-hello-world"
 dry=0
 check=0
 wait=1
+trigger=1
 while (($#)); do
   case "$1" in
     --org)      org="${2:?--org needs a value}"; shift 2 ;;
@@ -51,17 +56,19 @@ while (($#)); do
     --dry-run)  dry=1; shift ;;
     --check)    check=1; shift ;;
     --no-wait)  wait=0; shift ;;
+    --no-trigger) trigger=0; shift ;;
     -h|--help)  sed -n '2,/^set -uo/p' "$0" | sed 's/^# \{0,1\}//;/^set -uo/d'; exit 0 ;;
     -*)         die "unknown argument: $1" ;;
     *)          [[ -z "$name" ]] || die "one name only"; name="$1"; shift ;;
   esac
 done
-[[ -n "$name" ]] || die "usage: dh-create-app.sh <name> [--org O] [--template T] [--dry-run] [--check] [--no-wait]"
+[[ -n "$name" ]] || die "usage: dh-create-app.sh <name> [--org O] [--template T] [--dry-run] [--check] [--no-wait] [--no-trigger]"
 [[ "$name" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "name must be lowercase letters, digits and dashes"
 
 for t in oc curl jq node; do command -v "$t" >/dev/null || die "$t is not installed"; done
 
 RHDH_NS="${RHDH_NS:-rhdh-idp}"
+AGENTS_NS="${AGENTS_NS:-lightwell-agents}"
 TPA_NS="${TPA_NS:-trusted-profile-analyzer}"
 
 # ---- cluster values: the fields of the form -------------------------------
@@ -80,10 +87,12 @@ for v in dh_host rhda_host nexus_host tpa_host domain; do
 done
 
 base="https://${dh_host}"
+# The templates take the Nexus base URL and add the repository paths
+# themselves (pattern ^https?://[^/\s]+$ in rhdh-catalog since 2026-12-30).
 values="$(jq -n \
   --arg name "$name" --arg org "$org" \
   --arg rhda "https://${rhda_host}" \
-  --arg nexus "https://${nexus_host}/repository/maven-public/" \
+  --arg nexus "https://${nexus_host}" \
   --arg tpa "https://${tpa_host}" --arg sso "https://${kc_host}" \
   '{name:$name, organization:$org,
     dependencyAnalyticsBackendUrl:$rhda,
@@ -150,6 +159,22 @@ log "template:default/$template found on $dh_host"
 request="$(jq -n --arg ref "template:default/$template" --argjson v "$values" --arg s "$client_secret" \
   '{templateRef:$ref, values:($v + {tpaClientSecret:"****"}), secrets:{tpaClientSecret:$s}}')"
 unset client_secret
+
+# The remediation trigger (ADR-0021): when the Renovate trigger is deployed,
+# the template registers the repository webhook. Same mask-in-values,
+# value-in-secrets pattern. --no-trigger leaves it out.
+if ((trigger)); then
+  hook_host="$(route lightwell-renovate-trigger "$AGENTS_NS")"
+  hook_secret="$(oc get secret lightwell-renovate-webhook -n "$AGENTS_NS" -o jsonpath='{.data.secretToken}' 2>/dev/null | base64 -d)"
+  if [[ -n "$hook_host" && -n "$hook_secret" ]]; then
+    request="$(printf '%s' "$request" | jq --arg u "https://$hook_host" --arg s "$hook_secret" \
+      '.values += {remediationWebhookUrl:$u, remediationWebhookSecret:"****"} | .secrets += {remediationWebhookSecret:$s}')"
+    log "the template connects the repository to the remediation trigger (https://$hook_host)"
+  else
+    log "no Renovate trigger in $AGENTS_NS: the repository gets no remediation webhook"
+  fi
+  unset hook_secret
+fi
 out="$(printf '%s' "$request" | api POST /api/scaffolder/v2/tasks body)"; split "$out"
 unset request
 [[ "$code" == 201 || "$code" == 200 ]] || fail "creating the task answered HTTP $code: $(printf '%s' "$body" | jq -r '.error.message // .' 2>/dev/null | head -c 300)"

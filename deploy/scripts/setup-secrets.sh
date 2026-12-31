@@ -431,5 +431,59 @@ EOF_OAUTH
     log_skip "no namespace $KC_NS (the cluster Keycloak): oidc-cli and lightwell-tpa not created, set KC_NS or install Keycloak (ADR-0013)"
   fi
 fi
+# The Renovate trigger's webhook secret (renovateTrigger, ADR-0021). The
+# EventListener's GitHub interceptor checks X-Hub-Signature-256 against it,
+# and every application repository's webhook is configured with the same
+# value (scripts/dh-create-app.sh reads it from the Secret). It is not issued
+# by anyone: left CHANGE_ME, the value already in the cluster is kept, so the
+# webhooks registered with it keep working, or a new one is generated. Either
+# way it is written back to secrets.env, never printed.
+if [[ -z "${RENOVATE_WEBHOOK_SECRET:-}" || "${RENOVATE_WEBHOOK_SECRET}" == "CHANGE_ME" ]]; then
+  RENOVATE_WEBHOOK_SECRET="$(oc get secret lightwell-renovate-webhook -n "$NAMESPACE" \
+    -o jsonpath='{.data.secretToken}' 2>/dev/null | base64 -d 2>/dev/null || true)"
+  if [[ -n "$RENOVATE_WEBHOOK_SECRET" ]]; then
+    log_info "RENOVATE_WEBHOOK_SECRET: kept the value of lightwell-renovate-webhook"
+  else
+    RENOVATE_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+    log_info "RENOVATE_WEBHOOK_SECRET: generated a new one"
+  fi
+  RENOVATE_WEBHOOK_SECRET="$RENOVATE_WEBHOOK_SECRET" python3 - "$SECRETS_FILE" <<'PY'
+import os, re, sys
+p, val = sys.argv[1], os.environ["RENOVATE_WEBHOOK_SECRET"]
+s = open(p).read()
+if re.search(r"^RENOVATE_WEBHOOK_SECRET=", s, re.M):
+    s = re.sub(r"^RENOVATE_WEBHOOK_SECRET=.*$", lambda _m: f"RENOVATE_WEBHOOK_SECRET={val}", s, flags=re.M)
+else:
+    s = s.rstrip("\n") + f"\nRENOVATE_WEBHOOK_SECRET={val}\n"
+open(p, "w").write(s)
+PY
+  chmod 600 "$SECRETS_FILE"
+fi
+apply_secret lightwell-renovate-webhook \
+  --from-literal="secretToken=$RENOVATE_WEBHOOK_SECRET"
+
+# The GitHub App the Renovate pipeline mints its tokens from (ADR-0021): each
+# step that talks to GitHub mints a one-hour token restricted to the pull
+# request's repository. The same App and key provision-app-repo.sh uses,
+# read from secrets/github-app.env. Optional: without it the Renovate runs
+# use the per-application Secret.
+GITHUB_APP_FILE="${GITHUB_APP_FILE:-$REPO_ROOT/secrets/github-app.env}"
+app_id="" app_key=""
+if [[ -r "$GITHUB_APP_FILE" ]]; then
+  # The path is configurable, so shellcheck cannot follow it.
+  # shellcheck disable=SC1090
+  app_id="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_ID:-}")"
+  # shellcheck disable=SC1090
+  app_key="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_PRIVATE_KEY_FILE:-}")"
+fi
+if [[ -n "$app_id" && "$app_id" != "CHANGE_ME" && -r "$app_key" ]]; then
+  apply_secret lightwell-github-app \
+    --from-literal="app-id=$app_id" \
+    --from-file="private-key=$app_key"
+else
+  log_skip "lightwell-github-app: no GH_APP_ID and readable GH_APP_PRIVATE_KEY_FILE in $GITHUB_APP_FILE (Renovate runs then need a per-application Secret)"
+fi
+unset app_id app_key
+
 echo
 log_info "done. Nothing was printed and nothing was written to git"

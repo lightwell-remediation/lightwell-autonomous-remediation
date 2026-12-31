@@ -1,0 +1,146 @@
+{{- if .Values.renovateTrigger.enabled }}
+{{- $t := .Values.renovateTrigger }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-renovate-intake
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Re-read the Renovate pull request the event named and stop unless it is
+    still open, still at the commit the event named, not yet remediated and
+    limited to the update (renovate-trigger.spec.md — The Run Revalidates the
+    Pull Request). Then clone the application and check out the commit the
+    update was made on, which is where the baseline is measured and every
+    exploit test is shown to fail.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: repository
+      type: string
+      description: owner/repo of the pull request.
+    - name: pull-request
+      type: string
+      description: The pull request number.
+    - name: head-sha
+      type: string
+      description: The head commit the event named. The run is pinned to it.
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+      description: The run's workspace; the checkout goes to repo/.
+  volumes:
+    {{- include "remediation.renovateScriptsVolume" . | nindent 4 }}
+    {{- include "remediation.githubAppVolume" . | nindent 4 }}
+  results:
+    - name: state
+      description: '"ready" to remediate, "stopped" otherwise (the reason is in out/renovate/intake.txt).'
+    - name: base-commit
+      description: The commit the update was made on; the checkout is left there.
+    - name: head-ref
+      description: The Renovate branch.
+  steps:
+    - name: intake
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+        - name: RENOVATE_BOT_LOGINS
+          value: {{ $t.botLogins | quote }}
+        - name: RENOVATE_BRANCH_PREFIX
+          value: {{ $t.branchPrefix | quote }}
+        - name: RENOVATE_ALLOWED_FILES
+          value: {{ $t.allowedFiles | quote }}
+        - name: RENOVATE_DONE_LABEL
+          value: {{ $t.doneLabel | quote }}
+      volumeMounts:
+        {{- include "remediation.renovateScriptsMount" . | nindent 8 }}
+        {{- include "remediation.githubAppMount" . | nindent 8 }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        R="$OUT/renovate"
+        mkdir -p "$R"
+        repo_slug="$(params.repository)"
+        pr="$(params.pull-request)"
+        printf '%s' "$repo_slug" > "$R/repository"
+        printf '%s' "$pr" > "$R/pull-request"
+
+        stop() {
+          echo "intake: stopped — $1"
+          printf '%s\n' "$1" > "$R/intake.txt"
+          emit stopped > "$(results.state.path)"
+          emit "" > "$(results.base-commit.path)"
+          emit "" > "$(results.head-ref.path)"
+          exit 0
+        }
+
+        # A token of its own for this repository, from the GitHub App
+        # (renovate-trigger.spec.md — The Run Brings Its Own Credential).
+        {{- include "remediation.githubAppToken" . | nindent 8 }}
+        if ! app_token "$repo_slug"; then
+          echo "intake: no token for $repo_slug from the GitHub App" >&2
+          exit 1
+        fi
+        if [ -z "${GITHUB_TOKEN:-}" ] || [ "$GITHUB_TOKEN" = "CHANGE_ME" ]; then
+          echo "intake: no GITHUB_TOKEN in $(params.github-secret)" >&2
+          exit 1
+        fi
+        export GH_TOKEN="$GITHUB_TOKEN"
+
+        if ! gh api "repos/$repo_slug/pulls/$pr" > "$R/pr.json"; then
+          echo "intake: cannot read pull request $repo_slug#$pr" >&2
+          exit 1
+        fi
+        if ! gh api --paginate "repos/$repo_slug/pulls/$pr/files" --jq '.[].filename' \
+             | node -e 'const l=require("fs").readFileSync(0,"utf8").split("\n").filter(Boolean);process.stdout.write(JSON.stringify(l))' \
+             > "$R/files.json"; then
+          echo "intake: cannot list the files of $repo_slug#$pr" >&2
+          exit 1
+        fi
+
+        verdict="$(node /opt/renovate/pr-check.js "$R/pr.json" "$R/files.json" "$(params.head-sha)")"
+        case $? in
+          0) ;;
+          1) stop "$verdict" ;;
+          *) echo "intake: cannot check the pull request" >&2; exit 1 ;;
+        esac
+
+        read -r base_ref head_ref < <(node -e '
+          const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+          console.log(p.base.ref, p.head.ref);' "$R/pr.json")
+
+        repo="$(workspaces.source.path)/repo"
+        rm -rf "$repo"
+        # The same credential helper run-agent.sh uses: the token is read from
+        # the environment when git asks, never written to disk.
+        helper='!f() { echo username=x-access-token; echo "password=${GITHUB_TOKEN}"; }; f'
+        if ! git -c credential.helper= -c credential.helper="$helper" \
+               clone --quiet "https://github.com/$repo_slug" "$repo"; then
+          echo "intake: cannot clone $repo_slug" >&2
+          exit 1
+        fi
+        sha="$(params.head-sha)"
+        git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null \
+          || git -C "$repo" -c credential.helper= -c credential.helper="$helper" fetch -q origin "$sha" \
+          || { echo "intake: commit $sha is not in $repo_slug" >&2; exit 1; }
+
+        # Where the update was made: the merge base of the Renovate head and
+        # its base branch. Measuring there, and not at the base branch's tip,
+        # keeps the comparison to exactly what the pull request changes.
+        base="$(git -C "$repo" merge-base "origin/$base_ref" "$sha")" \
+          || { echo "intake: no merge base between $base_ref and $sha" >&2; exit 1; }
+        git -C "$repo" checkout -q --detach "$base"
+
+        printf '%s' "$base" > "$R/base-commit"
+        printf '%s' "$head_ref" > "$R/head-ref"
+        printf '%s' "$sha" > "$R/head-sha"
+        echo "intake: $repo_slug#$pr $head_ref at ${sha:0:12}, update made on ${base:0:12} ($base_ref)"
+        emit ready > "$(results.state.path)"
+        emit "$base" > "$(results.base-commit.path)"
+        emit "$head_ref" > "$(results.head-ref.path)"
+{{- end }}

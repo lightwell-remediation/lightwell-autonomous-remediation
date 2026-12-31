@@ -1,0 +1,458 @@
+{{- if .Values.renovateTrigger.enabled }}
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-renovate-judged
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell
+spec:
+  description: >-
+    The judged remediation of a Renovate pull request: intake → claim →
+    resolve (one CVE) → remediate-judged's own Tasks, unchanged: baseline on
+    the base → two candidate child runs → collect → judge → combine/settle →
+    adopt → deliver the adopted change to the same pull request; outcome,
+    trace and cleanup in finally.
+
+    Started by the renovate-pr EventListener when renovateTrigger.mode is
+    "judged"; remediate-renovate is the single mode. The start and the
+    delivery are the same Tasks in both.
+
+    Behaviour contract: specs/devsecops/renovate-trigger.spec.md (A Deployment
+                        Can Judge Two Candidates), specs/agents/dual-agent.spec.md,
+                        specs/agents/judge.spec.md
+    Decisions:          docs/adr/0021-renovate-pull-request-trigger.md,
+                        docs/adr/0014-dual-candidate-orchestration.md,
+                        docs/adr/0015-llm-as-a-judge-runtime-role.md
+  params:
+    - name: repository
+      type: string
+      description: owner/repo of the Renovate pull request.
+    - name: pull-request
+      type: string
+      description: The pull request number.
+    - name: head-sha
+      type: string
+      description: The head commit the event named; the run is pinned to it.
+    - name: application
+      type: string
+      description: The claim key and the lightwell.dev/application label (ADR-0011).
+    - name: github-secret
+      type: string
+      description: The Secret the GITHUB_TOKEN of the agent steps comes from (ADR-0011).
+      default: {{ .Values.secrets.github | quote }}
+    - name: model-a
+      type: string
+      default: ""
+    - name: model-b
+      type: string
+      default: ""
+    - name: judge-model
+      type: string
+      default: ""
+    - name: combine-model
+      type: string
+      default: ""
+    - name: records-configmap
+      type: string
+      description: >-
+        The ConfigMap the records workspace is bound to. Passed to each
+        candidate, which mounts the same record from it at /osv.
+      default: {{ .Values.renovateTrigger.recordsConfigMap | quote }}
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+    - name: handoff-claim
+      type: string
+      default: {{ .Values.candidates.claimName | quote }}
+  workspaces:
+    - name: source
+      description: >-
+        The checkout and the documents, per run (volumeClaimTemplate with
+        tekton.dev/auto-cleanup-pvc).
+    - name: records
+      description: The OSV records (lightwell-osv-records ConfigMap).
+
+  tasks:
+    # ── Start: the same Tasks as remediate-renovate ──────────────────────
+    - name: intake
+      taskRef:
+        name: remediation-renovate-intake
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: pull-request
+          value: $(params.pull-request)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: claim-application
+      runAfter: [intake]
+      when:
+        - input: $(tasks.intake.results.state)
+          operator: in
+          values: ["ready"]
+      taskRef:
+        name: remediation-renovate-queue
+        kind: Task
+      params:
+        - name: application
+          value: $(params.application)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: timeout-seconds
+          value: {{ .Values.renovateTrigger.queueTimeoutSeconds | quote }}
+
+    - name: resolve
+      runAfter: [claim-application]
+      when:
+        - input: $(tasks.intake.results.state)
+          operator: in
+          values: ["ready"]
+      taskRef:
+        name: remediation-renovate-resolve
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: records
+          workspace: records
+
+    # ── remediate-judged's Tasks, unchanged ──────────────────────────────
+    # The checkout is intake's, at the pull request's base, so there is no
+    # checkout Task. The record is the one resolve picked, by its key in the
+    # records ConfigMap, which the candidates and the judge mount at /osv.
+    - name: baseline
+      runAfter: [resolve]
+      when:
+        - input: $(tasks.resolve.results.state)
+          operator: in
+          values: ["remediable"]
+      taskRef:
+        name: remediation-baseline
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: publish-base
+      runAfter: [baseline]
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-publish-base
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    {{- range $c := list "a" "b" }}
+    - name: candidate-{{ $c }}
+      runAfter: [publish-base]
+      # A when expression that is false skips only its own task, not the ones
+      # after it. Without this guard, a run with nothing to remediate (baseline
+      # and publish-base skipped) still started both candidates, which then
+      # failed on a base that was never published.
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      timeout: {{ $.Values.candidates.waitTimeout }}
+      taskRef:
+        name: remediation-candidate
+        kind: Task
+      params:
+        - name: candidate
+          value: {{ $c | quote }}
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.model-{{ $c }})
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: /osv/$(tasks.resolve.results.record-file)
+        - name: osv-configmap
+          value: $(params.records-configmap)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: application
+          value: $(params.application)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+    {{- end }}
+
+    - name: collect
+      runAfter: [candidate-a, candidate-b]
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-collect-candidates
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: judge
+      runAfter: [collect]
+      when:
+        - input: $(tasks.collect.results.next)
+          operator: in
+          values: ["judge"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: judge
+        - name: document
+          value: judgement.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: /osv/$(tasks.resolve.results.record-file)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: model
+          value: $(params.judge-model)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: osv
+          workspace: records
+
+    - name: publish-judgement
+      runAfter: [judge]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["combine"]
+      taskRef:
+        name: remediation-publish-judgement
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: combine
+      runAfter: [publish-judgement]
+      timeout: {{ .Values.candidates.waitTimeout }}
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["combine"]
+      taskRef:
+        name: remediation-candidate
+        kind: Task
+      params:
+        - name: candidate
+          value: c
+        - name: pipeline
+          value: remediate-combination
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: model
+          value: $(params.combine-model)
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: /osv/$(tasks.resolve.results.record-file)
+        - name: osv-configmap
+          value: $(params.records-configmap)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: application
+          value: $(params.application)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+
+    - name: settle
+      runAfter: [combine]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["combine"]
+      taskRef:
+        name: remediation-settle-combination
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: adopt
+      runAfter: [judge, settle]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected", "combine"]
+      taskRef:
+        name: remediation-adopt-candidate
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Delivery: the same Task as remediate-renovate ────────────────────
+    - name: deliver
+      runAfter: [adopt]
+      when:
+        - input: $(tasks.judge.results.terminal-state)
+          operator: in
+          values: ["selected", "combine"]
+      taskRef:
+        name: remediation-renovate-deliver
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: pull-request
+          value: $(params.pull-request)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: head-ref
+          value: $(tasks.intake.results.head-ref)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+  finally:
+    - name: outcome
+      taskRef:
+        name: remediation-renovate-outcome
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: statuses
+          value: >-
+            intake=$(tasks.intake.status)
+            claim-application=$(tasks.claim-application.status)
+            resolve=$(tasks.resolve.status)
+            baseline=$(tasks.baseline.status)
+            collect=$(tasks.collect.status)
+            judge=$(tasks.judge.status)
+            adopt=$(tasks.adopt.status)
+            deliver=$(tasks.deliver.status)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        # No result here: a finally task that names the result of a task
+        # that never ran is skipped, and the trace is wanted most then.
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: cleanup
+      taskRef:
+        name: remediation-cleanup-candidates
+        kind: Task
+      params:
+        - name: parent-run
+          value: $(context.pipelineRun.name)
+        - name: handoff-claim
+          value: $(params.handoff-claim)
+{{- end }}

@@ -1,0 +1,75 @@
+{{- if .Values.renovateTrigger.enabled }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-renovate-queue
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    One run per application at a time, as remediation-claim-application
+    guarantees, but waiting instead of refusing: Renovate opens several pull
+    requests for one application in the same minute, and with a refusing
+    claim each run saw the others in flight and every one of them stopped
+    (cluster-6rnbz, 2026-12-31). Runs go oldest first, by creation time and
+    then by name, so two runs that see each other never both wait and never
+    both proceed. A run started by hand still refuses while this one works;
+    this one waits for it.
+
+    Runs under the claim's service account (get/list on pipelineruns only).
+  params:
+    - name: application
+      type: string
+      description: The lightwell.dev/application label value.
+    - name: run-name
+      type: string
+      description: This PipelineRun's own name.
+    - name: timeout-seconds
+      type: string
+      description: How long to wait for the runs ahead before giving up.
+      default: "5400"
+    - name: image
+      type: string
+      default: {{ .Values.image.cli | quote }}
+  results:
+    - name: application
+      description: Echoed back so the claim is visible in the run's results.
+  steps:
+    - name: wait
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        set -uo pipefail
+        app="$(params.application)"
+        me="$(params.run-name)"
+        deadline=$(( $(date +%s) + $(params.timeout-seconds) ))
+
+        mine="$(oc get pipelineruns.tekton.dev "$me" -o jsonpath='{.metadata.creationTimestamp}' 2>&1)" \
+          || { echo "queue: cannot read this run: $mine" >&2; exit 1; }
+
+        while :; do
+          # name, creation time, completion time (empty while in flight).
+          # RFC 3339 UTC timestamps sort as strings.
+          listing="$(oc get pipelineruns.tekton.dev \
+              -l "lightwell.dev/application=$app,!lightwell.dev/candidate-of" \
+              -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.creationTimestamp}{" "}{.status.completionTime}{"\n"}{end}' 2>&1)" \
+            || { echo "queue: cannot list PipelineRuns, so no turn can be taken:" >&2; echo "$listing" >&2; exit 1; }
+          ahead="$(printf '%s\n' "$listing" | awk -v me="$me" -v t="$mine" '
+            NF == 2 && $1 != me && ($2 < t || ($2 == t && $1 < me)) { print $1 }')"
+          if [ -z "$ahead" ]; then
+            printf '%s' "$app" > "$(results.application.path)"
+            echo "queue: claimed $app"
+            exit 0
+          fi
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "queue: still behind after $(params.timeout-seconds)s:" >&2
+            echo "$ahead" >&2
+            exit 1
+          fi
+          echo "queue: waiting for $(echo $ahead | tr '\n' ' ')"
+          sleep 30
+        done
+{{- end }}
