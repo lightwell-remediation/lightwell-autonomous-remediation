@@ -975,6 +975,14 @@ Tasks:
            moved, `check-patch.js` accepting a patch with no artifact move in
            that mode, and delivery without the reconciliation of a repeated
            version move (the tree verified is Renovate's head plus the patch).
+           Only this step is cumulative: the patch for the second advisory
+           starts from the code the first one left, so delivery has one tree
+           with every fix instead of separate fixes to merge. Two rules keep
+           that honest: before patching an advisory, its exploit test is run
+           again on the current tree, and one that already passes is reported
+           as fixed by an earlier patch, not patched; and verifying patch N
+           runs every exploit test accumulated so far, not only its own, so a
+           later patch cannot undo an earlier fix unnoticed.
            The SBOM is not at stake: `sbom.yml` regenerates it whenever the
            pull request's diff touches `pom.xml`, which Renovate's commit
            always does (on `renovate-pr1-ns4p5` it pushed `chore: update SBOM
