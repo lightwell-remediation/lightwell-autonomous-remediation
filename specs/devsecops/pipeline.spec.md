@@ -45,6 +45,10 @@ Keeping the manual path identical rather than parallel is what makes the
 automatic one trustworthy: the thing demonstrated by hand is the thing that
 fires at 3am, not a sibling of it.
 
+A Renovate pull request is the first alert wired to this requirement: its
+trigger, and how the run ends on that same pull request, are
+[`renovate-trigger.spec.md`](renovate-trigger.spec.md).
+
 #### Scenario: An Alert Produces a Run
 
 - GIVEN a vulnerability alert for a repository the pipeline knows
@@ -309,7 +313,7 @@ changing.
 
 | Requirement | Product | State |
 |---|---|---|
-| A run starts from an alert | **OpenShift Pipelines** — Tekton Triggers (`EventListener`) | CRDs present, nothing deployed |
+| A run starts from an alert | **OpenShift Pipelines** — Tekton Triggers (`EventListener`) | Planned for Renovate pull requests ([renovate-trigger.spec.md](renovate-trigger.spec.md), [ADR-0021](../../docs/adr/0021-renovate-pull-request-trigger.md)) |
 | The pull request is built where the credentials are | **OpenShift Pipelines**, and the **internal registry** with `BuildConfig` | In use for the agent image |
 | The inventory is regenerated and validated | **Red Hat Trusted Profile Analyzer** | Installed by the bootstrap (`platform.tpa`, ADR-0013, pending validation); Milestone 1 used an instance on a separate RHDP cluster. A workstation reads the same instance through **Red Hat Dependency Analytics** (`platform.rhda`, [ADR-0017](../../docs/adr/0017-dependency-analytics-tpa-front-end.md)) |
 | A run is legible | **OpenShift Pipelines** console; **MLflow** (RHOAI) for session traces | Pipelines in use; MLflow receives session traces (ADR-0010) |

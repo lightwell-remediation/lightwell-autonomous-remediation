@@ -1,0 +1,70 @@
+{{- if .Values.renovateTrigger.enabled }}
+{{- $t := .Values.renovateTrigger }}
+# A Renovate pull request starts its own remediation
+# (specs/devsecops/renovate-trigger.spec.md — A Renovate Pull Request Starts
+# a Run; ADR-0021). Three gates, in order:
+#   github  the X-Hub-Signature-256 matches the shared secret, and the event
+#           is a pull_request
+#   cel     opened/reopened, or labeled with the re-run label; a Renovate
+#           branch; opened by a Renovate login; not from a fork
+# Anything else is rejected here and logged by the listener with the
+# interceptor that refused it. `synchronize` is never accepted, so the run's
+# own push to the branch cannot start another run.
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: renovate-pr
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  serviceAccountName: lightwell-renovate-trigger
+  triggers:
+    - name: renovate-pull-request
+      interceptors:
+        - ref:
+            name: github
+            kind: ClusterInterceptor
+          params:
+            - name: secretRef
+              value:
+                secretName: {{ $t.webhookSecret }}
+                secretKey: secretToken
+            - name: eventTypes
+              value: ["pull_request"]
+        - ref:
+            name: cel
+            kind: ClusterInterceptor
+          params:
+            - name: filter
+              value: >-
+                (body.action in ['opened', 'reopened']
+                  || (body.action == 'labeled' && body.label.name == {{ $t.rerunLabel | squote }}))
+                && body.pull_request.head.ref.startsWith({{ $t.branchPrefix | squote }})
+                && body.pull_request.user.login in [{{ range $i, $l := splitList "," $t.botLogins }}{{ if $i }}, {{ end }}{{ trim $l | squote }}{{ end }}]
+                && body.pull_request.head.repo.full_name == body.repository.full_name
+            - name: overlays
+              value:
+                # The application key, as run-remediation.sh derives it: the
+                # repository as a label value. The claim and the run's label
+                # must agree on it.
+                - key: application
+                  expression: >-
+                    body.repository.full_name.lowerAscii().replace('/', '-').replace('_', '-')
+                - key: github_secret
+                  expression: >-
+                    {{- if $t.githubSecret }}
+                    {{ $t.githubSecret | squote }}
+                    {{- else if $t.githubApp.secret }}
+                    {{ $.Values.secrets.github | squote }}
+                    {{- else }}
+                    'lightwell-github-' + body.repository.full_name.lowerAscii().replace('/', '-').replace('_', '-')
+                    {{- end }}
+                # JSON numbers arrive as CEL doubles.
+                - key: pull_request
+                  expression: "string(int(body.pull_request.number))"
+      bindings:
+        - ref: renovate-pr
+      template:
+        ref: remediate-renovate
+{{- end }}

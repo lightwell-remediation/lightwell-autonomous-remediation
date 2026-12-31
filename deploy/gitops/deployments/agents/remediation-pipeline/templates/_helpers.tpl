@@ -224,3 +224,63 @@ the default, and what remediate passes — leaves the session name unchanged.
     single-sequence run, which is what remediate passes.
   default: ""
 {{- end -}}
+
+{{/*
+The Renovate pipeline's scripts (configmap-renovate-scripts.yaml), mounted
+read-only at /opt/renovate in every remediate-renovate task that needs them.
+*/}}
+{{- define "remediation.renovateScriptsVolume" -}}
+- name: renovate-scripts
+  configMap:
+    name: lightwell-renovate-scripts
+{{- end -}}
+
+{{- define "remediation.renovateScriptsMount" -}}
+- name: renovate-scripts
+  mountPath: /opt/renovate
+  readOnly: true
+{{- end -}}
+
+{{/*
+The GitHub App key (renovateTrigger.githubApp.secret, keys app-id and
+private-key), mounted only in the remediate-renovate steps that talk to GitHub:
+intake, deliver and outcome. Never in a step that runs an agent session.
+Optional, so a deployment without it falls back to the GITHUB_TOKEN of the
+Secret the run names (renovate-trigger.spec.md — The Run Brings Its Own
+Credential; ADR-0021).
+*/}}
+{{- define "remediation.githubAppVolume" -}}
+{{- if .Values.renovateTrigger.githubApp.secret }}
+- name: github-app
+  secret:
+    secretName: {{ .Values.renovateTrigger.githubApp.secret }}
+    optional: true
+    defaultMode: 0400
+{{- end }}
+{{- end -}}
+
+{{- define "remediation.githubAppMount" -}}
+{{- if .Values.renovateTrigger.githubApp.secret }}
+- name: github-app
+  mountPath: /etc/lightwell/github-app
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{/*
+Shell: replace GITHUB_TOKEN with an installation token for the repository in
+$1, minted now from the App key, when the key is mounted. Returns non-zero, with
+the reason on stderr, when the key is there and no token could be had. The
+token is never printed.
+*/}}
+{{- define "remediation.githubAppToken" -}}
+app_token() {
+  local key=/etc/lightwell/github-app/private-key
+  [ -r "$key" ] || { echo "github-token: no GitHub App key mounted, using the GITHUB_TOKEN of $(params.github-secret)" >&2; return 0; }
+  local token
+  token="$(GH_APP_ID="$(cat /etc/lightwell/github-app/app-id)" GH_APP_PRIVATE_KEY_FILE="$key" \
+             node /opt/renovate/github-token.js "$1")" || return 1
+  GITHUB_TOKEN="$token"
+  export GITHUB_TOKEN
+}
+{{- end -}}

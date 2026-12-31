@@ -1,0 +1,27 @@
+{{- if .Values.renovateTrigger.enabled }}
+# What the event names. The run re-reads the pull request before acting on
+# any of it (renovate-intake), so these are the claims to check, not facts.
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerBinding
+metadata:
+  name: renovate-pr
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  params:
+    - name: repository
+      value: $(body.repository.full_name)
+    - name: pull-request
+      value: $(extensions.pull_request)
+    - name: head-sha
+      value: $(body.pull_request.head.sha)
+    - name: head-ref
+      value: $(body.pull_request.head.ref)
+    - name: action
+      value: $(body.action)
+    - name: application
+      value: $(extensions.application)
+    - name: github-secret
+      value: $(extensions.github_secret)
+{{- end }}

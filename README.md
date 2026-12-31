@@ -153,6 +153,7 @@ secrets/         Credential template — real values are gitignored
 - [Developer Hub](docs/developer-hub.md) — OAuth callback per cluster and onboarding an application from the template
 - [Nexus](docs/nexus.md) — Maven repository manager; the Lightwell proxies are a second Application
 - [Orchestration — the Tekton Pipeline](docs/orchestration.md)
+- [Renovate trigger](docs/renovate-trigger.md) — a Renovate pull request starts `remediate-renovate`, which demonstrates each advisory the update fixes and delivers to that same pull request (`renovateTrigger`, opt-in)
 - [The dual-agent run](docs/dual-agent-run.md) — two candidates, an LLM judge, at most one pull request (`--judged`)
 - [The in-cluster MaaS](docs/in-cluster-maas.md) — one endpoint in front of every model, so each candidate and the judge can use a different one (`platform.maas`, opt-in)
 - [Agent runtime](docs/agent-runtime.md)

@@ -1,0 +1,169 @@
+{{- if .Values.renovateTrigger.enabled }}
+{{- $t := .Values.renovateTrigger }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-renovate-deliver
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Deliver to the Renovate pull request itself (renovate-trigger.spec.md —
+    The Same Pull Request Is Updated). The change remediate's phases verified
+    on the base (exploit test, application changes, the version move) becomes
+    one commit, carried onto Renovate's head. The push is refused if the
+    resulting tree differs from the verified one other than in sbom.json, or
+    if the branch moved since the run pinned it, except for a commit that
+    only touches sbom.json, which the application's own workflow pushes.
+    Then a version commit, a section in the body and the done label. No
+    second pull request, no inventory: sbom.yml regenerates it after this
+    push.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: repository
+      type: string
+    - name: pull-request
+      type: string
+    - name: head-sha
+      type: string
+    - name: head-ref
+      type: string
+    - name: vulnerability
+      type: string
+      description: The CVE the run remediated.
+    - name: run-name
+      type: string
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.renovateScriptsVolume" . | nindent 4 }}
+    {{- include "remediation.githubAppVolume" . | nindent 4 }}
+  results:
+    - name: state
+      description: '"delivered" or "cannot-deliver" (out/renovate/delivery.json).'
+  steps:
+    - name: deliver
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.renovateScriptsMount" . | nindent 8 }}
+        {{- include "remediation.githubAppMount" . | nindent 8 }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        R="$OUT/renovate"
+        repo="$(workspaces.source.path)/repo"
+        slug="$(params.repository)"
+        pr="$(params.pull-request)"
+        ref="$(params.head-ref)"
+        pinned="$(params.head-sha)"
+        # Minted here, not at intake: the phases can outlast the hour an
+        # installation token lives.
+        {{- include "remediation.githubAppToken" . | nindent 8 }}
+        if ! app_token "$slug"; then
+          echo "deliver: no token for $slug from the GitHub App" >&2
+          exit 1
+        fi
+        export GH_TOKEN="$GITHUB_TOKEN"
+        helper='!f() { echo username=x-access-token; echo "password=${GITHUB_TOKEN}"; }; f'
+        g() { git -C "$repo" -c credential.helper= -c credential.helper="$helper" "$@"; }
+
+        fail() {
+          node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(
+            { terminal_state: "cannot-deliver", reason: process.argv[2] }, null, 2) + "\n")' \
+            "$R/delivery.json" "$1"
+          echo "deliver: $1" >&2
+          emit cannot-deliver > "$(results.state.path)"
+          exit 1
+        }
+
+        # The verified change, as one commit on the base, as a run started by
+        # hand commits it (run-agent.sh): one commit for the change, not the
+        # history of the attempts.
+        vulnerability="$(params.vulnerability)"
+        git -C "$repo" add -A || fail "cannot stage the verified change"
+        git -C "$repo" commit -q -m "fix(security): remediate $vulnerability" \
+          -m "The exploit test and the change that makes it pass, verified by the Lightwell remediation run $(params.run-name) on the update's base." \
+          || fail "nothing to commit — the working tree carries no change"
+        change="$(git -C "$repo" rev-parse HEAD)"
+
+        # Carried onto Renovate's head. The patch repeats Renovate's version
+        # move, so the manifest hunk is already there and applies cleanly; a
+        # different move conflicts and is refused.
+        git -C "$repo" checkout -q --detach "$pinned" || fail "cannot check out $pinned"
+        if ! git -C "$repo" cherry-pick "$change" > "$R/carry.log" 2>&1; then
+          git -C "$repo" cherry-pick --abort > /dev/null 2>&1
+          fail "the verified change does not apply on the update ($(grep -m1 CONFLICT "$R/carry.log" || tail -1 "$R/carry.log"))"
+        fi
+        # The tree pushed is the tree verified: only sbom.json, which Renovate
+        # and the application's workflow touch, may differ.
+        drift="$(git -C "$repo" diff --name-only "$change" HEAD -- . ':(exclude)sbom.json' | tr '\n' ' ')"
+        [ -z "$drift" ] || fail "on top of the update the tree differs from the verified one: $drift"
+        echo "deliver: the verified change for $vulnerability applies on $ref as $(git -C "$repo" rev-parse --short HEAD)"
+
+        # The version commit, as a run started by hand makes it: the pom's
+        # version gains the short hash of the commit it marks
+        # (agent-runtime/lib/bump-version.js, pr-creation.spec.md).
+        if [ -f "$repo/pom.xml" ]; then
+          hash="$(git -C "$repo" rev-parse --short=7 HEAD)"
+          bumped="$(node /opt/agent-runtime/lib/bump-version.js "$repo/pom.xml" "$hash")" \
+            || fail "cannot set the application version in pom.xml"
+          if [ -n "$bumped" ]; then
+            git -C "$repo" commit -q -m "chore(release): set version ${bumped#* }" \
+              -m "Marks the build of $hash, the Lightwell remediation of this update." -- pom.xml \
+              || fail "cannot commit the application version"
+            echo "deliver: application version ${bumped% *} -> ${bumped#* }"
+          fi
+        fi
+
+        # Where the branch is now. Moved only by sbom.json is the
+        # application's workflow, and the run's commits go on top of it;
+        # moved by anything else is a person or Renovate, and nothing is
+        # overwritten.
+        g fetch -q origin "refs/heads/$ref" || fail "cannot fetch $ref"
+        remote="$(git -C "$repo" rev-parse FETCH_HEAD)"
+        lease="$pinned"
+        if [ "$remote" != "$pinned" ]; then
+          if ! git -C "$repo" merge-base --is-ancestor "$pinned" "$remote"; then
+            fail "$ref was rewritten since the run pinned $pinned"
+          fi
+          moved="$(git -C "$repo" diff --name-only "$pinned" "$remote" | sort -u | tr '\n' ' ')"
+          [ "$moved" = "sbom.json " ] \
+            || fail "$ref moved since the run pinned it (changed: ${moved:-nothing})"
+          git -C "$repo" rebase -q --onto "$remote" "$pinned" \
+            || { git -C "$repo" rebase --abort >/dev/null 2>&1; fail "cannot rebase onto the sbom.json commit on $ref"; }
+          lease="$remote"
+          echo "deliver: $ref gained an sbom.json commit; the run's commits go on top of it"
+        fi
+        # --force-with-lease names the commit the branch must still be at.
+        # The push is a fast-forward of that commit; the lease only makes it
+        # refuse, rather than overwrite, if someone pushed in between.
+        g push -q origin "HEAD:refs/heads/$ref" --force-with-lease="refs/heads/$ref:$lease" \
+          2> "$R/push.log" || fail "cannot push to $ref — $(tail -1 "$R/push.log")"
+        pushed="$(git -C "$repo" rev-parse HEAD)"
+        echo "deliver: pushed $(git -C "$repo" rev-list --count "$lease..HEAD") commit(s) to $ref"
+
+        gh api "repos/$slug/pulls/$pr" --jq '.body // ""' > "$R/body.md" \
+          || fail "pushed to $ref but cannot read the pull request body"
+        node /opt/renovate/pr-section.js "$R/body.md" "$OUT" "$vulnerability" \
+          "$(params.run-name)" "$R/body.delivered.md"
+        gh api -X PATCH "repos/$slug/pulls/$pr" -F "body=@$R/body.delivered.md" > /dev/null \
+          || fail "pushed to $ref but cannot update the pull request body"
+        # Best effort: a token without permission to label still delivered.
+        gh api -X POST "repos/$slug/issues/$pr/labels" -f "labels[]={{ $t.doneLabel }}" > /dev/null \
+          || echo "deliver: could not add the label {{ $t.doneLabel }}" >&2
+
+        node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({
+            terminal_state: "delivered", branch: process.argv[2],
+            pull_request: process.argv[3], commit: process.argv[4] }, null, 2) + "\n")' \
+          "$R/delivery.json" "$ref" "https://github.com/$slug/pull/$pr" "$pushed"
+        echo "deliver: https://github.com/$slug/pull/$pr"
+        emit delivered > "$(results.state.path)"
+{{- end }}

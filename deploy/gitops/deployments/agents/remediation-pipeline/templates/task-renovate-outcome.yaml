@@ -1,0 +1,110 @@
+{{- if .Values.renovateTrigger.enabled }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-renovate-outcome
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Answer the pull request whatever happened (renovate-trigger.spec.md — The
+    Pull Request Is Answered): remediated, nothing to remediate, or failed
+    and where. A run the intake stopped leaves the pull request untouched.
+    Runs in finally and reads the task statuses and the workspace, not task
+    results: a result a failed task never wrote would skip this task, which
+    is the one case it exists for. Always exits 0.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: run-name
+      type: string
+    - name: statuses
+      type: string
+      description: >-
+        "<task>=<status>" pairs in pipeline order, space separated, from
+        $(tasks.<name>.status).
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+  volumes:
+    {{- include "remediation.renovateScriptsVolume" . | nindent 4 }}
+    {{- include "remediation.githubAppVolume" . | nindent 4 }}
+  steps:
+    - name: answer
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+      volumeMounts:
+        {{- include "remediation.renovateScriptsMount" . | nindent 8 }}
+        {{- include "remediation.githubAppMount" . | nindent 8 }}
+      {{- include "remediation.cliResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        R="$OUT/renovate"
+        run="$(params.run-name)"
+        slug="$(cat "$R/repository" 2>/dev/null)"
+        pr="$(cat "$R/pull-request" 2>/dev/null)"
+        if [ -z "$slug" ] || [ -z "$pr" ]; then
+          echo "outcome: the intake never recorded a pull request — nothing to answer"
+          exit 0
+        fi
+        if [ -s "$R/intake.txt" ]; then
+          echo "outcome: the intake stopped ($(cat "$R/intake.txt")) — the pull request is left untouched"
+          exit 0
+        fi
+
+        failed_at=""
+        for pair in $(params.statuses); do
+          name="${pair%%=*}"; status="${pair#*=}"
+          if [ "$status" = "Failed" ]; then failed_at="$name"; break; fi
+        done
+
+        reason_of() { node -e '
+          try { const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+                process.stdout.write(String(d.reason || "")); } catch {}' "$1"; }
+
+        vulnerability="$(cat "$R/vulnerability" 2>/dev/null)"
+        for_cve="${vulnerability:+ for $vulnerability}"
+        # remediate's phases leave their documents in out/, as in a run started
+        # by hand; the furthest one reached says where the run stopped.
+        analysis_state="$(state_of "$OUT/analysis.json")"
+        verification_state="$(state_of "$OUT/verification.json")"
+
+        if [ -s "$R/delivery.json" ] && [ "$(state_of "$R/delivery.json")" = "delivered" ]; then
+          body="**Lightwell remediation:** remediated$for_cve. The exploit test, the change that makes it pass, the version commit and the evidence are on this pull request (run \`$run\`)."
+        elif [ -n "$failed_at" ]; then
+          detail=""
+          case "$failed_at" in
+            analyze)          detail="$(reason_of "$OUT/analysis.json")" ;;
+            demonstrate)      detail="$(reason_of "$OUT/exploit.json")" ;;
+            patch-and-verify) detail="$(reason_of "$OUT/verification.json")"; [ -n "$detail" ] || detail="$(reason_of "$OUT/patch.json")" ;;
+            deliver)          detail="$(reason_of "$R/delivery.json")" ;;
+          esac
+          body="**Lightwell remediation:** failed in \`$failed_at\`$for_cve${detail:+ — $detail} (run \`$run\`)."
+        elif [ -s "$R/advisories.json" ] && [ "$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length))' "$R/advisories.json")" = "0" ]; then
+          body="**Lightwell remediation:** nothing to remediate — this update fixes no advisory in the records the run holds (run \`$run\`)."
+        elif [ -n "$analysis_state" ] && [ "$analysis_state" != "remediable" ]; then
+          body="**Lightwell remediation:** the analysis$for_cve concluded \`$analysis_state\` — $(reason_of "$OUT/analysis.json") Nothing was added (run \`$run\`)."
+        elif [ -n "$verification_state" ] && [ "$verification_state" != "verified" ]; then
+          body="**Lightwell remediation:** verification$for_cve ended \`$verification_state\` — $(reason_of "$OUT/verification.json") Nothing was added (run \`$run\`)."
+        else
+          body="**Lightwell remediation:** the run ended without delivering$for_cve (run \`$run\`)."
+        fi
+
+        {{- include "remediation.githubAppToken" . | nindent 8 }}
+        if ! app_token "$slug"; then
+          echo "outcome: no token for $slug from the GitHub App, cannot comment" >&2
+          exit 0
+        fi
+        export GH_TOKEN="$GITHUB_TOKEN"
+        if gh api -X POST "repos/$slug/issues/$pr/comments" -f "body=$body" > /dev/null; then
+          echo "outcome: commented on $slug#$pr — $body"
+        else
+          echo "outcome: could not comment on $slug#$pr" >&2
+        fi
+        exit 0
+{{- end }}

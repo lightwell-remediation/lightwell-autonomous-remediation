@@ -1,0 +1,317 @@
+{{- if .Values.renovateTrigger.enabled }}
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: remediate-renovate
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell
+spec:
+  description: >-
+    intake → claim → resolve (which CVEs the update fixes; one per run) →
+    remediate's own phases, unchanged, on the pull request's base: analyze →
+    baseline → demonstrate → patch-and-verify → deliver the verified change to
+    the same pull request; outcome and trace in finally.
+
+    Started by the renovate-pr EventListener when Renovate opens a pull
+    request. remediate and remediate-judged are separate and unchanged.
+
+    Behaviour contract: specs/devsecops/renovate-trigger.spec.md
+    Decision:           docs/adr/0021-renovate-pull-request-trigger.md
+  params:
+    - name: repository
+      type: string
+      description: owner/repo of the Renovate pull request.
+    - name: pull-request
+      type: string
+      description: The pull request number.
+    - name: head-sha
+      type: string
+      description: >-
+        The head commit the event named. Intake stops if the pull request has
+        moved on; deliver refuses to push if the branch moved.
+    - name: application
+      type: string
+      description: >-
+        The claim key and the lightwell.dev/application label: the repository
+        lowercased, '/' as '-' (ADR-0011).
+    - name: github-secret
+      type: string
+      description: The Secret the GITHUB_TOKEN comes from (ADR-0011).
+      default: {{ .Values.secrets.github | quote }}
+    - name: model
+      type: string
+      default: ""
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: cache-claim
+      type: string
+      default: {{ .Values.cache.claimName | quote }}
+  workspaces:
+    - name: source
+      description: >-
+        The checkout and the documents, per run (volumeClaimTemplate with
+        tekton.dev/auto-cleanup-pvc).
+    - name: records
+      description: The OSV records (lightwell-osv-records ConfigMap).
+
+  tasks:
+    # ── Intake ───────────────────────────────────────────────────────────
+    - name: intake
+      taskRef:
+        name: remediation-renovate-intake
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: pull-request
+          value: $(params.pull-request)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Claim ────────────────────────────────────────────────────────────
+    # One run per application, as in remediate, but waiting its turn rather
+    # than refusing: Renovate opens several pull requests at once.
+    - name: claim-application
+      runAfter: [intake]
+      when:
+        - input: $(tasks.intake.results.state)
+          operator: in
+          values: ["ready"]
+      taskRef:
+        name: remediation-renovate-queue
+        kind: Task
+      params:
+        - name: application
+          value: $(params.application)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: timeout-seconds
+          value: {{ .Values.renovateTrigger.queueTimeoutSeconds | quote }}
+
+    # ── Resolve ──────────────────────────────────────────────────────────
+    - name: resolve
+      runAfter: [claim-application]
+      when:
+        - input: $(tasks.intake.results.state)
+          operator: in
+          values: ["ready"]
+      taskRef:
+        name: remediation-renovate-resolve
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+        - name: records
+          workspace: records
+
+    # ── remediate's phases, unchanged ────────────────────────────────────
+    # The same Tasks and parameters as pipeline.yaml, on the checkout intake
+    # left at the pull request's base (clone "false"). The record is the one
+    # resolve picked; the analysis is held to its CVE.
+    - name: analyze
+      runAfter: [resolve]
+      when:
+        - input: $(tasks.resolve.results.state)
+          operator: in
+          values: ["remediable"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: analyze
+        - name: document
+          value: analysis.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(tasks.resolve.results.record)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: clone
+          value: "false"
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: baseline
+      runAfter: [analyze]
+      when:
+        - input: $(tasks.analyze.results.terminal-state)
+          operator: in
+          values: ["remediable"]
+      taskRef:
+        name: remediation-baseline
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # retries: 1, as in remediate: only a reply refused for the output cap on
+    # an untouched checkout is retried.
+    - name: demonstrate
+      runAfter: [baseline]
+      retries: 1
+      when:
+        - input: $(tasks.baseline.results.state)
+          operator: in
+          values: ["green"]
+      taskRef:
+        name: remediation-phase
+        kind: Task
+      params:
+        - name: role
+          value: demonstrate
+        - name: document
+          value: exploit.json
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(tasks.resolve.results.record)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # The patch may move the version, repeating Renovate's update, and change
+    # application code that still lets the defect through.
+    - name: patch-and-verify
+      runAfter: [demonstrate]
+      retries: 1
+      when:
+        - input: $(tasks.demonstrate.results.terminal-state)
+          operator: in
+          values: ["demonstrated", "not-demonstrable"]
+      taskRef:
+        name: remediation-patch-and-verify
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: osv
+          value: $(tasks.resolve.results.record)
+        - name: model
+          value: $(params.model)
+        - name: repository
+          value: $(params.repository)
+        - name: cache-claim
+          value: $(params.cache-claim)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    # ── Deliver ──────────────────────────────────────────────────────────
+    # The verified change, carried onto Renovate's head, on the same branch.
+    - name: deliver
+      runAfter: [patch-and-verify]
+      when:
+        - input: $(tasks.patch-and-verify.results.terminal-state)
+          operator: in
+          values: ["verified"]
+      taskRef:
+        name: remediation-renovate-deliver
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: repository
+          value: $(params.repository)
+        - name: pull-request
+          value: $(params.pull-request)
+        - name: head-sha
+          value: $(params.head-sha)
+        - name: head-ref
+          value: $(tasks.intake.results.head-ref)
+        - name: vulnerability
+          value: $(tasks.resolve.results.vulnerability)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+  finally:
+    - name: outcome
+      taskRef:
+        name: remediation-renovate-outcome
+        kind: Task
+      params:
+        - name: image
+          value: $(params.image)
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: statuses
+          value: >-
+            intake=$(tasks.intake.status)
+            claim-application=$(tasks.claim-application.status)
+            resolve=$(tasks.resolve.status)
+            analyze=$(tasks.analyze.status)
+            baseline=$(tasks.baseline.status)
+            demonstrate=$(tasks.demonstrate.status)
+            patch-and-verify=$(tasks.patch-and-verify.status)
+            deliver=$(tasks.deliver.status)
+        - name: github-secret
+          value: $(params.github-secret)
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: trace
+      taskRef:
+        name: remediation-trace
+        kind: Task
+      params:
+        - name: run-name
+          value: $(context.pipelineRun.name)
+        - name: application
+          value: $(params.application)
+        - name: image
+          value: $(params.image)
+      workspaces:
+        - name: source
+          workspace: source
+{{- end }}

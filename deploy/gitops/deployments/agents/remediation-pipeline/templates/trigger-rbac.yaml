@@ -1,0 +1,45 @@
+{{- if .Values.renovateTrigger.enabled }}
+# The EventListener's identity. It creates the PipelineRuns its
+# TriggerTemplate renders and nothing else the agent could use; the roles are
+# the ones Tekton Triggers ships for exactly this
+# (https://tekton.dev/docs/triggers/eventlisteners/#serviceaccountname).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lightwell-renovate-trigger
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lightwell-renovate-trigger
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+subjects:
+  - kind: ServiceAccount
+    name: lightwell-renovate-trigger
+    namespace: {{ .Values.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tekton-triggers-eventlistener-roles
+---
+# Read access to the ClusterInterceptors (github, cel) the listener calls.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: lightwell-renovate-trigger-{{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+subjects:
+  - kind: ServiceAccount
+    name: lightwell-renovate-trigger
+    namespace: {{ .Values.namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tekton-triggers-eventlistener-clusterroles
+{{- end }}

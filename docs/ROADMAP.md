@@ -585,7 +585,11 @@ Tasks:
       [agent-runtime.md](agent-runtime.md). `exploit.json`, `check-exploit.js`
       and "exploit test" name the artifact and stay. Tried and reverted on
       2026-11-12 before the image version was versioned
-- [ ] Review Mend Renovate as a complement to the agent for `pom.xml` updates
+- [x] Review Mend Renovate as a complement to the agent for `pom.xml` updates.
+      Decided 2026-12-31: Renovate makes the bump, and its pull request
+      triggers the remediation, which runs remediate's own phases and delivers
+      on that same pull request ([ADR-0021](adr/0021-renovate-pull-request-trigger.md)).
+      What follows is the original note
       (Roman is trying it, 2026-11-24, on the CXF sample application; it works
       like GitHub Dependabot). Read the two Red Hat Developer articles it is
       based on:
@@ -884,6 +888,7 @@ Tasks:
 Specs:
 - [ ] `specs/devsecops/pipeline.spec.md` (extend)
 - [x] [`developer-hub.spec.md`](../specs/devsecops/developer-hub.spec.md)
+- [x] [`renovate-trigger.spec.md`](../specs/devsecops/renovate-trigger.spec.md)
 
 Tasks:
 - [ ] Integrate with Red Hat Developer Hub (software template, per-application pipeline view)
@@ -904,6 +909,35 @@ Tasks:
       try on jthxh (2026-12-22): a leading space in the RHDA URL and a client
       secret Keycloak rejected. Then `run-remediation.sh --repo` takes over
 - [ ] Full Tekton pipeline: scan → remediate → test → PR
+- [ ] Renovate pull request as the trigger
+      ([ADR-0021](adr/0021-renovate-pull-request-trigger.md),
+      [guide](renovate-trigger.md)). The `renovate-pr` EventListener starts
+      `remediate-renovate`, which finds the advisories the update fixes from
+      preloaded OSV records, remediates one with remediate's own phases
+      (analyze, baseline, demonstrate, patch-and-verify), and delivers to the
+      same pull request. Tokens are minted per step from the GitHub App.
+      Chart, scripts and unit tests are on `feat/david/renovate-trigger`
+      (2026-12-31). Still to do:
+  - [x] first run on a cluster: cluster-6rnbz, real Renovate pull request,
+        CVE-2026-68079 demonstrated
+  - [x] a run delivered to the pull request through the reused phases
+        (cluster-6rnbz, `renovate-pr1-ns4p5`, Inkling, 7 minutes);
+  - [ ] the `github:webhook` step in the `rhdh-catalog` templates
+        (lightwell-remediation/rhdh-catalog#2). Developer Hub's GitHub token
+        needs Webhooks write first;
+  - [ ] the patch should not touch `pom.xml` on a Renovate run. Renovate
+        already moved the version, and today the patch repeats that move and
+        delivery reconciles it. It needs a Renovate-aware patch: run on
+        Renovate's head, not move versions, and change only application code.
+        `check-patch.js` currently refuses a patch that moves no artifact, and
+        the patch prompt is the one `remediate` uses. The SBOM is not at stake:
+        `sbom.yml` runs on `pull_request` whenever the pull request's diff
+        touches `pom.xml`, which Renovate's commit always does, and the version
+        commit touches it too. On `renovate-pr1-ns4p5` it pushed `chore: update
+        SBOM for 1.0.0.67f6bff-SNAPSHOT` after delivery;
+  - [ ] more than one advisory per run (chained runs);
+  - [ ] a replay scenario;
+  - [ ] TPA as the source of records
 - [ ] Real trigger from Lightwell webhook — Tekton Triggers `EventListener`,
       turning an alert into the vulnerability record and the repository a run
       needs ([pipeline.spec.md](../specs/devsecops/pipeline.spec.md) — the

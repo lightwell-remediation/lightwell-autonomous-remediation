@@ -431,5 +431,36 @@ EOF_OAUTH
     log_skip "no namespace $KC_NS (the cluster Keycloak): oidc-cli and lightwell-tpa not created, set KC_NS or install Keycloak (ADR-0013)"
   fi
 fi
+# The Renovate trigger's webhook secret (renovateTrigger, ADR-0021). The
+# EventListener's GitHub interceptor checks X-Hub-Signature-256 against it,
+# and every application repository's webhook is configured with the same
+# value. Optional: without it the trigger stays off.
+if [[ -n "${RENOVATE_WEBHOOK_SECRET:-}" && "${RENOVATE_WEBHOOK_SECRET}" != "CHANGE_ME" ]]; then
+  apply_secret lightwell-renovate-webhook \
+    --from-literal="secretToken=$RENOVATE_WEBHOOK_SECRET"
+else
+  log_skip "lightwell-renovate-webhook: RENOVATE_WEBHOOK_SECRET is not set (the Renovate trigger needs it)"
+fi
+
+# The GitHub App the Renovate pipeline mints its tokens from (ADR-0021): each
+# step that talks to GitHub mints a one-hour token restricted to the pull
+# request's repository. The same App and key provision-app-repo.sh uses,
+# read from secrets/github-app.env. Optional: without it the Renovate runs
+# use the per-application Secret.
+GITHUB_APP_FILE="${GITHUB_APP_FILE:-$REPO_ROOT/secrets/github-app.env}"
+app_id="" app_key=""
+if [[ -r "$GITHUB_APP_FILE" ]]; then
+  app_id="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_ID:-}")"
+  app_key="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_PRIVATE_KEY_FILE:-}")"
+fi
+if [[ -n "$app_id" && "$app_id" != "CHANGE_ME" && -r "$app_key" ]]; then
+  apply_secret lightwell-github-app \
+    --from-literal="app-id=$app_id" \
+    --from-file="private-key=$app_key"
+else
+  log_skip "lightwell-github-app: no GH_APP_ID and readable GH_APP_PRIVATE_KEY_FILE in $GITHUB_APP_FILE (Renovate runs then need a per-application Secret)"
+fi
+unset app_id app_key
+
 echo
 log_info "done. Nothing was printed and nothing was written to git"

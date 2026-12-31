@@ -1,0 +1,118 @@
+{{- if .Values.renovateTrigger.enabled }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: remediation-renovate-resolve
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: lightwell-remediation
+spec:
+  description: >-
+    Work out which advisories the update fixes, without a model
+    (renovate-trigger.spec.md — The Run Finds the Advisories the Bump Fixes).
+    The dependency tree is resolved on the base and on the head, and every
+    coordinate that moved is matched against the preloaded OSV records: fixed
+    means the old version is affected and the new one is not. The resolved
+    tree, not the manifest, so a parent or BOM update counts for what it
+    manages.
+  params:
+    - name: image
+      type: string
+      default: {{ include "remediation.agentImage" . | quote }}
+    - name: head-sha
+      type: string
+    {{- include "remediation.cacheParam" . | nindent 4 }}
+    {{- include "remediation.githubSecretParam" . | nindent 4 }}
+  workspaces:
+    - name: source
+    - name: records
+      description: The OSV records, one file each (lightwell-osv-records).
+      mountPath: /records
+  volumes:
+    {{- include "remediation.cacheVolume" . | nindent 4 }}
+    {{- include "remediation.renovateScriptsVolume" . | nindent 4 }}
+  results:
+    - name: state
+      description: '"remediable" when the update fixes at least one advisory, otherwise "nothing-to-remediate".'
+    - name: advisories
+      description: How many advisories the update fixes.
+    - name: vulnerability
+      description: >-
+        The CVE this run remediates: the first of advisories.json, which lists
+        the most severe first (or keeps only renovateTrigger.vulnerabilities).
+        Empty when there is none.
+    - name: record
+      description: >-
+        Absolute path of that CVE's OSV record in the workspace, for the osv
+        param of remediate's phases. Empty when there is none.
+  steps:
+    - name: resolve
+      image: $(params.image)
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      {{- include "remediation.agentEnv" . | nindent 6 }}
+        - name: RENOVATE_VULNERABILITIES
+          value: {{ .Values.renovateTrigger.vulnerabilities | quote }}
+      volumeMounts:
+        - name: maven-cache
+          mountPath: /home/claude-agent/.m2
+        {{- if .Values.maven.mirrorUrl }}
+        - name: maven-settings
+          mountPath: /etc/lightwell/maven
+          readOnly: true
+        {{- end }}
+        {{- include "remediation.renovateScriptsMount" . | nindent 8 }}
+      {{- include "remediation.agentResources" . | nindent 6 }}
+      script: |
+        #!/usr/bin/env bash
+        {{- include "remediation.prologue" . | nindent 8 }}
+
+        R="$OUT/renovate"
+        repo="$(workspaces.source.path)/repo"
+        head="$(workspaces.source.path)/head"
+
+        # runtime scope: what the application ships. A test-scoped library
+        # moving is not an advisory the application was exposed to.
+        list_deps() {
+          # Two statements: in one `local`, $file would expand before it is set.
+          local dir="$1" file="$2"
+          local args=(-B -q dependency:list -DincludeScope=runtime
+            -DappendOutput=true "-DoutputFile=$file")
+          [ -f "$dir/settings.xml" ] && args=(-s settings.xml "${args[@]}")
+          rm -f "$file"
+          ( cd "$dir" && mvn "${args[@]}" ) > "$file.log" 2>&1 || {
+            echo "resolve: cannot resolve the dependencies in $dir:" >&2
+            tail -20 "$file.log" >&2
+            return 1
+          }
+        }
+
+        rm -rf "$head"
+        git -C "$repo" worktree add -q --detach "$head" "$(params.head-sha)" \
+          || { echo "resolve: cannot check out the head" >&2; exit 1; }
+        trap 'git -C "$repo" worktree remove --force "$head" >/dev/null 2>&1 || true' EXIT
+
+        list_deps "$repo" "$R/deps-base.txt" || exit 1
+        list_deps "$head" "$R/deps-head.txt" || exit 1
+
+        count="$(node /opt/renovate/resolve-advisories.js \
+                   "$R/deps-base.txt" "$R/deps-head.txt" /records "$R")" \
+          || { echo "resolve: cannot match the update against the records" >&2; exit 1; }
+        emit "$count" > "$(results.advisories.path)"
+        if [ "${count:-0}" -gt 0 ]; then
+          # One advisory per run (renovate-trigger.spec.md — The Advisory Is
+          # Remediated as a Run Started by Hand): the first, most severe.
+          read -r vulnerability record < <(node -e '
+            const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0];
+            console.log(a.vulnerability, a.record);' "$R/advisories.json")
+          printf '%s' "$vulnerability" > "$R/vulnerability"
+          echo "resolve: this run remediates $vulnerability ($count advisory(ies) fixed by the update)"
+          emit remediable > "$(results.state.path)"
+          emit "$vulnerability" > "$(results.vulnerability.path)"
+          emit "$R/$record" > "$(results.record.path)"
+        else
+          echo "resolve: the update fixes no advisory in the records"
+          emit nothing-to-remediate > "$(results.state.path)"
+          emit "" > "$(results.vulnerability.path)"
+          emit "" > "$(results.record.path)"
+        fi
+{{- end }}
