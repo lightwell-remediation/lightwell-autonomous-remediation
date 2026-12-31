@@ -32,7 +32,7 @@
 - [x] Implement the core remediation agent flow (analyze → test → patch → verify → PR) — at least a working prototype
 - [x] Demonstrate a trigger initiating the remediation workflow — a `PipelineRun`
       that fetches the vulnerability record from Lightwell
-      ([replicate.md](replicate.md#6-a-real-remediation)). The webhook was cut on
+      ([replicate.md — Annex A.4](replicate.md#a4-a-real-remediation-started-by-hand)). The webhook was cut on
       2026-10-20 — Milestone 2
 - [x] Show the agent generating a test, the test failing, code being patched, and the test passing
 - [x] Show the inventory regenerated from the remediated build and validated in

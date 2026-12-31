@@ -1,39 +1,36 @@
 # Replicate the demo
 
-From an empty OpenShift cluster to a pull request opened by the agent, with
-the exploit test that proves the fix and the regenerated inventory. Every step
-is a command in this repository; the platform itself is reconciled by OpenShift
-GitOps.
+From an empty OpenShift cluster to the demo: an application created from
+Red Hat Developer Hub, a Renovate pull request that moves a dependency to the
+Lightwell rebuild, and the remediation agents answering **on that same pull
+request** with the exploit test that proves the fix, the application change
+the update alone did not make, and the version commit. The application's
+GitHub Action then regenerates the inventory and Trusted Profile Analyzer
+shows it clean. Every step is a command in this repository; the platform
+itself is reconciled by OpenShift GitOps.
 
-There are two paths, and only steps 1, 2 and 6 differ between them:
+How the trigger works and why: [renovate-trigger.md](renovate-trigger.md),
+[ADR-0021](adr/0021-renovate-pull-request-trigger.md). The pipeline started by
+hand, without Renovate, is in [Annex A](#annex-a--the-pipeline-started-by-hand);
+it is also the only path without a Lightwell account.
 
-| | Path A — with Lightwell | Path B — without Lightwell |
-|---|---|---|
-| Who | You have a Lightwell account | Anyone |
-| Application | The Apache CXF demo: the fix is a Lightwell rebuild plus a code change | [`document-intake-service`](target-app.md): the fix is an upstream release plus a code change, all from Maven Central |
-| Extra credentials | Lightwell username, password and repository URL | None |
+The Renovate path was validated on 2026-12-31 on an RHDP *OpenShift Container
+Platform Cluster* (4.22, multinode, CNV): single mode in 7 minutes with
+Inkling, judged mode in about 15 with Inkling and Muse Spark as candidates and
+GLM 5.3 as judge. The Developer Hub template's webhook step was merged the same
+day and has not yet been run from a fresh application; until then, register
+the webhook by hand as step 3 says.
 
-Validated end to end on 2026-10-27, following this guide on a fresh RHDP
-*Field Sourced Content – OpenShift Base* cluster (CNV, single node, 32 CPU /
-128 GiB, external ODF): OpenShift 4.22.18, OpenShift GitOps 1.22.2 (preinstalled
-by the catalog item), OpenShift Pipelines 1.24.2, RHOAI 3.5.2. Both paths
-delivered a pull request: path B with no Lightwell Secret in the namespace at
-all, path A with the record fetched from Lightwell by the pipeline. Earlier
-runs, 2026-10-15 to 2026-10-26: OpenShift 4.21.36, RHOAI 3.5.1.
-
-The `prepare-demo-cluster` skill runs this whole guide on a new cluster, creates the
-Developer Hub application through its API and runs Renovate, whose pull request
-starts a judged remediation ([renovate-trigger.md](renovate-trigger.md)).
+The `prepare-demo-cluster` skill runs this whole guide on a new cluster.
 
 | Step | What you get | Time |
 |---|---|---|
 | [0. Try it with nothing](#0-try-it-with-nothing) | Every pipeline branch replayed on a laptop | 1 min |
-| [1. The application to remediate](#1-the-application-to-remediate) | Your own copy of the application, which the agent can push to | 5 min |
-| [2. Accounts and credentials](#2-accounts-and-credentials) | `secrets/secrets.env` | 15 min |
-| [3. Bootstrap the cluster](#3-bootstrap-the-cluster) | GitOps, Pipelines, RHOAI, the agent namespace and image | 15 min |
-| [4. The remediation pipeline](#4-the-remediation-pipeline) | The Tekton Pipeline and its Tasks, already deployed by step 3 | 1 min |
-| [5. Replay in the cluster](#5-replay-in-the-cluster) | The pipeline proven, no money spent | 10 min |
-| [6. A real remediation](#6-a-real-remediation) | A pull request with its evidence | 15–20 min |
+| [1. Accounts and credentials](#1-accounts-and-credentials) | `secrets/secrets.env` and `secrets/github-app.env` | 15 min |
+| [2. Bootstrap the cluster](#2-bootstrap-the-cluster) | GitOps, Pipelines, RHOAI, TPA, Developer Hub, Nexus, the agents and the Renovate trigger | 15 min |
+| [3. Create the application](#3-create-the-application-in-developer-hub) | A repository from the template, connected to the trigger | 5 min |
+| [4. Renovate opens the pull request](#4-renovate-opens-the-pull-request-the-agents-remediate-it) | The same pull request, remediated | 15–20 min |
+| [5. Run it again](#5-run-it-again) | A clean pull request for the next demo | 2 min |
 
 ## 0. Try it with nothing
 
@@ -63,64 +60,24 @@ pass.
 
 What each covers: [scenarios README](../agent-runtime/test/fixtures/scenarios/README.md).
 
-## 1. The application to remediate
+## 1. Accounts and credentials
 
-The agent clones the application, pushes a branch and opens a pull request, so
-it needs **a repository you own**: create your own copy from a template. Never
-run against the template itself.
-
-| | Path A — with Lightwell | Path B — without Lightwell |
+| You need | For | Notes |
 |---|---|---|
-| Template | [`lw-apache-cxf-demo-template`](https://github.com/lightwell-remediation/lw-apache-cxf-demo-template) | [`document-intake-service`](https://github.com/lightwell-remediation/document-intake-service) |
-
-```bash
-# Path A
-gh repo create <you>/<app> --private --template lightwell-remediation/lw-apache-cxf-demo-template
-# Path B
-gh repo create <you>/<app> --private --template lightwell-remediation/document-intake-service
-```
-
-**Automated:** the `provision-app-repo` skill does this step and mints the token for it (`scripts/provision-app-repo.sh <name>`, add `--template document-intake-service` for path B; [ADR-0012](adr/0012-per-deployment-app-repo-and-github-app-token.md)). The commands above are what it runs.
-
-On a **fresh cluster, run it before `make deploy-all` (step 3)** and expect its
-last line to be `FAIL  lightwell-github could not be applied`: the script also
-tries to write the `lightwell-github` Secret, and the `lightwell-agents`
-namespace does not exist yet. That is harmless. `APP_REPO` and `GITHUB_TOKEN`
-are already in `secrets/secrets.env`, and `make deploy-all` creates the Secret
-from that file. Run it after step 3 instead and it updates the Secret directly.
-
-Note `<you>/<app>`: it is `APP_REPO` in the next step, and the repository the
-GitHub token is scoped to.
-
-After every run, on either path: **never merge** the agent's pull request,
-close it, and **delete its `remediate/*` branch**. A full clone fetches
-remote branches, so a leftover one gives the next run the answer.
-
-The Developer Hub path has a Spring Boot variant, `--template spring-boot-lw-poc`
-(CVE-2024-22257 → `spring-security-core 5.7.11.rhlw-00006`): see
-[spring-boot-app.md](spring-boot-app.md).
-
-Neither template contains the answer. The CXF template is published from our
-private sample with the answer stripped from every commit
-([ADR-0004](adr/0004-demo-repository-ground-truth-isolation.md),
-`scripts/sync-demo.sh`); `document-intake-service` never had it
-([target-app.md](target-app.md)).
-
-## 2. Accounts and credentials
-
-| You need | For | Path |
-|---|---|---|
-| An OpenShift 4.19+ cluster, cluster-admin | Everything | A and B. An RHDP OpenShift cluster works; sizing below |
-| RHDP MaaS endpoint and an API key **with access to `claude-sonnet-4-6`** | The agent's inference, on the hosted Red Hat Demo Platform MaaS | A and B. Every run was validated with `claude-sonnet-4-6`, and the other models available tried and failed ([model comparison](measurements/model-comparison-2026-10-19.md)). A MaaS key does not get that model by default: request access to it before starting. The `/v1/models` check below shows whether your key has it |
-| GitHub fine-grained PAT | Clone, push, open the pull request | A and B. Scoped to **your copy** of the application only (step 1): Contents and Pull requests read/write, Metadata read |
-| Lightwell username, password, both Maven repository URLs and the OSV records URL | Path A. They go to Nexus only: its proxies hold the credentials, and every Maven call of the pipeline resolves through `maven-public`, anonymously ([Nexus](nexus.md), [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)). No pipeline pod receives them. Both URLs are required; without `LW_MAVEN_VALIDATED_REPO_URL` the proxies are not created and `verify` fails with an error that looks like a bad patch. `LW_OSV_BASE_URL` only turns a Lightwell id into a URL; a record fetched by URL needs the credentials, so pass the dataset file |
+| An OpenShift 4.19+ cluster, cluster-admin | Everything | An RHDP OpenShift cluster works; sizing below |
+| An EnMaaS API key (`ENMAAS_API_KEY`) and its host | The demo's models: Inkling and Muse Spark as candidates, GLM 5.3 as judge and for the combination, through the in-cluster MaaS ([in-cluster-maas.md](in-cluster-maas.md)) | The host goes in `deploy/values/local.yaml`, never in git |
+| RHDP MaaS endpoint and an API key **with access to `claude-sonnet-4-6`** | The platform's default model: `make validate`'s smoke run, and Annex A | Every Annex A run was validated with `claude-sonnet-4-6`, and the other models available tried and failed ([model comparison](measurements/model-comparison-2026-10-19.md)). A MaaS key does not get that model by default: request access to it before starting. The `/v1/models` check below shows whether your key has it |
+| GitHub fine-grained PAT | The bootstrap's application repository (step 2) and Annex A | Scoped to that copy only: Contents and Pull requests read/write, Metadata read. `scripts/provision-app-repo.sh` mints it |
+| The remediation GitHub App, in `secrets/github-app.env` (`GH_APP_ID`, `GH_APP_PRIVATE_KEY_FILE`) | Every step of a Renovate run that talks to GitHub mints its own token from it, for that one repository, for one hour | Installed on the repositories the template creates. `make secrets` puts it in `lightwell-github-app` |
+| `RENOVATE_WEBHOOK_SECRET` | Not issued by any service: a random value you make once, `openssl rand -hex 32`. GitHub signs each webhook delivery with it (HMAC) and the EventListener refuses one whose signature does not match | `make secrets` puts it in `lightwell-renovate-webhook`; `scripts/dh-create-app.sh` hands it to the template |
+| Developer Hub: an OAuth app, a GitHub App for the integration and `RHDH_GITHUB_TOKEN` | Sign-in, catalog, and publishing the application from the template. The token needs Webhooks read/write on the organization, for the template's webhook step | [developer-hub.md](developer-hub.md) |
+| Lightwell username, password, both Maven repository URLs and the OSV records URL | Renovate proposes the Lightwell rebuild through Nexus, so the main path needs them (Annex A's path B does not). They go to Nexus only: its proxies hold the credentials, and every Maven call of the pipeline resolves through `maven-public`, anonymously ([Nexus](nexus.md), [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)). No pipeline pod receives them. Both URLs are required; without `LW_MAVEN_VALIDATED_REPO_URL` the proxies are not created and `verify` fails with an error that looks like a bad patch. `LW_OSV_BASE_URL` only turns a Lightwell id into a URL; a record fetched by URL needs the credentials, so pass the dataset file |
 
 Sizing: 16 CPU / 48 GiB allocatable is the floor, 32 / 128 is comfortable. No
 GPU. Breakdown in [deploy/README.md — Capacity](../deploy/README.md#capacity).
 
-Fill the credentials in, once, with `APP_REPO=<you>/<app>` from step 1. On
-path B leave the `LW_*` values empty, and on both leave the `TPA_*` values
-empty to use the in-cluster TPA (see [Limitations](#limitations-of-milestone-1)):
+Fill the credentials in, once. Leave the `TPA_*` values empty to use the
+in-cluster TPA (see [Limitations](#limitations-of-milestone-1)):
 
 ```bash
 cp secrets/secrets.template.env secrets/secrets.env
@@ -148,7 +105,7 @@ on it. To run against the hosted MaaS alone, as above, set
 `MAAS_IN_CLUSTER=false` in `secrets.env` and `platform: {maas: {enabled: false}}`
 in `local.yaml`.
 
-## 3. Bootstrap the cluster
+## 2. Bootstrap the cluster
 
 **Which cluster.** On the Red Hat Demo Platform, order **Field Sourced
 Content – OpenShift Base**:
@@ -212,6 +169,29 @@ platform:
       namespace: keycloak               # oc get keycloak -A
       crName: keycloak
       host: sso.apps.cluster-<guid>.dyn.redhatworkshops.io   # public host, no scheme
+agents:
+  remediationPipeline:
+    values:
+      renovateTrigger:                  # renovate-trigger.md
+        enabled: true
+        vulnerabilities: CVE-2026-68079 # one advisory per run; the dataset gives 11 for the CXF update
+        mode: judged                    # or single: one agent, no judge
+        judged:                         # EnMaaS models through the in-cluster MaaS
+          modelA: inkling-2-small-messages
+          modelB: muse-spark-open-messages
+          judgeModel: glm-5-3-messages
+          combineModel: glm-5-3-messages
+```
+
+The bootstrap also needs an application repository and a token for it
+(`APP_REPO`, `GITHUB_TOKEN`), which `validate` and Annex A use. On a fresh
+cluster run this first; its last line, `FAIL  lightwell-github could not be
+applied`, is expected, because the namespace does not exist yet and
+`make deploy-all` creates the Secret from `secrets.env`
+([Annex A.1](#a1-the-application-repository)):
+
+```bash
+scripts/provision-app-repo.sh <guid>
 ```
 
 ```bash
@@ -220,6 +200,7 @@ make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
 make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
+make renovate-records  # the OSV records the trigger matches updates against
 cd ..
 ```
 
@@ -227,14 +208,16 @@ cd ..
 instance up (`deployment/server` Available). It zips `lightwell/datasets/osv` and
 `lightwell/datasets/cve` (the zip is not in git) and posts that archive. The
 Lightwell importers stay off until TPA 3.2
-([workarounds](workarounds.md)). **`tpa-dataset-load` is required on path A**:
+([workarounds](workarounds.md)). **`tpa-dataset-load` is required**:
 without it TPA holds no advisory, and every SBOM, the one an application's
 GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
 2026-12-22; after the upload the same SBOM showed eleven advisories,
 GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
 `lightwell/datasets/` changes.
-Skip it on path B without TPA. The application's own inventory reaches TPA from
-its GitHub Action, so there is no baseline to register by hand.
+The application's own inventory reaches TPA from its GitHub Action, so there
+is no baseline to register by hand. `renovate-records` loads the same dataset
+into the ConfigMap `lightwell-osv-records`, so the run and TPA agree on which
+advisories an update fixes.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
@@ -246,14 +229,162 @@ runtime image is built in the internal registry, and two agent-shaped tasks
 run in parallel against MaaS. Details, presets for a cluster that already has
 RHOAI, and what is deliberately not GitOps: [deploy/README.md](../deploy/README.md).
 
-**Developer Hub (optional for the run, needed to onboard the application).**
-Before signing in, point the GitHub OAuth app at the new cluster, then create
-the application from the software template:
-[developer-hub.md](developer-hub.md).
+**Developer Hub.** Before signing in, point the GitHub OAuth app at the new
+cluster ([developer-hub.md](developer-hub.md)).
 
-## 4. The remediation pipeline
+Check the trigger is in place: the next step connects the application to it
+only if both exist.
 
-Step 3 already deployed it: the `agents-remediation-pipeline` Application
+```bash
+oc get route lightwell-renovate-trigger -n lightwell-agents
+oc get secret lightwell-renovate-webhook lightwell-github-app -n lightwell-agents
+```
+
+The judged mode runs two candidates in parallel, each pinned to one node with
+its workspace. On 4-vCPU workers a `patch-and-verify` pod could not be placed
+(2026-12-31): give the workers room.
+
+## 3. Create the application in Developer Hub
+
+```bash
+scripts/dh-create-app.sh <name> --check    # token accepted, template found, nothing created
+scripts/dh-create-app.sh <name>            # creates it; last line is the repository URL
+```
+
+The template (`lw-apache-cxf-demo`, in
+[rhdh-catalog](https://github.com/lightwell-remediation/rhdh-catalog))
+publishes the repository **public** under `lightwell-remediation`, sets the
+TPA variables and Actions secret, registers the component and registers the
+webhook to the trigger's Route with `RENOVATE_WEBHOOK_SECRET`. The script says
+`no Renovate trigger` and leaves the webhook out when the Route or the Secret
+is missing. Check it:
+
+```bash
+gh api repos/lightwell-remediation/<name>/hooks --jq '.[].config.url'
+```
+
+To register it by hand (event `pull_request`, content type JSON, the same
+secret), use the repository's Settings → Webhooks with the Route as the URL.
+
+The application's GitHub Actions build it and upload its inventory to TPA. On
+a cold Nexus the first Maven build took about 14 minutes (2026-12-28): it is
+time, not a fault. The remediation does not wait for them.
+
+If `--check` answers 401, `BACKEND_SECRET` of `rhdh-secrets` is not what the
+pod runs with: run `make -C deploy secrets` and restart Developer Hub.
+
+## 4. Renovate opens the pull request, the agents remediate it
+
+The template runs Renovate on demand only. Start it:
+
+```bash
+gh workflow run renovate.yml -R lightwell-remediation/<name>   # "Renovate Dependency & Vulnerability Check"
+```
+
+Renovate opens one pull request per update. Each one reaches the
+`renovate-pr` EventListener, which starts a PipelineRun named
+`<name>-pr<N>-<suffix>` in `lightwell-agents`; watch it in the console under
+**Pipelines**. Several pull requests queue one after the other in
+`claim-application`.
+
+- `cxf-rt-rs-security-oauth2 → 4.2.2.rhlw-00008` fixes CVE-2026-68079 among
+  others. The run demonstrates it on the pull request's base, finds that the
+  update alone does not fix it (`AuditedCodeDataProvider` replays the audited
+  code), patches the application and verifies with no regression.
+- `cxf-spring-boot-starter-jaxrs` fixes no advisory in the records: a
+  "nothing to remediate" comment, no agent session.
+
+The phases: intake → claim → resolve → baseline → (judged: two candidates →
+judge) → patch and verify → deliver → outcome. What each does:
+[renovate-trigger.md — How a run goes](renovate-trigger.md#how-a-run-goes).
+
+What success looks like, on Renovate's own pull request:
+
+- The run Succeeded and the pull request carries `lightwell/remediated`.
+- On top of Renovate's commit: `fix(security): remediate CVE-2026-68079`
+  with the exploit test (red on the base, green after) and the application
+  change, then `chore(release): set version …`.
+- A "Lightwell remediation" section in the body: the advisory, the test, the
+  change, the verification, the judge's verdict in judged mode, and the other
+  advisories the update fixes that this run did not remediate. And a comment
+  with the outcome.
+- `sbom.yml` regenerates the inventory on the pull request and TPA shows the
+  new version with no vulnerabilities.
+
+Renovate's and `sbom.yml`'s own workflow runs show **Action required**: GitHub
+holds `pull_request` runs created with `GITHUB_TOKEN` for approval. Expected;
+the runs from the remediation's push, signed by the App, go green.
+
+## 5. Run it again
+
+**Never merge the pull request.** A new run on it stops at intake: it carries
+the done label and more than the update. For a clean one, close it, rename it
+(Renovate does not reopen a closed pull request with the same title), delete
+its `renovate/*` branch and start Renovate again (step 4).
+
+## Annex A — The pipeline started by hand
+
+The pipeline the Renovate run reuses, started with a vulnerability record
+instead of a pull request: the agent opens its own `remediate/*` pull request.
+It is how the Milestone 1 submission was validated (2026-10-27, RHDP *Field
+Sourced Content – OpenShift Base*, OpenShift 4.22.18, RHOAI 3.5.2), and the
+only path without a Lightwell account:
+
+| | Path A — with Lightwell | Path B — without Lightwell |
+|---|---|---|
+| Who | You have a Lightwell account | Anyone |
+| Application | The Apache CXF demo: the fix is a Lightwell rebuild plus a code change | [`document-intake-service`](target-app.md): the fix is an upstream release plus a code change, all from Maven Central |
+| Extra credentials | Lightwell username, password and repository URL | None |
+
+Steps 1 and 2 above apply to both paths, with the Renovate trigger left off; on
+path B leave the `LW_*` values empty.
+
+### A.1 The application repository
+
+The agent clones the application, pushes a branch and opens a pull request, so
+it needs **a repository you own**: create your own copy from a template. Never
+run against the template itself.
+
+| | Path A — with Lightwell | Path B — without Lightwell |
+|---|---|---|
+| Template | [`lw-apache-cxf-demo-template`](https://github.com/lightwell-remediation/lw-apache-cxf-demo-template) | [`document-intake-service`](https://github.com/lightwell-remediation/document-intake-service) |
+
+```bash
+# Path A
+gh repo create <you>/<app> --private --template lightwell-remediation/lw-apache-cxf-demo-template
+# Path B
+gh repo create <you>/<app> --private --template lightwell-remediation/document-intake-service
+```
+
+**Automated:** the `provision-app-repo` skill does this step and mints the token for it (`scripts/provision-app-repo.sh <name>`, add `--template document-intake-service` for path B; [ADR-0012](adr/0012-per-deployment-app-repo-and-github-app-token.md)). The commands above are what it runs.
+
+On a **fresh cluster, run it before `make deploy-all` (step 2)** and expect its
+last line to be `FAIL  lightwell-github could not be applied`: the script also
+tries to write the `lightwell-github` Secret, and the `lightwell-agents`
+namespace does not exist yet. That is harmless. `APP_REPO` and `GITHUB_TOKEN`
+are already in `secrets/secrets.env`, and `make deploy-all` creates the Secret
+from that file. Run it after step 2 instead and it updates the Secret directly.
+
+Note `<you>/<app>`: it is `APP_REPO` in `secrets.env`, and the repository the
+GitHub token is scoped to.
+
+After every run, on either path: **never merge** the agent's pull request,
+close it, and **delete its `remediate/*` branch**. A full clone fetches
+remote branches, so a leftover one gives the next run the answer.
+
+The Developer Hub path has a Spring Boot variant, `--template spring-boot-lw-poc`
+(CVE-2024-22257 → `spring-security-core 5.7.11.rhlw-00006`): see
+[spring-boot-app.md](spring-boot-app.md).
+
+Neither template contains the answer. The CXF template is published from our
+private sample with the answer stripped from every commit
+([ADR-0004](adr/0004-demo-repository-ground-truth-isolation.md),
+`scripts/sync-demo.sh`); `document-intake-service` never had it
+([target-app.md](target-app.md)).
+
+### A.2 The remediation pipeline
+
+Step 2 already deployed it: the `agents-remediation-pipeline` Application
 reconciles the Pipeline, its Tasks and the dependency cache, like the rest of
 the platform. Check it is there:
 
@@ -268,7 +399,7 @@ changes nothing. It is the command to run again
 whenever `secrets/secrets.env` changes, such as when switching path below: it
 merges what the file sets into the Secrets and leaves other keys alone.
 
-The agent runtime image is already in the cluster too: step 3 built it as
+The agent runtime image is already in the cluster too: step 2 built it as
 `lightwell-agent-runtime:<version>`. The version is set in one place,
 `agents.runtimeImage.version` in `deploy/gitops/bootstrap-infra/values.yaml`,
 and ArgoCD hands it to both the image build and the Pipeline. A version is
@@ -278,7 +409,7 @@ Task per phase:
 [ADR-0009](adr/0009-tekton-pipeline-orchestration.md); the full guide:
 [orchestration.md](orchestration.md).
 
-## 5. Replay in the cluster
+### A.3 Replay in the cluster
 
 The same six scenarios as step 0, now as PipelineRuns on the cluster. No
 session starts and nothing is spent:
@@ -290,7 +421,7 @@ scripts/test-pipeline.sh
 It checks each run's status and **which tasks were skipped**, because a run
 that succeeds having skipped the work looks identical from the status alone.
 
-## 6. A real remediation
+### A.4 A real remediation started by hand
 
 The run takes the vulnerability record, in OSV format, as a file and mounts
 it as a ConfigMap, so it does not depend on any record source being reachable
@@ -311,7 +442,7 @@ scripts/run-remediation.sh lightwell/datasets/osv/GHSA-7mxw-qv85-693m.json --vul
 
 A Lightwell id that is not a file in the dataset (`RHLW-2026-<hash>`) is
 still fetched by the first phase from `LW_OSV_BASE_URL`, with the credentials
-from step 2. The agent never sees them.
+from step 1. The agent never sees them.
 `scripts/find-lightwell-record.sh CVE-2026-68079` prints the id, and only
 record names. The older `x_RHLW-CVE-2026-68079-4.2.2` form no longer exists
 on the server (404). The script still accepts that form, but a run with it
@@ -398,13 +529,17 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 
 ## Limitations of Milestone 1
 
-- **`remediate` is a single agent with no judge.** A test can assert the defect
-  instead of the contract and every deterministic gate passes. The pull request
-  names the test it rests on so a reviewer can read the assertion. The answer
-  is `remediate-judged` (two candidates and an LLM judge, [dual-agent-run.md](dual-agent-run.md)),
-  run with `--judged` in step 6.
-- **Runs start as a PipelineRun**, not from a Lightwell webhook, and there is
-  no CI on the generated branch. Both are Milestone 2.
+- **One advisory per Renovate run.** The update can fix several; the pull
+  request lists the others as not remediated. Remediating each, proven by its
+  own test, is planned in the [ROADMAP](ROADMAP.md).
+- **A single agent can be fooled by its own test.** A test can assert the
+  defect instead of the contract and every deterministic gate passes. The pull
+  request names the test it rests on so a reviewer can read the assertion. The
+  answer is the judged mode (two candidates and an LLM judge,
+  [dual-agent-run.md](dual-agent-run.md)), `renovateTrigger.mode: judged` or
+  `--judged` in Annex A.
+- **Runs start from Renovate or by hand**, not from a Lightwell alert. That
+  trigger is Milestone 2.
 - **No Agent Sandbox / OpenShell yet.** The agent's isolation is the pod plus
   a per-role permission policy ([agent-runtime.md](agent-runtime.md)).
 - **Developer Hub needs two GitHub applications before install.** Per cluster, the OAuth app's callback must be changed to its route ([developer-hub.md](developer-hub.md)). The operator and the instance come up with the bootstrap ([ADR-0016](adr/0016-red-hat-developer-hub.md)). Create an OAuth app for sign-in and a GitHub App for organization import, discovery and template publish, and put both in `secrets/secrets.env` before `make secrets`. Add `RHDH_GITHUB_TOKEN`, a long-lived token on the whole organization that the integration uses to read the catalog and publish templates; the agents' `GITHUB_TOKEN` lasts one hour and sees one repository, and a template run with it fails with `401 Unauthorized`. The chart only references `rhdh-github`. The instance loads the catalog location from the chart (domains, systems, groups, users and software templates), caches dynamic plugins on a PersistentVolumeClaim, and Topology and Tekton read this cluster. The catalog entities themselves are not files in the chart.
@@ -423,18 +558,22 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
   TPA rather than `https://rhda.rhcloud.com`. See
   [dependency-analytics.md](dependency-analytics.md).
 - **The Lightwell rebuilds are credentialed.** Without a Lightwell account,
-  take path B; the replays of steps 0 and 5 work on either path, since they
-  use recorded phase outputs and no vulnerability record.
+  take Annex A's path B; the replays of step 0 and A.3 work on either path,
+  since they use recorded phase outputs and no vulnerability record.
 
 ## When something goes wrong
 
 | Symptom | Cause |
 |---|---|
-| `verify` fails resolving dependencies (path A) | The Lightwell proxies are not in `maven-public`: set both repository URLs, `make secrets`, then delete Job `nexus-lightwell` so it runs again ([Nexus](nexus.md#troubleshooting)) |
-| `LW_OSV_BASE_URL is not set` (path A) | Add it to `secrets/secrets.env`, then `scripts/push-secrets.sh lightwell` |
+| `dh-create-app.sh` says `no Renovate trigger` | The trigger is off or `RENOVATE_WEBHOOK_SECRET` was not applied: step 2 |
+| A Renovate pull request starts no PipelineRun | The webhook's recent deliveries in the repository settings; the `el-renovate-pr` pod's log names the CEL reason (branch, bot login, fork) |
+| `intake` stops: "not installed" | The GitHub App is not installed on that repository |
+| `intake` stops on a pull request already remediated | Expected: step 5 |
+| `verify` fails resolving dependencies | The Lightwell proxies are not in `maven-public`: set both repository URLs, `make secrets`, then delete Job `nexus-lightwell` so it runs again ([Nexus](nexus.md#troubleshooting)) |
+| `LW_OSV_BASE_URL is not set` (Annex A, path A) | Add it to `secrets/secrets.env`, then `scripts/push-secrets.sh lightwell` |
 | `analyze` fails with "the run is for CVE-…" | The analysis picked a sibling CVE from the advisory; the gate refused it before anything was spent on a patch. Re-run |
 | `demonstrate` (or a later phase) fails with `stopped: api_error` and `Claude's response exceeded the 4096 output token maximum` | The agent tried to write a whole file in one reply, past the cap that keeps each request inside the MaaS gateway's ~60 s window ([agent-runtime.md — Known limitations](agent-runtime.md#known-limitations)). `demonstrate` and `patch` retry this once on their own when the session changed nothing; it was seen in both on 2026-10-27, before those retries existed. If it reaches you, nothing was pushed: re-run |
-| `run-agent.sh` rejects a role, or a gate is "not found" | The chart points at an image older than `agent-runtime/` — rebuild, step 4 |
+| `run-agent.sh` rejects a role, or a gate is "not found" | The chart points at an image older than `agent-runtime/` — rebuild, Annex A.2 |
 | No Pipelines menu in the console | Since OpenShift Pipelines 1.22 the menu needs the console plugin enabled. The bootstrap enables `pipelines-console-plugin` with a PostSync Job in `platform-openshift-pipelines`; check that Job's log in `openshift-operators`, then reload the console |
 | No GitOps (Applications) menu in the console | Same cause. The bootstrap enables `gitops-plugin` with a PostSync Job in `platform-openshift-gitops-console`; check the `gitops-console-plugin-enabler` Job's log in the Argo CD namespace (`openshift-gitops`), then reload the console |
 | ArgoCD Application stuck, cluster changes do not stick | It reconciles from git: push, or set `bootstrap.targetRevision` |

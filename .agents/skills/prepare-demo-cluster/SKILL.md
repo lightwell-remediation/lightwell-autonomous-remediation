@@ -4,8 +4,8 @@ description: >-
   Take a brand-new OpenShift cluster, already logged in with oc, to a finished
   demo: install and deploy the whole platform, create the application in
   Developer Hub through its API, and run Renovate so that its pull request
-  starts a judged remediation that uses only Sonnet and is delivered to that
-  same pull request. Use when the user says prepare-demo-cluster, "prepara el
+  starts a judged remediation (Inkling and Muse Spark as candidates, GLM 5.3
+  as judge) delivered to that same pull request. Use when the user says prepare-demo-cluster, "prepara el
   cluster para la demo" or "cluster nuevo, haz todo el despliegue".
 ---
 
@@ -28,8 +28,8 @@ key name only, and note that a filter that prints continuation lines
 
 | Need | Where |
 |---|---|
-| A new cluster with `oc` **already logged in** as cluster-admin (`KUBECONFIG` or the current context) | Sized as in [replicate.md § 3](../../../docs/replicate.md#3-bootstrap-the-cluster): 4.22, multinode, ODF with NooBaa. How you got in is not this skill's concern |
-| `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS: GLM 5.3, Muse Spark), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
+| A new cluster with `oc` **already logged in** as cluster-admin (`KUBECONFIG` or the current context) | Sized as in [replicate.md § 2](../../../docs/replicate.md#2-bootstrap-the-cluster): 4.22, multinode, ODF with NooBaa. How you got in is not this skill's concern |
+| `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS, required: Inkling, Muse Spark and GLM 5.3 run the demo), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
 | The upstream provider hosts | From the user (or their previous `local.yaml`). They are not in git on purpose |
 | `RENOVATE_WEBHOOK_SECRET` in `secrets.env` | Not issued by any service: a random value we make, once, with `openssl rand -hex 32`. GitHub signs each webhook delivery with it (HMAC) and the EventListener refuses one whose signature does not match. `make secrets` puts it in `lightwell-renovate-webhook`, and `dh-create-app.sh` gives it to the template's webhook step |
 | `secrets/github-app.env` (required) | Each step of a Renovate run mints its own App token from it (`lightwell-github-app`). The App must be installed on the repositories the template creates |
@@ -106,11 +106,11 @@ agents:
         enabled: true
         vulnerabilities: CVE-2026-68079   # one advisory per run; the dataset gives 11 for the CXF bump
         mode: judged                      # or single
-        judged:
-          modelA: claude-sonnet-4-6
-          modelB: claude-sonnet-4-6
-          judgeModel: claude-sonnet-4-6
-          combineModel: claude-sonnet-4-6
+        judged:                         # EnMaaS models through the in-cluster MaaS
+          modelA: inkling-2-small-messages
+          modelB: muse-spark-open-messages
+          judgeModel: glm-5-3-messages
+          combineModel: glm-5-3-messages
 ```
 
 A provider with an empty endpoint is not created, nor its models. The list
@@ -149,14 +149,16 @@ of two agents against MaaS: that is the proof the cluster can host a run.
 
 Then check the in-cluster MaaS. `deploy-all` wrote `MAAS_BASE_URL` and
 `MAAS_API_KEY` into `secrets.env` and the Secret `lightwell-maas`. The
-catalogue must list `claude-sonnet-4-6`, `claude-opus-4-6`, `glm-5-3-messages`
-and `muse-spark-open-messages`. Each non-Claude model must pass
+catalogue must list `claude-sonnet-4-6`, `claude-opus-4-6` and the three the
+demo runs on: `inkling-2-small-messages`, `muse-spark-open-messages` and
+`glm-5-3-messages`. Each non-Claude model must pass
 `scripts/test-glm-maas.sh`: a wire request, a plain turn and a tool turn of
 Claude Code. No credential is printed.
 
 ```bash
-scripts/test-glm-maas.sh --model glm-5-3-messages
+scripts/test-glm-maas.sh --model inkling-2-small-messages
 scripts/test-glm-maas.sh --model muse-spark-open-messages
+scripts/test-glm-maas.sh --model glm-5-3-messages
 ```
 
 A 500 right after install is the Authorino TLS race (see the in-cluster MaaS
@@ -219,16 +221,14 @@ Renovate opens one pull request per update. On the CXF application,
 CVE-2026-68079. `cxf-spring-boot-starter-jaxrs` gets a "nothing to remediate"
 comment and no agent session. Runs are PipelineRuns named
 `<name>-pr<N>-<suffix>`; several pull requests queue one after the other in
-`claim-application`. Judged mode took about 15 minutes with EnMaaS models
-(2026-12-31); with Sonnet, expect 15 to 20. Read the PipelineRun, not a log
-tail.
+`claim-application`. Judged mode took about 15 minutes with these models
+(2026-12-31). Read the PipelineRun, not a log tail.
 
-With one model for both candidates the diversity the judge is meant to
-arbitrate is gone; the pipeline still runs and the judge still decides. Say so
-if the user presents it as a dual-model comparison. To compare vendors, put an
-EnMaaS model on `judged.modelB` (`glm-5-3-messages`) and Opus on
-`judged.judgeModel`. Opus is not a candidate: it hits the 4096 output-token cap
-when it writes a whole file.
+The candidates are two vendors on purpose, so the judge has two different
+answers to arbitrate; on 2026-12-31 only Muse Spark's candidate verified and
+the judge selected it. Opus is not a candidate: it hits the 4096 output-token
+cap when it writes a whole file. `glm-53-flash-messages` is not EnMaaS (it goes
+through TMM) and fails sessions on any tool error: do not use it here.
 
 **Spring Boot application** (`--template spring-boot-lw-poc`): not yet run
 through Renovate. Its advisory, CVE-2024-22257, would have to be in

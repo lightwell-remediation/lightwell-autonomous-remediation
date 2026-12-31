@@ -122,7 +122,7 @@ back on: re-check after any org-level change.
 ## Running against it
 
 Nobody runs against this repository, us included: create your own copy from
-the template and point `APP_REPO` at the copy ([replicate.md — step 1](replicate.md#1-the-application-to-remediate)).
+the template and point `APP_REPO` at the copy ([replicate.md — Annex A.1](replicate.md#a1-the-application-repository)).
 Ours is `lightwell-remediation/document-intake-service-demo`.
 
 - The PAT is scoped to the copy: Contents RW, Pull requests RW, Metadata R.

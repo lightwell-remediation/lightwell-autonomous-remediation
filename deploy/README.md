@@ -50,7 +50,7 @@ if anyone wants llm-d style serving here.
 - OpenShift Data Foundation with a CephFS class (ReadWriteMany for the
   dependency cache and the candidates volume) and NooBaa (TPA's bucket).
   Required: preflight fails without either, see
-  [replicate.md — Bootstrap the cluster](../docs/replicate.md#3-bootstrap-the-cluster)
+  [replicate.md — Bootstrap the cluster](../docs/replicate.md#2-bootstrap-the-cluster)
 - Egress from build pods to GitHub, npm and the Red Hat registries
 - `secrets/secrets.env` filled in, see the `secrets-setup` skill
 
