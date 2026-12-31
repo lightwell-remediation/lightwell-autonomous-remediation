@@ -936,7 +936,7 @@ Tasks:
   - [ ] the `github:webhook` step in the `rhdh-catalog` templates
         (lightwell-remediation/rhdh-catalog#2). Developer Hub's GitHub token
         has Webhooks write since 2026-12-31; merged on 2026-12-31, to test with a
-        new application (prepare-demo-cluster, step 7b);
+        new application (prepare-demo-cluster, step 7);
   - [ ] **Every advisory of the update, proven by a test, and a patch that
         leaves the version to Renovate** (planned 2026-12-31, parked; needs a
         spec change and an ADR before code). Both parts go together.

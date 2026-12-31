@@ -22,7 +22,8 @@ all, path A with the record fetched from Lightwell by the pipeline. Earlier
 runs, 2026-10-15 to 2026-10-26: OpenShift 4.21.36, RHOAI 3.5.1.
 
 The `prepare-demo-cluster` skill runs this whole guide on a new cluster, creates the
-Developer Hub application through its API and launches a judged remediation.
+Developer Hub application through its API and runs Renovate, whose pull request
+starts a judged remediation ([renovate-trigger.md](renovate-trigger.md)).
 
 | Step | What you get | Time |
 |---|---|---|
