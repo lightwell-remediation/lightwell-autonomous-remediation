@@ -4,7 +4,7 @@ description: >-
   Take a brand-new OpenShift cluster, already logged in with oc, to a finished
   demo: install and deploy the whole platform, create the application in
   Developer Hub through its API, and launch a judged remediation that uses
-  only Sonnet. Use when the user says prepare-demo-cluster, "prepara el
+  only Sonnet, by hand or from a Renovate pull request. Use when the user says prepare-demo-cluster, "prepara el
   cluster para la demo" or "cluster nuevo, haz todo el despliegue".
 ---
 
@@ -28,6 +28,7 @@ key name only, and note that a filter that prints continuation lines
 | `secrets/secrets.env` filled in | `secrets-setup` skill. `MAAS_IN_CLUSTER=true` and the upstream keys of the in-cluster MaaS: `MAAS_UPSTREAM_API_KEY` (Red Hat MaaS, Claude), `ENMAAS_API_KEY` (EnMaaS: GLM 5.3, Muse Spark), `TMM_API_KEY` optional. `MAAS_BASE_URL`/`MAAS_API_KEY` may stay `CHANGE_ME`: `deploy-all` mints them. Plus `RHDH_GITHUB_TOKEN` and both GitHub applications |
 | The upstream provider hosts | From the user (or their previous `local.yaml`). They are not in git on purpose |
 | `secrets/github-app.env` | `provision-app-repo` skill, once |
+| For the Renovate path (step 7b): `RENOVATE_WEBHOOK_SECRET` in `secrets.env` (`openssl rand -hex 32`) | `secrets-setup` skill. `secrets/github-app.env` is then required, not optional: each step of a Renovate run mints its own App token |
 | A new application name for Developer Hub | Ask the user, or `lw-apache-cxf-<guid>-dh`. For the Spring Boot template (`--template spring-boot-lw-poc`), `lw-spring-boot-<guid>-dh` |
 
 ## Steps
@@ -90,6 +91,25 @@ platform:
           secretName: tmm-maas-credentials
 ```
 
+For the Renovate path (step 7b), also turn the trigger on here, so that
+`deploy-all` creates the EventListener and its Route before the application
+exists:
+
+```yaml
+agents:
+  remediationPipeline:
+    values:
+      renovateTrigger:
+        enabled: true
+        vulnerabilities: CVE-2026-68079   # one advisory per run; the dataset gives 11 for the CXF bump
+        mode: judged                      # or single
+        judged:
+          modelA: claude-sonnet-4-6
+          modelB: claude-sonnet-4-6
+          judgeModel: claude-sonnet-4-6
+          combineModel: claude-sonnet-4-6
+```
+
 A provider with an empty endpoint is not created, nor its models. The list
 replaces the chart's, so keep all three entries. Never commit the hosts or
 write them into a tracked file: the repository is public
@@ -145,6 +165,17 @@ scenarios (about 30 minutes; 14 passed on 2026-12-28).
 
 ### 6. Create the application in Developer Hub
 
+For the Renovate path, first load the records the trigger matches updates
+against, and check the trigger is there. `dh-create-app.sh` passes the webhook
+to the template only when both the Route and the Secret exist; otherwise it
+says `no Renovate trigger` and the repository gets no webhook:
+
+```bash
+make -C deploy renovate-records      # ConfigMap lightwell-osv-records, from the dataset TPA holds
+oc get route lightwell-renovate-trigger -n lightwell-agents
+oc get secret lightwell-renovate-webhook lightwell-github-app -n lightwell-agents
+```
+
 ```bash
 scripts/dh-create-app.sh <name> --check    # token accepted, template found, nothing created
 scripts/dh-create-app.sh <name>            # creates it; last line is the repository URL
@@ -197,6 +228,36 @@ is gone; the pipeline still runs and the judge still decides. Say so if the user
 presents the result as a dual-model comparison. A run against a fresh repository
 has no `remediate/*` branch, which the script checks.
 
+### 7b. Or: remediation started by a Renovate pull request
+
+Instead of step 7, let Renovate start it ([renovate-trigger.md](../../../docs/renovate-trigger.md)).
+It needs the trigger on `main` (it arrived with
+lightwell-autonomous-remediation#23) and the `rhdh-catalog` templates with the
+webhook step (rhdh-catalog#2, merged 2026-12-31).
+The template registered the webhook (step 6) and runs Renovate on demand only,
+so dispatch it once the repository exists:
+
+```bash
+gh api repos/lightwell-remediation/<name>/hooks --jq '.[].config.url'   # the trigger's Route
+gh workflow run renovate.yml -R lightwell-remediation/<name>   # "Renovate Dependency & Vulnerability Check"
+```
+
+Renovate opens one pull request per update. On the CXF application,
+`cxf-rt-rs-security-oauth2 → 4.2.2.rhlw-00008` starts a remediation of
+CVE-2026-68079. `cxf-spring-boot-starter-jaxrs` gets a "nothing to remediate"
+comment and no agent session. Runs are PipelineRuns named
+`<name>-pr<N>-<suffix>`; several pull requests queue one after the other in
+`claim-application`. Single mode took 7 minutes with Inkling; judged mode
+about 15.
+
+The judged mode runs two candidates in parallel, each pinned to one node:
+on 4-vCPU workers a `patch-and-verify` pod could not be placed
+(2026-12-31). Give the workers room before a judged Renovate demo.
+
+Renovate's and `sbom.yml`'s own workflow runs show **Action required**:
+GitHub holds `pull_request` runs created with `GITHUB_TOKEN` for approval.
+Expected; the runs from the remediation's push, signed by the App, go green.
+
 ### 8. Verify and hand over
 
 Success is the run `delivered` and a pull request URL. Open the PR and confirm
@@ -211,6 +272,11 @@ body that says what was and was not proven. Report to the user:
 **Never merge the pull request.** After the demo, close it and delete its
 `remediate/*` branch, or the next run on that repository gets the answer.
 
+On the Renovate path the pull request is Renovate's own, now with the
+`lightwell/remediated` label, and a new run on it stops at intake. To run again,
+close it, rename it (Renovate does not reopen a closed pull request with the
+same title), delete its `renovate/*` branch and dispatch Renovate again.
+
 ## When something goes wrong
 
 | Symptom | Cause |
@@ -222,4 +288,7 @@ body that says what was and was not proven. Report to the user:
 | `analyze` "Authentication failed" | Token for another repository: pass `--repo` |
 | MaaS model 401 "missing API key" | EnMaaS provider without `api: anthropic` |
 | MaaS 500 on every model just after install | Authorino TLS race, see [in-cluster-maas.md](../../../docs/in-cluster-maas.md) |
+| `dh-create-app.sh` "no Renovate trigger" | Trigger not on, or `RENOVATE_WEBHOOK_SECRET` not applied: steps 3 and 6 |
+| Renovate pull request, no PipelineRun | Webhook delivery in the repository settings; the EventListener's log (`el-renovate-pr`) names the CEL reason |
+| Intake: "not installed" | The GitHub App is not installed on the repository |
 | Anything else | [replicate.md — When something goes wrong](../../../docs/replicate.md#when-something-goes-wrong) |
