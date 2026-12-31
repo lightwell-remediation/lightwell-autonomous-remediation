@@ -450,7 +450,10 @@ fi
 GITHUB_APP_FILE="${GITHUB_APP_FILE:-$REPO_ROOT/secrets/github-app.env}"
 app_id="" app_key=""
 if [[ -r "$GITHUB_APP_FILE" ]]; then
+  # The path is configurable, so shellcheck cannot follow it.
+  # shellcheck disable=SC1090
   app_id="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_ID:-}")"
+  # shellcheck disable=SC1090
   app_key="$(set +u; source "$GITHUB_APP_FILE"; printf '%s' "${GH_APP_PRIVATE_KEY_FILE:-}")"
 fi
 if [[ -n "$app_id" && "$app_id" != "CHANGE_ME" && -r "$app_key" ]]; then
