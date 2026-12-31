@@ -210,7 +210,24 @@ agents:
   #       storageClass: ocs-storagecluster-cephfs
   remediationPipeline:
     enabled: true
-    values: {}
+    values:
+      # A Renovate pull request starts the remediation and gets it back
+      # (ADR-0021, docs/renovate-trigger.md). Needs the Secrets make secrets
+      # creates (lightwell-renovate-webhook, lightwell-github-app) and the
+      # records ConfigMap make deploy-all loads (make renovate-records).
+      # Turn it off in local.yaml with renovateTrigger.enabled: false.
+      renovateTrigger:
+        enabled: true
+        # One advisory per run; the dataset gives 11 for the CXF update.
+        vulnerabilities: CVE-2026-68079
+        # Two candidates and a judge, on EnMaaS models through the in-cluster
+        # MaaS (platform.maas with the enmaas provider configured).
+        mode: judged
+        judged:
+          modelA: inkling-2-small-messages
+          modelB: muse-spark-open-messages
+          judgeModel: glm-5-3-messages
+          combineModel: glm-5-3-messages
 
   # Where the traces each agent session leaves are sent once a run ends
   # (ADR-0010, specs/observability/agent-tracing.spec.md). The pipeline chart

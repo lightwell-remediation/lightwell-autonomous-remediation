@@ -81,23 +81,21 @@ is what removes it (cluster-6rnbz, 2026-12-31).
 
 ## Deploy
 
-1. Generate the webhook secret and apply it, together with the GitHub App
-   key:
+The trigger is on by default in the platform
+(`agents.remediationPipeline.values.renovateTrigger` in
+`deploy/gitops/bootstrap-infra/values.yaml`), and `make deploy-all` does the
+rest:
 
-   ```bash
-   # secrets/secrets.env
-   RENOVATE_WEBHOOK_SECRET=<openssl rand -hex 32>
-   # secrets/github-app.env: GH_APP_ID and GH_APP_PRIVATE_KEY_FILE
-   make -C deploy secrets      # lightwell-renovate-webhook, lightwell-github-app
-   ```
+1. `make secrets` applies the webhook secret and the GitHub App key.
+   `RENOVATE_WEBHOOK_SECRET` is not issued by anyone: left `CHANGE_ME`, the
+   value already in `lightwell-renovate-webhook` is kept, or a new one is
+   generated, and either way written back to `secrets/secrets.env`. The App
+   key comes from `secrets/github-app.env` (`GH_APP_ID`,
+   `GH_APP_PRIVATE_KEY_FILE`).
 
-2. Load the OSV records the run matches updates against, from
-   `lightwell/datasets/osv`. These are the same records Trusted Profile Analyzer
-   holds for the demo:
-
-   ```bash
-   make -C deploy renovate-records
-   ```
+2. `make renovate-records` loads the OSV records the run matches updates
+   against, from `lightwell/datasets/osv`: the same records Trusted Profile
+   Analyzer holds for the demo. Run it again after the dataset changes.
 
    The resolver also reads Lightwell's own record shape: ecosystem
    `Red Hat Lightwell:Maven`, one record per rebuild, CVEs in the references.
@@ -106,36 +104,29 @@ is what removes it (cluster-6rnbz, 2026-12-31).
    CVEs. The dataset lists 11 for it, because it copies the 3.6.x records onto
    4.x. The dataset stays as it is while TPA is loaded from it.
 
-3. Turn the trigger on. While iterating, use `helm upgrade` on the chart; once
-   it is stable, wire it through bootstrap-infra:
+3. The defaults, overridable in `deploy/values/local.yaml`:
 
    ```yaml
-   # deploy/values/local.yaml
    agents:
      remediationPipeline:
        values:
          renovateTrigger:
-           enabled: true
-           vulnerabilities: ""      # optional; e.g. "CVE-2026-68079" to pick the CVE
+           enabled: true                 # false turns the trigger off
+           vulnerabilities: CVE-2026-68079   # "" for the most severe the update fixes
+           mode: judged                  # single: one agent, no judge
+           judged:
+             modelA: inkling-2-small-messages
+             modelB: muse-spark-open-messages
+             judgeModel: glm-5-3-messages
+             combineModel: glm-5-3-messages
    ```
 
-   To have two candidates and a judge instead of one agent, set the judged
-   mode. The run is then `remediate-renovate-judged`: the same intake, claim,
+   While iterating on the chart itself, `helm upgrade` it directly; the
+   chart's own default is `enabled: false`.
+
+   In the judged mode the run is `remediate-renovate-judged`: the same intake, claim,
    resolve and delivery, with `remediate-judged`'s candidates, judge and
-   combination in between ([dual-agent-run.md](dual-agent-run.md)):
-
-   ```yaml
-   renovateTrigger:
-     enabled: true
-     mode: judged                   # single (default) | judged
-     judged:
-       modelA: inkling-2-small-messages
-       modelB: glm-5-3-messages
-       judgeModel: ""               # empty: the deployment's default model
-       combineModel: ""
-   ```
-
-   The judged mode needs what `remediate-judged` needs: the handoff claim
+   combination in between ([dual-agent-run.md](dual-agent-run.md)). It needs what `remediate-judged` needs: the handoff claim
    (`candidates.claimName`, `lightwell-candidates`) and the orchestrator
    service account (`serviceAccount.orchestrator`), which the trigger gives to
    the candidate, combine and cleanup tasks. The candidates read the record the

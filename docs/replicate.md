@@ -69,7 +69,7 @@ What each covers: [scenarios README](../agent-runtime/test/fixtures/scenarios/RE
 | RHDP MaaS endpoint and an API key **with access to `claude-sonnet-4-6`** | The platform's default model: `make validate`'s smoke run, and Annex A | Every Annex A run was validated with `claude-sonnet-4-6`, and the other models available tried and failed ([model comparison](measurements/model-comparison-2026-10-19.md)). A MaaS key does not get that model by default: request access to it before starting. The `/v1/models` check below shows whether your key has it |
 | GitHub fine-grained PAT | The bootstrap's application repository (step 2) and Annex A | Scoped to that copy only: Contents and Pull requests read/write, Metadata read. `scripts/provision-app-repo.sh` mints it |
 | The remediation GitHub App, in `secrets/github-app.env` (`GH_APP_ID`, `GH_APP_PRIVATE_KEY_FILE`) | Every step of a Renovate run that talks to GitHub mints its own token from it, for that one repository, for one hour | Installed on the repositories the template creates. `make secrets` puts it in `lightwell-github-app` |
-| `RENOVATE_WEBHOOK_SECRET` | Not issued by any service: a random value you make once, `openssl rand -hex 32`. GitHub signs each webhook delivery with it (HMAC) and the EventListener refuses one whose signature does not match | `make secrets` puts it in `lightwell-renovate-webhook`; `scripts/dh-create-app.sh` hands it to the template |
+| `RENOVATE_WEBHOOK_SECRET` | Nothing to do: leave `CHANGE_ME`. It is not issued by any service; `make secrets` generates it (or keeps the one in the cluster), writes it to `secrets.env` and `lightwell-renovate-webhook`. GitHub signs each webhook delivery with it (HMAC) and the EventListener refuses one whose signature does not match | `scripts/dh-create-app.sh` hands it to the template |
 | Developer Hub: an OAuth app, a GitHub App for the integration and `RHDH_GITHUB_TOKEN` | Sign-in, catalog, and publishing the application from the template. The token needs Webhooks read/write on the organization, for the template's webhook step | [developer-hub.md](developer-hub.md) |
 | Lightwell username, password, both Maven repository URLs and the OSV records URL | Renovate proposes the Lightwell rebuild through Nexus, so the main path needs them (Annex A's path B does not). They go to Nexus only: its proxies hold the credentials, and every Maven call of the pipeline resolves through `maven-public`, anonymously ([Nexus](nexus.md), [ADR-0019](adr/0019-nexus-lightwell-maven-front-end.md)). No pipeline pod receives them. Both URLs are required; without `LW_MAVEN_VALIDATED_REPO_URL` the proxies are not created and `verify` fails with an error that looks like a bad patch. `LW_OSV_BASE_URL` only turns a Lightwell id into a URL; a record fetched by URL needs the credentials, so pass the dataset file |
 
@@ -169,19 +169,13 @@ platform:
       namespace: keycloak               # oc get keycloak -A
       crName: keycloak
       host: sso.apps.cluster-<guid>.dyn.redhatworkshops.io   # public host, no scheme
-agents:
-  remediationPipeline:
-    values:
-      renovateTrigger:                  # renovate-trigger.md
-        enabled: true
-        vulnerabilities: CVE-2026-68079 # one advisory per run; the dataset gives 11 for the CXF update
-        mode: judged                    # or single: one agent, no judge
-        judged:                         # EnMaaS models through the in-cluster MaaS
-          modelA: inkling-2-small-messages
-          modelB: muse-spark-open-messages
-          judgeModel: glm-5-3-messages
-          combineModel: glm-5-3-messages
 ```
+
+The Renovate trigger is on by default: judged mode, Inkling and Muse Spark as
+candidates, GLM 5.3 as judge and for the combination, CVE-2026-68079
+(`agents.remediationPipeline.values.renovateTrigger` in
+`deploy/gitops/bootstrap-infra/values.yaml`). Override any of it in
+`local.yaml`, or turn it off with `renovateTrigger.enabled: false`.
 
 The bootstrap also needs an application repository and a token for it
 (`APP_REPO`, `GITHUB_TOKEN`), which `validate` and Annex A use. On a fresh
@@ -200,7 +194,6 @@ make preflight      # read only: names what is missing and which preset fits
 make deploy-all     # GitOps operator, Secrets, then the app-of-apps; waits
 make validate       # the gate: Applications, operators, DSC, Secrets, image, smoke run
 make tpa-dataset-load  # required: after TPA is Available, zip osv+cve and upload
-make renovate-records  # the OSV records the trigger matches updates against
 cd ..
 ```
 
@@ -215,9 +208,10 @@ GitHub Action uploads included, shows 0 vulnerabilities (seen on jthxh,
 GHSA-7mxw-qv85-693m among them). Run it again whenever a file under
 `lightwell/datasets/` changes.
 The application's own inventory reaches TPA from its GitHub Action, so there
-is no baseline to register by hand. `renovate-records` loads the same dataset
-into the ConfigMap `lightwell-osv-records`, so the run and TPA agree on which
-advisories an update fixes.
+is no baseline to register by hand. `deploy-all` also loads the same dataset
+into the ConfigMap `lightwell-osv-records` (`make renovate-records`, again
+after the dataset changes), so the run and TPA agree on which advisories an
+update fixes.
 
 `make deploy-all` returns in about four minutes, while RHOAI and the runtime
 image are still coming up on their own; the whole platform is ready about ten
@@ -239,10 +233,6 @@ only if both exist.
 oc get route lightwell-renovate-trigger -n lightwell-agents
 oc get secret lightwell-renovate-webhook lightwell-github-app -n lightwell-agents
 ```
-
-The judged mode runs two candidates in parallel, each pinned to one node with
-its workspace. On 4-vCPU workers a `patch-and-verify` pod could not be placed
-(2026-12-31): give the workers room.
 
 ## 3. Create the application in Developer Hub
 
@@ -565,7 +555,7 @@ MaaS session; size the parallelism to the cluster and the gateway's limits.
 
 | Symptom | Cause |
 |---|---|
-| `dh-create-app.sh` says `no Renovate trigger` | The trigger is off or `RENOVATE_WEBHOOK_SECRET` was not applied: step 2 |
+| `dh-create-app.sh` says `no Renovate trigger` | The trigger is off in `local.yaml`, or `make secrets` did not run: step 2 |
 | A Renovate pull request starts no PipelineRun | The webhook's recent deliveries in the repository settings; the `el-renovate-pr` pod's log names the CEL reason (branch, bot login, fork) |
 | `intake` stops: "not installed" | The GitHub App is not installed on that repository |
 | `intake` stops on a pull request already remediated | Expected: step 5 |

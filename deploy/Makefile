@@ -82,7 +82,7 @@ deploy:
 # ConfigMap nexus-lightwell-repos in the nexus namespace. The Lightwell chart
 # only references them, the same way the Developer Hub chart references
 # rhdh-github.
-deploy-all: preflight gitops secrets deploy
+deploy-all: preflight gitops secrets renovate-records deploy
 	@echo ""
 	@echo "==> waiting for the platform to settle (up to 15 minutes)"
 	@scripts/wait-platform.sh --namespace $(AGENT_NS)

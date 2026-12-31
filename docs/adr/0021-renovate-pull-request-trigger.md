@@ -110,7 +110,8 @@ in the application repository, or referenced remotely.
 Option 1. A new pipeline, `remediate-renovate`, is started by a Tekton Triggers
 `EventListener` that receives GitHub `pull_request` webhooks. The chart for it is
 part of `agents-remediation-pipeline`, behind
-`renovateTrigger.enabled`.
+`renovateTrigger.enabled`: off in the chart, on in the platform's bootstrap
+since 2026-12-31, when it became the demo's main path.
 
 The run behaves as `renovate-trigger.spec.md` requires:
 

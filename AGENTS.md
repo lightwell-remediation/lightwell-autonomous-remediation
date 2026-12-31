@@ -99,7 +99,7 @@ and Developer Hub integration.
 | Vulnerability Detection | Lightwell | Vulnerability scanning and the remediated artifacts |
 | Agent tracing (optional) | MLflow on RHOAI ([ADR-0010](docs/adr/0010-agent-tracing.md)) | Each agent session's trace, one experiment per run, one session per role |
 | Developer portal | Red Hat Developer Hub 2.1 ([ADR-0016](docs/adr/0016-red-hat-developer-hub.md)) | Operator in `rhdh-operator`, instance in `rhdh-idp` |
-| Trigger (opt-in) | Tekton Triggers `EventListener` + Renovate ([ADR-0021](docs/adr/0021-renovate-pull-request-trigger.md)) | A Renovate pull request starts `remediate-renovate`, which delivers to that same pull request |
+| Trigger | Tekton Triggers `EventListener` + Renovate ([ADR-0021](docs/adr/0021-renovate-pull-request-trigger.md)) | A Renovate pull request starts `remediate-renovate` (judged by default), which delivers to that same pull request |
 | Artifact repository | Sonatype Nexus ([ADR-0019](docs/adr/0019-nexus-lightwell-maven-front-end.md)) | `platform-nexus` is the CoP chart; `platform-nexus-lightwell` registers the Lightwell proxies |
 
 ### Milestone 2 (Post-selection — additions)
