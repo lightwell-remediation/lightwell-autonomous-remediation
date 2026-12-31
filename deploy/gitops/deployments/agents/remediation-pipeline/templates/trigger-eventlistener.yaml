@@ -60,6 +60,15 @@ spec:
                     {{- else }}
                     'lightwell-github-' + body.repository.full_name.lowerAscii().replace('/', '-').replace('_', '-')
                     {{- end }}
+                # The run's name prefix: the repository name, without the
+                # owner, at most 40 characters. Tekton copies a run's name
+                # into the tekton.dev/pipelineRun label (63 at most), and the
+                # judged mode's children add -a, -b and -c to it.
+                - key: run_prefix
+                  expression: >-
+                    body.repository.name.lowerAscii().replace('_', '-').replace('.', '-').size() > 40
+                    ? body.repository.name.lowerAscii().replace('_', '-').replace('.', '-').substring(0, 40)
+                    : body.repository.name.lowerAscii().replace('_', '-').replace('.', '-')
                 # JSON numbers arrive as CEL doubles.
                 - key: pull_request
                   expression: "string(int(body.pull_request.number))"

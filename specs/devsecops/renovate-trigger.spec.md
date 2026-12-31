@@ -205,6 +205,45 @@ needs it as much as a run started by hand.
 - THEN one CVE is remediated
 - AND the pull request lists the other three as not remediated by this run
 
+### Requirement: A Deployment Can Judge Two Candidates
+
+A deployment SHALL be able to choose, for every Renovate pull request, the
+judged remediation instead of the single one. The judged mode is the one of
+[`dual-agent.spec.md`](../agents/dual-agent.spec.md) and
+[`judge.spec.md`](../agents/judge.spec.md), unchanged:
+
+- one baseline on the pull request's base;
+- two candidates, each with its own model, each a full remediation of the CVE
+  resolve picked;
+- the judge selects one, combines them, or rejects both.
+
+What is delivered SHALL be what the judge's verdict names, and only when that
+candidate verified. It is delivered to the same pull request, by the same
+delivery as the single mode. The pull request's section SHALL also state the
+verdict, which candidate was delivered, and its model.
+
+A rejected verdict, or no verified candidate, SHALL deliver nothing and say so
+on the pull request, naming the judge's rationale when there is one.
+
+The start (intake, queue, resolve) and the delivery do not depend on how the
+change was produced. The judged mode is a different middle, not a different
+trigger.
+
+#### Scenario: The Judge Selects a Candidate
+
+- GIVEN the trigger in judged mode with two models
+- WHEN Renovate opens a pull request that fixes CVE-2026-68079
+- THEN two candidates remediate it from the same base and baseline
+- AND the judge's selected candidate is delivered to the same pull request
+- AND its section names the verdict, the candidate and its model
+
+#### Scenario: The Judge Rejects Both
+
+- GIVEN two candidates whose changes the judge rejects
+- WHEN the run finishes
+- THEN nothing is pushed to the Renovate branch
+- AND the pull request has a comment with the judge's rationale
+
 ### Requirement: The Same Pull Request Is Updated
 
 The run SHALL deliver to the pull request that triggered it:
@@ -346,6 +385,13 @@ template:
 - The change was verified with no regression, then delivered to the same pull
   request with the version commit, the body section, the label and the comment.
 
+The judged mode was validated the same day (run `renovate-pr4-sfmnr`, 14
+minutes, Inkling and Muse Spark as candidates, GLM 5.3 as judge). Candidate A
+could not schedule its patch for lack of CPU on its node and was cancelled; it
+counted as evidence, not as a failure. The judge selected candidate B with its
+rationale, and delivery added the judge's verdict and B's model to the pull
+request section.
+
 | Requirement | State |
 |---|---|
 | A Renovate Pull Request Starts a Run | Implemented (`renovate-pr` EventListener, behind `renovateTrigger.enabled`) |
@@ -355,6 +401,7 @@ template:
 | The Same Pull Request Is Updated | Implemented (`renovate-deliver`) |
 | Repeated Events Do Not Produce Repeated Remediations | Implemented (`renovate-queue` plus done label) |
 | The Pull Request Is Answered | Implemented (`renovate-outcome`, in finally) |
+| A Deployment Can Judge Two Candidates | Implemented (`renovateTrigger.mode: judged`, pipeline `remediate-renovate-judged`); validated with one verified candidate (`renovate-pr4-sfmnr`). A run where both candidates verify and are combined is not yet seen |
 | The Run Brings Its Own Credential | Implemented (`renovateTrigger.githubApp`: intake, deliver and outcome each obtain a token for the pull request's repository) |
 
 ## Non-Goals
@@ -363,10 +410,10 @@ This spec does not cover:
 
 - **Renovate's configuration.** Which packages it updates, and to which
   versions, belongs to the application repository and its template.
-- **The judged run on a Renovate pull request.** Single agent first.
 - **Several advisories in one run.** One advisory per run; the others are listed.
-  Remediating them all needs either chained runs or phases that take more than
-  one record.
+  A design for remediating them all, each proven by a test, with a patch that
+  leaves the version to Renovate, is planned in the
+  [ROADMAP](../../docs/ROADMAP.md) (Renovate pull request as the trigger).
 - **Merging.** As in [`pipeline.spec.md`](pipeline.spec.md), merging is where a
   person takes over.
 

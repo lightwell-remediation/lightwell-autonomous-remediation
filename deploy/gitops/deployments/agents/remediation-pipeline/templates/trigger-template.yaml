@@ -1,5 +1,9 @@
 {{- if .Values.renovateTrigger.enabled }}
 {{- $t := .Values.renovateTrigger }}
+{{- $judged := eq ($t.mode | default "single") "judged" }}
+{{- if not (has ($t.mode | default "single") (list "single" "judged")) }}
+{{- fail "renovateTrigger.mode is single or judged" }}
+{{- end }}
 # The PipelineRun a Renovate pull request starts, with the conventions
 # scripts/run-remediation.sh gives a run started by hand: the application
 # label the claim reads, a per-run workspace deleted with the run, the claim
@@ -22,11 +26,14 @@ spec:
     - name: action
     - name: application
     - name: github-secret
+    # The repository name, so a run reads <repo>-pr<N>-<suffix>.
+    - name: run-prefix
+      default: renovate
   resourcetemplates:
     - apiVersion: tekton.dev/v1
       kind: PipelineRun
       metadata:
-        generateName: renovate-pr$(tt.params.pull-request)-
+        generateName: $(tt.params.run-prefix)-pr$(tt.params.pull-request)-
         labels:
           app.kubernetes.io/part-of: lightwell
           lightwell.dev/application: $(tt.params.application)
@@ -40,12 +47,21 @@ spec:
           lightwell.dev/event-action: $(tt.params.action)
       spec:
         pipelineRef:
-          name: remediate-renovate
+          # renovateTrigger.mode: one agent, or two candidates and a judge.
+          name: {{ ternary "remediate-renovate-judged" "remediate-renovate" $judged }}
         taskRunTemplate:
           serviceAccountName: {{ .Values.serviceAccount.agent }}
         taskRunSpecs:
           - pipelineTaskName: claim-application
             serviceAccountName: {{ .Values.serviceAccount.claim }}
+          {{- if $judged }}
+          # The tasks that create and clean up child PipelineRuns, as
+          # run-remediation.sh --judged gives them.
+          {{- range $task := list "candidate-a" "candidate-b" "combine" "cleanup" }}
+          - pipelineTaskName: {{ $task }}
+            serviceAccountName: {{ $.Values.serviceAccount.orchestrator }}
+          {{- end }}
+          {{- end }}
           {{- if eq .Values.tracing.exporter "mlflow" }}
           - pipelineTaskName: trace
             serviceAccountName: {{ .Values.tracing.serviceAccount }}
@@ -63,8 +79,19 @@ spec:
             value: $(tt.params.application)
           - name: github-secret
             value: $(tt.params.github-secret)
+          {{- if $judged }}
+          - name: model-a
+            value: {{ $t.judged.modelA | quote }}
+          - name: model-b
+            value: {{ $t.judged.modelB | quote }}
+          - name: judge-model
+            value: {{ $t.judged.judgeModel | quote }}
+          - name: combine-model
+            value: {{ $t.judged.combineModel | quote }}
+          {{- else }}
           - name: model
             value: {{ $t.model | quote }}
+          {{- end }}
         workspaces:
           - name: source
             volumeClaimTemplate:

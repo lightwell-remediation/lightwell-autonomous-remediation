@@ -6,7 +6,8 @@
 //
 // <out-dir> is the run's document directory: renovate/advisories.json from the
 // resolve step, and analysis.json, exploit.json, patch.json and
-// verification.json from remediate's phases. Renovate's own text stays. The
+// verification.json from remediate's phases. In the judged mode, also
+// judgement.json, settlement.json and ../candidates/<name>/candidate.json. Renovate's own text stays. The
 // section sits between two markers, so a later run replaces its own section
 // instead of stacking a second one. Everything in it comes from the run's
 // documents; no session writes it (ADR-0005).
@@ -36,7 +37,7 @@ const code = (s) => "`" + String(s ?? "").replace(/`/g, "'") + "`";
  * missing; the section says what the run established and no more.
  */
 function render(docs, vulnerability, runName) {
-  const { advisories = [], exploit, patch, verification } = docs;
+  const { advisories = [], exploit, patch, verification, judgement, settlement, candidates = {} } = docs;
   const fixed = advisories.find((a) => a.vulnerability === vulnerability) || {};
   const lines = [START, "### Lightwell remediation", ""];
 
@@ -75,6 +76,18 @@ function render(docs, vulnerability, runName) {
     );
   }
 
+  if (judgement && judgement.terminal_state) {
+    // The judged mode: which candidate was delivered, as adopt chose it.
+    const delivered = judgement.terminal_state === "selected" ? judgement.selected
+      : judgement.terminal_state === "combine" && settlement ? settlement.delivered : null;
+    const model = delivered && candidates[delivered] && candidates[delivered].model;
+    lines.push(
+      `- **Judge**: ${cell(judgement.terminal_state)}` +
+        (delivered ? `; delivered candidate ${code(delivered)}${model ? ` (${code(model)})` : ""}` : "") +
+        "." + (judgement.rationale ? ` ${cell(judgement.rationale)}` : "")
+    );
+  }
+
   const others = advisories.filter((a) => a.vulnerability !== vulnerability);
   if (others.length) {
     lines.push("");
@@ -101,6 +114,23 @@ function splice(body, section) {
   return (text.trimEnd() ? text.trimEnd() + "\n\n---\n\n" : "") + section + "\n";
 }
 
+// candidates/<name>/candidate.json, as collect copies them into the run's
+// workspace: the model each candidate ran with.
+function readCandidates(dir) {
+  const out = {};
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    const c = readJson(path.join(dir, name, "candidate.json"), null);
+    if (c) out[name] = c;
+  }
+  return out;
+}
+
 function main([bodyPath, outDir, vulnerability, runName, resultPath]) {
   if (!resultPath) {
     console.error("usage: pr-section.js <body.md> <out-dir> <vulnerability> <run-name> <result.md>");
@@ -118,6 +148,9 @@ function main([bodyPath, outDir, vulnerability, runName, resultPath]) {
     exploit: readJson(path.join(outDir, "exploit.json"), null),
     patch: readJson(path.join(outDir, "patch.json"), null),
     verification: readJson(path.join(outDir, "verification.json"), null),
+    judgement: readJson(path.join(outDir, "judgement.json"), null),
+    settlement: readJson(path.join(outDir, "settlement.json"), null),
+    candidates: readCandidates(path.join(outDir, "..", "candidates")),
   };
   fs.writeFileSync(resultPath, splice(body, render(docs, vulnerability, runName)));
   return 0;

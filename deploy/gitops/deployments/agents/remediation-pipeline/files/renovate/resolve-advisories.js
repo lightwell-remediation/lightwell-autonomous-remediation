@@ -17,7 +17,8 @@
 //   bumps.json       [{package, from, to}] — every coordinate that moved
 //   advisories.json  [{id, advisory, record, vulnerability, package, from, to,
 //                    summary}] — one per CVE: a record that bundles several
-//                    CVEs (Lightwell's) gives one entry each, id = the CVE
+//                    CVEs (Lightwell's) gives one entry each, id = the CVE;
+//                    file = the record's key in the records ConfigMap
 //   records/<id>.json  the selected OSV records
 // Advisories are listed most severe first (database_specific.severity:
 // CRITICAL, HIGH, MODERATE/MEDIUM, LOW, then unrated), then by CVE, so a run
@@ -71,7 +72,7 @@ function main(argv) {
   const moved = deps.bumps(before, after);
   const selected = new Map();
   for (const b of moved) {
-    for (const { record } of records) {
+    for (const { file, record } of records) {
       if (!(isAffected(record, b.package, b.from) && !isAffected(record, b.package, b.to))) continue;
       // One entry per CVE. A Lightwell record bundles every CVE its rebuild
       // fixes; each is analysed and demonstrated on its own, against the
@@ -92,6 +93,7 @@ function main(argv) {
           severity: severityOf(record),
           summary: record.summary || null,
           record: `records/${record.id}.json`,
+          file,
           _record: record,
         });
       }

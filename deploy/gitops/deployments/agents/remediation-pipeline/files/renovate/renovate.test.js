@@ -190,6 +190,17 @@ test("pr section: names the remediated CVE, the patch and the rest; replaced on 
   assert.ok(twice.includes(END));
 });
 
+test("pr section: the judged mode names the verdict and the delivered candidate's model", () => {
+  const base = { advisories: [{ vulnerability: "CVE-1", package: "g:a", from: "1", to: "2" }] };
+  const selected = render({ ...base, judgement: { terminal_state: "selected", selected: "b", rationale: "b closes the replay" },
+    candidates: { a: { model: "glm" }, b: { model: "inkling" } } }, "CVE-1", "r");
+  assert.match(selected, /\*\*Judge\*\*: selected; delivered candidate `b` \(`inkling`\)\. b closes the replay/);
+  const combined = render({ ...base, judgement: { terminal_state: "combine" }, settlement: { delivered: "c" },
+    candidates: { c: { model: "opus" } } }, "CVE-1", "r");
+  assert.match(combined, /combine; delivered candidate `c` \(`opus`\)/);
+  assert.doesNotMatch(render(base, "CVE-1", "r"), /Judge/);
+});
+
 test("pr check: accepts a Renovate PR and names the reason otherwise", () => {
   const pr = {
     state: "open",
@@ -296,6 +307,7 @@ test("resolve: a Lightwell record gives one advisory per CVE it bundles", () => 
   assert.deepEqual(advisories.map((a) => a.vulnerability), ["CVE-2026-1001", "CVE-2026-1003"]);
   assert.deepEqual(advisories.map((a) => a.id), ["CVE-2026-1001", "CVE-2026-1003"]);
   assert.ok(advisories.every((a) => a.advisory === "RHLW-TEST-1" && a.record === "records/RHLW-TEST-1.json"));
+  assert.ok(advisories.every((a) => a.file === "RHLW-TEST-1.json"));
   assert.ok(fs.existsSync(path.join(out, "records", "RHLW-TEST-1.json")));
 });
 

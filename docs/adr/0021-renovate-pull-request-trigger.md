@@ -201,10 +201,15 @@ laptop-minted token.
   Task script, so it is one more path to test outside the runtime's own tests.
 - **One advisory per run.** The phases take one record. The pull request lists
   the other advisories the update fixes as not remediated by this run.
-  Remediating them all needs chained runs.
+  Remediating them all is planned in the ROADMAP, not as chained runs nor as
+  a plain loop over the phases: analyze skips an advisory once the version is
+  moved, so each advisory is proven by its own exploit test instead, run on
+  the base and on Renovate's head. That change needs its own ADR.
 - **The patch repeats Renovate's version move.** Delivery carries the change
   onto Renovate's head. An identical move applies cleanly, and a different one
   is refused, because the tree pushed must be the tree that was verified.
+  A patch that runs on Renovate's head and moves no version is planned with
+  the change above.
 - **Runs queue instead of refusing.** Renovate opens several pull requests for
   one application at once, and a refusing claim made them refuse each other
   (cluster-6rnbz, 2026-12-31). The Renovate pipeline waits for its turn,
@@ -225,7 +230,14 @@ laptop-minted token.
   ([ADR-0013](0013-trusted-profile-analyzer-in-cluster.md)) already holds the
   same records and becomes the source once it can answer "fixed between version
   A and B". Changing the source does not change the spec.
-- The judged mode on a Renovate pull request is left for later.
+- The judged mode is a second pipeline, `remediate-renovate-judged`, chosen
+  per deployment (`renovateTrigger.mode`). It uses the same start and the same
+  delivery as the single mode. In between are `remediate-judged`'s Tasks,
+  unchanged: one baseline, two candidate child runs, collect, the judge, and
+  combine/settle and adopt. The candidates and the judge read the record from
+  the records ConfigMap, the same way a hand-started judged run reads it from
+  its own ConfigMap. Only one mode at a time, because the trigger starts one
+  pipeline per event.
 
 ## Validation
 
@@ -245,6 +257,11 @@ was created from the CXF template:
   - Delivery carried the change onto Renovate's head with an identical tree,
     and pushed it with the version commit, the body section, the label and the
     comment.
+- Run `renovate-pr4-sfmnr`, in the judged mode, succeeded in 14 minutes on a
+  fresh Renovate pull request. Inkling and Muse Spark were the candidates and
+  GLM 5.3 the judge. Candidate A was cancelled while its patch waited for CPU,
+  and the judge selected candidate B, which verified. Delivery was the same as
+  in the single mode, plus the judge's verdict in the pull request section.
 - The earlier design, with no patch, was refuted on the same pull request: the
   test was demonstrated, and it still failed on Renovate's head.
 

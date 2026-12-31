@@ -45,6 +45,11 @@ spec:
       description: >-
         Absolute path of that CVE's OSV record in the workspace, for the osv
         param of remediate's phases. Empty when there is none.
+    - name: record-file
+      description: >-
+        That record's key in the records ConfigMap, for the judged mode: its
+        candidates and judge mount the ConfigMap at /osv. Empty when there is
+        none.
   steps:
     - name: resolve
       image: $(params.image)
@@ -101,18 +106,20 @@ spec:
         if [ "${count:-0}" -gt 0 ]; then
           # One advisory per run (renovate-trigger.spec.md — The Advisory Is
           # Remediated as a Run Started by Hand): the first, most severe.
-          read -r vulnerability record < <(node -e '
+          read -r vulnerability record file < <(node -e '
             const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))[0];
-            console.log(a.vulnerability, a.record);' "$R/advisories.json")
+            console.log(a.vulnerability, a.record, a.file);' "$R/advisories.json")
           printf '%s' "$vulnerability" > "$R/vulnerability"
           echo "resolve: this run remediates $vulnerability ($count advisory(ies) fixed by the update)"
           emit remediable > "$(results.state.path)"
           emit "$vulnerability" > "$(results.vulnerability.path)"
           emit "$R/$record" > "$(results.record.path)"
+          emit "$file" > "$(results.record-file.path)"
         else
           echo "resolve: the update fixes no advisory in the records"
           emit nothing-to-remediate > "$(results.state.path)"
           emit "" > "$(results.vulnerability.path)"
           emit "" > "$(results.record.path)"
+          emit "" > "$(results.record-file.path)"
         fi
 {{- end }}

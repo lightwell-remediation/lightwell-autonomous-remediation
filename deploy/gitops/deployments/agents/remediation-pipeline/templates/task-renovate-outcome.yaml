@@ -72,6 +72,13 @@ spec:
         # remediate's phases leave their documents in out/, as in a run started
         # by hand; the furthest one reached says where the run stopped.
         analysis_state="$(state_of "$OUT/analysis.json")"
+        # The judged mode (remediate-renovate-judged): the judge's verdict and
+        # what collect found among the candidates.
+        judgement_state="$(state_of "$OUT/judgement.json")"
+        collected="$(cat "$OUT/collect.txt" 2>/dev/null)"
+        rationale_of() { node -e '
+          try { const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+                process.stdout.write(String(d.rationale || d.reason || "")); } catch {}' "$1"; }
         verification_state="$(state_of "$OUT/verification.json")"
 
         if [ -s "$R/delivery.json" ] && [ "$(state_of "$R/delivery.json")" = "delivered" ]; then
@@ -83,10 +90,17 @@ spec:
             demonstrate)      detail="$(reason_of "$OUT/exploit.json")" ;;
             patch-and-verify) detail="$(reason_of "$OUT/verification.json")"; [ -n "$detail" ] || detail="$(reason_of "$OUT/patch.json")" ;;
             deliver)          detail="$(reason_of "$R/delivery.json")" ;;
+            judge)            detail="$(rationale_of "$OUT/judgement.json")" ;;
           esac
           body="**Lightwell remediation:** failed in \`$failed_at\`$for_cve${detail:+ — $detail} (run \`$run\`)."
         elif [ -s "$R/advisories.json" ] && [ "$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length))' "$R/advisories.json")" = "0" ]; then
           body="**Lightwell remediation:** nothing to remediate — this update fixes no advisory in the records the run holds (run \`$run\`)."
+        elif [ "$judgement_state" = "rejected" ]; then
+          body="**Lightwell remediation:** the judge rejected both candidates$for_cve — $(rationale_of "$OUT/judgement.json") Nothing was added (run \`$run\`)."
+        elif [ "$collected" = "no-candidate" ]; then
+          body="**Lightwell remediation:** neither candidate$for_cve verified, so there was nothing to judge or deliver (run \`$run\`)."
+        elif [ "$collected" = "nothing-needed" ]; then
+          body="**Lightwell remediation:** both candidates' analyses$for_cve concluded no action is needed. Nothing was added (run \`$run\`)."
         elif [ -n "$analysis_state" ] && [ "$analysis_state" != "remediable" ]; then
           body="**Lightwell remediation:** the analysis$for_cve concluded \`$analysis_state\` — $(reason_of "$OUT/analysis.json") Nothing was added (run \`$run\`)."
         elif [ -n "$verification_state" ] && [ "$verification_state" != "verified" ]; then

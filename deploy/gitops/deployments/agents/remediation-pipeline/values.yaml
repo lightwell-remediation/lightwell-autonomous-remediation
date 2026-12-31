@@ -214,8 +214,19 @@ renovateTrigger:
   # the most severe the update fixes when empty. The pull request lists the
   # others as not remediated by the run.
   vulnerabilities: ""
-  # Empty: MAAS_MODEL from the MaaS Secret.
+  # single: remediate-renovate, one agent. judged: remediate-renovate-judged,
+  # two candidates and a judge (ADR-0014, ADR-0015), with the models below.
+  # The start and the delivery are the same in both.
+  mode: single
+  # single mode. Empty: MAAS_MODEL from the MaaS Secret.
   model: ""
+  # judged mode. Each empty: MAAS_MODEL. The candidates are worth comparing
+  # only on different models; the judge is best a third one.
+  judged:
+    modelA: ""
+    modelB: ""
+    judgeModel: ""
+    combineModel: ""
   # The run's whole budget, including the time it waits behind other runs
   # for the same application (Renovate opens several pull requests at once).
   timeout: 4h0m0s

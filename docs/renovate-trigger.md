@@ -30,7 +30,7 @@ GitHub pull_request (opened | reopened | labeled lightwell/remediate)
   → Route → EventListener renovate-pr
       github interceptor: HMAC signature, event type
       cel interceptor:    renovate/ branch, Renovate login, not a fork
-  → PipelineRun remediate-renovate
+  → PipelineRun <repo>-pr<N>-<suffix> of remediate-renovate (or remediate-renovate-judged)
       intake       re-read the PR: open, same head, not remediated, only pom.xml/sbom.json
       claim        one run per application, waiting its turn (oldest first)
       resolve      mvn dependency:list on base and head → moved coordinates
@@ -119,6 +119,30 @@ is what removes it (cluster-6rnbz, 2026-12-31).
            vulnerabilities: ""      # optional; e.g. "CVE-2026-68079" to pick the CVE
    ```
 
+   To have two candidates and a judge instead of one agent, set the judged
+   mode. The run is then `remediate-renovate-judged`: the same intake, claim,
+   resolve and delivery, with `remediate-judged`'s candidates, judge and
+   combination in between ([dual-agent-run.md](dual-agent-run.md)):
+
+   ```yaml
+   renovateTrigger:
+     enabled: true
+     mode: judged                   # single (default) | judged
+     judged:
+       modelA: inkling-2-small-messages
+       modelB: glm-5-3-messages
+       judgeModel: ""               # empty: the deployment's default model
+       combineModel: ""
+   ```
+
+   The judged mode needs what `remediate-judged` needs: the handoff claim
+   (`candidates.claimName`, `lightwell-candidates`) and the orchestrator
+   service account (`serviceAccount.orchestrator`), which the trigger gives to
+   the candidate, combine and cleanup tasks. The candidates read the record the
+   resolve step chose from the records ConfigMap, mounted at `/osv`. The pull
+   request section adds the judge's verdict and the delivered candidate's
+   model.
+
 4. Get the webhook URL:
 
    ```bash
@@ -200,6 +224,10 @@ in the `config-logging-triggers` ConfigMap.
   the other advisories the update fixes as not remediated by the run.
 - **The patch must move the version as Renovate did.** Delivery refuses a change
   whose tree, on top of Renovate's head, is not the one verified.
+  Both limits are addressed by one planned change in the
+  [ROADMAP](ROADMAP.md): every advisory proven by a test, and a patch on
+  Renovate's head that does not move versions. A plain loop over the phases
+  is not enough, because analyze skips an advisory once the version is moved.
 - **A run takes minutes or hours depending on the model.** Inkling finished
   analyze and demonstrate in about three minutes on cluster-6rnbz; GLM 5.3 took
   about 15 minutes per advisory.

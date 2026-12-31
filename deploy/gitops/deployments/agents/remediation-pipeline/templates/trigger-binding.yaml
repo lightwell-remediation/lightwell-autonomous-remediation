@@ -24,4 +24,6 @@ spec:
       value: $(extensions.application)
     - name: github-secret
       value: $(extensions.github_secret)
+    - name: run-prefix
+      value: $(extensions.run_prefix)
 {{- end }}
